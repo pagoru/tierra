@@ -1,0 +1,57 @@
+# Builds every master commit for Linux and publishes it as the "canary" prerelease. See docs/releases.md.
+name: Canary
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canary
+  cancel-in-progress: true
+
+env:
+  CARGO_PROFILE_LOCAL_INCREMENTAL: "false"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Build
+        run: sh app/release/package.sh local "$GITHUB_SHA" dist-release/tierra-linux-x64.tar.gz
+      - name: Install it and use it
+        run: sh app/release/test.sh dist-release/tierra-linux-x64.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: canary-linux
+          path: dist-release/
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete canary --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+          gh release create canary files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Canary" --notes "Latest master, $GITHUB_SHA. Used by the canary update channel."

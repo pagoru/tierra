@@ -1,0 +1,47 @@
+#!/bin/sh
+# tierra               opens Tierra, and gets a newer version in the background for next time
+# tierra --no-update   opens it without looking for one
+# tierra --update      gets a newer version now
+# The channel is in ~/.config/tierra/channel: "stable" (the default) or "canary".
+share="$HOME/.local/share/tierra"
+state="$HOME/.cache/tierra"
+app="$share/Tierra.AppImage"
+
+update() {
+  have=$(cat "$share/version")
+  # Built on this computer: updating would replace someone's own work.
+  [ "$have" != local ] || { echo "This Tierra was built here. Build it again to update it."; return 0; }
+  command -v gh >/dev/null 2>&1 || { echo "Updates need the GitHub command, gh. Install it, then run: gh auth login"; return 1; }
+  repo=$(cat "$share/repository")
+  if [ "$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/tierra/channel" 2>/dev/null)" = canary ]; then
+    release=canary
+    latest=$(gh release view canary -R "$repo" --json targetCommitish -q .targetCommitish) || return 1
+  else
+    release=$(gh release view -R "$repo" --json tagName -q .tagName) || return 1
+    latest=$release
+  fi
+  [ -n "$latest" ] || return 1
+  [ "$have" != "$latest" ] || { echo "Tierra $have is the newest."; return 0; }
+  new=$(mktemp -d) || return 1
+  gh release download "$release" -R "$repo" -p tierra-linux-x64.tar.gz -D "$new" &&
+    tar -xzf "$new/tierra-linux-x64.tar.gz" -C "$new" &&
+    sh "$new/install.sh"
+  done=$?
+  rm -rf "$new"
+  return $done
+}
+
+mkdir -p "$state"
+if [ "${1:-}" = --update ]; then
+  exec 9>"$state/updating"
+  flock -n 9 || { echo "Another update is running."; exit 1; }
+  update
+  exit
+fi
+if [ "${1:-}" != --no-update ]; then
+  # A process of its own, so that it goes on when the window closes. The lock keeps it to one.
+  "$0" --update >"$state/update.log" 2>&1 </dev/null &
+fi
+# Without FUSE an AppImage cannot open itself, so it unpacks to a temporary folder instead.
+command -v fusermount3 >/dev/null 2>&1 || command -v fusermount >/dev/null 2>&1 || export APPIMAGE_EXTRACT_AND_RUN=1
+exec "$app"

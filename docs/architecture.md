@@ -16,6 +16,7 @@ app/client (React, three.js) -> app/core (Tauri) -> app/cad (Rust) -> OpenCascad
 | `model.rs` | The recipe, and how it becomes solids |
 | `command.rs` | Every possible change. Scripts will use the same ones |
 | `repo.rs` | Runs `git` |
+| `spawn.rs` | Starts other programs without the AppImage's own libraries |
 | `project.rs` | The projects folder and exports |
 
 ## A project

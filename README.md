@@ -4,12 +4,14 @@ A desktop CAD program: model pieces with many parts, assemble them and print the
 
 **Status:** first version. You can model parts, keep every version, and export STL and STEP. Assemblies, slicing and printing are not built yet: see [docs/plan/features.md](docs/plan/features.md).
 
-## Install (Linux)
+## Install (Linux, 64-bit)
 
-Install the [system libraries](docs/development.md), Node 22, Rust and git. Then, in this folder:
+Download `tierra-linux-x64.tar.gz` from the [newest release](../../releases/latest) and unpack it in an empty folder. Then, in that folder:
 
 ```sh
-npm run install-app
+sh install.sh
 ```
+
+It adds Tierra to the applications menu, and a `tierra` command. It needs `git`, and a system from 2024 or newer. See [docs/releases.md](docs/releases.md) for updates.
 
 Designed by humans, developed by agents. Start with [docs/README.md](docs/README.md). Issues are files on the orphan [`issues`](../../tree/issues) branch.

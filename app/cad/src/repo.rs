@@ -1,8 +1,8 @@
 //! A project's git repo: each change is a commit. Runs the `git` command, like Brisa.
 
+use crate::spawn;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 pub const FILE: &str = "tierra.json";
 /// In the message of an undo: the version it went back to, so that the next undo goes further.
@@ -37,7 +37,7 @@ impl Repo {
     }
 
     fn git(&self, args: &[&str]) -> Result<String, String> {
-        let out = Command::new("git")
+        let out = spawn::command("git")
             .arg("-C")
             .arg(&self.dir)
             .args(args)
