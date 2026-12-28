@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0007
+Next id: 0009
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -10,3 +10,5 @@ Next id: 0007
 | 0004 | feature | open | p1 | cad | Sketch with constraints on a plane or face |
 | 0005 | feature | open | p2 | cad | Materials and variables |
 | 0006 | feature | open | p2 | print | Send G-code to the Prusa Mini with PrusaLink |
+| 0007 | feature | in-progress | p1 | app | First usable version of the app |
+| 0008 | feature | open | p2 | geometry | Rebuild a 50-feature part in under 200 ms |
