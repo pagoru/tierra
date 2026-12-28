@@ -13,9 +13,9 @@ rm -rf "app/target/$profile/bundle/appimage"
 # Its strip does not know the libraries of newer systems.
 export NO_STRIP=true APPIMAGE_EXTRACT_AND_RUN=1
 if [ "$profile" = release ]; then
-  npx tauri build --bundles appimage --config "$config"
+  npx tauri build --verbose --bundles appimage --config "$config"
 else
-  npx tauri build --bundles appimage --config "$config" -- --profile "$profile"
+  npx tauri build --verbose --bundles appimage --config "$config" -- --profile "$profile"
 fi
 
 package=$(mktemp -d)
