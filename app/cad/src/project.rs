@@ -3,11 +3,7 @@
 use crate::command::Command;
 use crate::model::{Built, Document, FORMAT, View};
 use crate::repo::{FILE, Position, Repo, Tag, Version};
-<<<<<<< HEAD
 use crate::script::{self, Call, Event, Menus, Sources, Views};
-=======
-use crate::script::{self, Call, Menus, Sources};
->>>>>>> origin/master
 use crate::solid::Solid;
 use crate::steps::{Area, Steps, Trail};
 use serde::Serialize;
@@ -277,7 +273,6 @@ impl Home {
         Ok(script::list(&dir, &read(&dir)?, part))
     }
 
-<<<<<<< HEAD
     /// What the scripts draw on the 3D view of `tab`.
     pub fn script_views(
         &self,
@@ -306,8 +301,6 @@ impl Home {
         Ok(Happening { snapshot, state: done.state, messages: done.ran.messages })
     }
 
-=======
->>>>>>> origin/master
     pub fn script_sources(&self, id: &str) -> Result<Sources, String> {
         Ok(script::sources(&self.dir(id)?))
     }
