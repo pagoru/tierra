@@ -15,6 +15,14 @@ const RESTORES: &str = "Tierra-Restores: ";
 /// How many steps without an effect the buttons pass over.
 const PASSED: usize = 200;
 
+/// Of a commit that only changes scripts. It is no step of the design or the assembly.
+const SCRIPTS: &str = "scripts";
+
+/// The commit message of a change to the scripts.
+pub fn sign_scripts(message: &str) -> String {
+    format!("{message}\n\n{AREA}{SCRIPTS}")
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Area {
@@ -129,7 +137,7 @@ impl<'a> Trail<'a> {
                         if steps < 0 { (&mut stack.done, &mut stack.undone) } else { (&mut stack.undone, &mut stack.done) };
                     to.extend(from.pop());
                 }
-            } else if i > 0 {
+            } else if i > 0 && note(c, AREA) != Some(SCRIPTS) {
                 let stack = pick(area(c), &mut design, &mut assembly);
                 stack.done.push(i);
                 stack.undone.clear();

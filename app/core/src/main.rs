@@ -8,7 +8,7 @@ use tauri::State;
 use tierra_cad::command::Command;
 use tierra_cad::model::{Document, MATERIALS, View};
 use tierra_cad::project::{Card, Format, Home, Scripted, Snapshot};
-use tierra_cad::script::{Call, Menus};
+use tierra_cad::script::{Call, Menus, Sources};
 use tierra_cad::settings::{Settings, Stored};
 use tierra_cad::steps::Area;
 use tierra_cad::update::{Latest, Updates};
@@ -58,6 +58,16 @@ fn scripts(app: State<App>, id: String, part: Option<String>) -> Reply<Menus> {
 #[tauri::command(async)]
 fn start_scripts(app: State<App>, id: String) -> Reply<String> {
     app.with(|h| h.start_scripts(&id)).map(|p| p.to_string_lossy().into())
+}
+
+#[tauri::command(async)]
+fn script_sources(app: State<App>, id: String) -> Reply<Sources> {
+    app.with(|h| h.script_sources(&id))
+}
+
+#[tauri::command(async)]
+fn write_script(app: State<App>, id: String, seen: String, name: String, text: Option<String>) -> Reply<Snapshot> {
+    app.with(|h| h.write_script(&id, &seen, &name, text.as_deref()))
 }
 
 #[tauri::command(async)]
@@ -166,6 +176,8 @@ fn main() {
             scripts,
             start_scripts,
             run_script,
+            script_sources,
+            write_script,
             roll,
             tag,
             branch_from,

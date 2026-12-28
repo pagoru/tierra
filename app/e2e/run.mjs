@@ -194,6 +194,23 @@ try {
   await find(".menu.context button", "Round vertical edges");
   await shot("part-menu");
   await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
+
+  await click("[role=tab]", "Code");
+  await click(".side .item button", "my-tools.ts");
+  await text("Add spacers");
+  await shot("code");
+  await type(await find(".side input"), "hello");
+  await click(".side form button", "New");
+  await click(".side .item.on button", "hello.ts");
+  await until("the new script", () => js("return document.querySelector('.cm-content')?.innerText.includes('My action')"));
+  same(git("log", "-1", "--format=%s"), "Save script hello.ts", "a new script is a commit");
+  await js("document.querySelector('.cm-content').focus()");
+  await js("document.execCommand('selectAll')");
+  await on("POST", "/actions", { actions: [{ type: "key", id: "keys", actions: [..."const n: number = \"x\";"].flatMap((value) => [{ type: "keyDown", value }, { type: "keyUp", value }]) }] });
+  await until("a type error", () => js("return !!document.querySelector('.cm-lintRange-error')"), 30000);
+  console.log("ok: the editor shows a type error");
+  await shot("code-error");
+  await click(".code button", "Discard");
   same(git("status", "--porcelain"), "", "the repo is clean at the end");
   await click(".titlebar .dropdown button", "Z axis");
   await shot("project-menu");

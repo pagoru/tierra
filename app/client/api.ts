@@ -82,7 +82,11 @@ export type Entry = { kind: "separator" } | { kind: "menu"; name: string; where:
 export type Menus = { menus: { file: string; entry: Entry }[]; errors: { file: string; why: string }[] };
 export type Call = { file: string; path: number[]; values: Record<string, string>; part: string | null };
 
+export type Sources = { files: { name: string; text: string }[]; types: string };
+
 export const api = {
+  scriptSources: (id: string) => invoke<Sources>("script_sources", { id }),
+  writeScript: (id: string, seen: string, name: string, text: string | null) => invoke<Snapshot>("write_script", { id, seen, name, text }),
   scripts: (id: string, part: string | null) => invoke<Menus>("scripts", { id, part }),
   startScripts: (id: string) => invoke<string>("start_scripts", { id }),
   runScript: (id: string, seen: string, call: Call) => invoke<{ snapshot: Snapshot; messages: string[] }>("run_script", { id, seen, call }),

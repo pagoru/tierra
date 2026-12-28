@@ -3,7 +3,7 @@
 use crate::command::Command;
 use crate::model::{Built, Document, FORMAT, View};
 use crate::repo::{FILE, Position, Repo, Tag, Version};
-use crate::script::{self, Call, Menus};
+use crate::script::{self, Call, Menus, Sources};
 use crate::solid::Solid;
 use crate::steps::{Area, Steps, Trail};
 use serde::Serialize;
@@ -263,6 +263,22 @@ impl Home {
     pub fn scripts(&self, id: &str, part: Option<&str>) -> Result<Menus, String> {
         let dir = self.dir(id)?;
         Ok(script::list(&dir, &read(&dir)?, part))
+    }
+
+    pub fn script_sources(&self, id: &str) -> Result<Sources, String> {
+        Ok(script::sources(&self.dir(id)?))
+    }
+
+    /// Saves or deletes a script, as a commit of its own.
+    pub fn write_script(&self, id: &str, seen: &str, name: &str, text: Option<&str>) -> Result<Snapshot, String> {
+        let dir = self.dir(id)?;
+        let repo = Repo::new(&dir);
+        unchanged(&repo, seen)?;
+        repo.ensure_branch()?;
+        script::write(&dir, name, text)?;
+        let what = if text.is_some() { "Save" } else { "Delete" };
+        repo.commit_with(&crate::steps::sign_scripts(&format!("{what} script {name}")), script::FOLDER)?;
+        self.open(id)
     }
 
     /// Adds the example scripts, and returns their folder. They are committed with the first change they make.

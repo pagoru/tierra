@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Area, type Card, type Command, type ScriptAction, type Snapshot } from "./api";
 import { Assembly } from "./Assembly";
+import { Code } from "./Code";
 import { Design } from "./Design";
 import { History } from "./History";
 import { Print } from "./Print";
@@ -171,7 +172,7 @@ export function App() {
             onSearch={() => setSearching(true)}
             scripts={(close) => <ScriptsMenu open={open} start={start} close={close} onNote={setNote} onError={setError} />}
           />
-          {tab !== "History" && (
+          {tab !== "History" && tab !== "Code" && (
             <StepBar
               key={`steps of ${open.id}`}
               open={open}
@@ -192,7 +193,10 @@ export function App() {
             </div>
           )}
           <main key={open.id}>
-             {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onError={setError} />}
+            {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onError={setError} />}
+            {tab === "Code" && (
+              <Code open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
+            )}
             {tab === "Assembly" && <Assembly open={open} act={act} />}
             {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}
             {tab === "History" && (
