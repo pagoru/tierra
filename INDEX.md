@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0010
+Next id: 0011
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -13,3 +13,4 @@ Next id: 0010
 | 0007 | feature | done | p1 | app | First usable version of the app |
 | 0008 | feature | open | p2 | geometry | Rebuild a 50-feature part in under 200 ms |
 | 0009 | feature | done | p1 | app | Release Tierra for Linux like Brisa |
+| 0010 | feature | in-progress | p1 | cad | Run TypeScript actions from script menus |
