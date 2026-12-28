@@ -4,6 +4,7 @@ import { Assembly } from "./Assembly";
 import { Code } from "./Code";
 import { Design } from "./Design";
 import { History } from "./History";
+import { Issues } from "./Issues";
 import { ViewsContext, type Ask, type ScriptViews } from "./Overlay";
 import { Print } from "./Print";
 import { Search, useDoubleShift, type Item } from "./Search";
@@ -29,6 +30,7 @@ export function App() {
   /** The settings page that is open, if any. */
   const [preferences, setPreferences] = useState<string>();
   const [searching, setSearching] = useState(false);
+  const [issues, setIssues] = useState(false);
   const [goto, setGoto] = useState<{ part: string }>();
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState<Ask>();
@@ -174,6 +176,7 @@ export function App() {
     ...projects.map((p) => ({ kind: "Projects", name: p.name, detail: p.description, run: () => enter(p.id) })),
     ...(open?.document.parts ?? []).map((p) => ({ kind: "Parts", name: p.name, detail: p.material, run: () => (setTab("Design"), setGoto({ part: p.id })) })),
     { kind: "Actions", name: "New project", run: () => home(true) },
+    { kind: "Actions", name: "Report a problem or an idea", run: () => setIssues(true) },
     ...(open
       ? [
           { kind: "Actions", name: "All projects", run: () => home(false) },
@@ -208,6 +211,7 @@ export function App() {
             onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
             onSettings={() => setPreferences("appearance")}
             onSearch={() => setSearching(true)}
+            onIssues={() => setIssues((v) => !v)}
             scripts={(close) => (
               <ScriptsMenu
                 open={open}
@@ -245,37 +249,43 @@ export function App() {
             </div>
           )}
           <ViewsContext.Provider value={views}>
-            <main key={open.id}>
-              {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onError={setError} />}
-              {tab === "Code" && (
-                <Code open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
-              )}
-              {tab === "Assembly" && <Assembly open={open} act={act} onError={setError} />}
-              {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}
-              {tab === "History" && (
-                <Viewing open={open}>
-                  <History
-                    open={open}
-                    onVersion={openChange}
-                    onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
-                  />
-                </Viewing>
-              )}
+            <div className="withIssues">
+                <main key={open.id}>
+                  {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onError={setError} />}
+                  {tab === "Code" && (
+                    <Code open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
+                  )}
+                  {tab === "Assembly" && <Assembly open={open} act={act} onError={setError} />}
+                  {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}
+                  {tab === "History" && (
+                    <Viewing open={open}>
+                      <History
+                        open={open}
+                        onVersion={openChange}
+                        onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
+                      />
+                    </Viewing>
+                  )}
+                </main>
+              {issues && <Issues where={{ tab, project: open.document.name }} onClose={() => setIssues(false)} />}
+              </div>
+            </ViewsContext.Provider>
+          </>
+        ) : (
+          <>
+            <WelcomeBar onNew={() => setCreating(true)} onSettings={() => setPreferences("appearance")} onSearch={() => setSearching(true)} onIssues={() => setIssues((v) => !v)} />
+            <div className="withIssues">
+            <main>
+              <Welcome
+                projects={projects}
+                creating={creating}
+                onCreating={setCreating}
+                onOpen={enter}
+                onCreate={(name, description) => void api.create(name, description).then(enter, (e) => setError(String(e)))}
+              />
             </main>
-          </ViewsContext.Provider>
-        </>
-      ) : (
-        <>
-          <WelcomeBar onNew={() => setCreating(true)} onSettings={() => setPreferences("appearance")} onSearch={() => setSearching(true)} />
-          <main>
-            <Welcome
-              projects={projects}
-              creating={creating}
-              onCreating={setCreating}
-              onOpen={enter}
-              onCreate={(name, description) => void api.create(name, description).then(enter, (e) => setError(String(e)))}
-            />
-          </main>
+          {issues && <Issues where={{ tab: "Projects" }} onClose={() => setIssues(false)} />}
+          </div>
         </>
       )}
       {preferences && <Settings start={preferences} onClose={() => setPreferences(undefined)} />}

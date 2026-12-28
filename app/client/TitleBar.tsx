@@ -22,18 +22,19 @@ function WindowControls() {
 }
 
 /** What both title bars end with, before the window buttons. */
-function Tools({ onSearch, onSettings }: { onSearch: () => void; onSettings: () => void }) {
+function Tools({ onSearch, onSettings, onIssues }: { onSearch: () => void; onSettings: () => void; onIssues: () => void }) {
   const updated = useUpdateReady();
   return (
     <>
       {updated && <button className="updated" title="A new version is installed" onClick={() => void restart()}>Updated, restart to apply</button>}
+      <button title="Report a problem or an idea" aria-label="Issues" onClick={onIssues}>{icons.bug}</button>
       <button title="Search (Shift Shift)" aria-label="Search" onClick={onSearch}>{icons.search}</button>
       <button title="Settings (Ctrl+,)" aria-label="Settings" onClick={onSettings}>{icons.settings}</button>
     </>
   );
 }
 
-export function WelcomeBar({ onNew, ...tools }: { onNew: () => void; onSearch: () => void; onSettings: () => void }) {
+export function WelcomeBar({ onNew, ...tools }: { onNew: () => void; onSearch: () => void; onSettings: () => void; onIssues: () => void }) {
   return (
     <header className="titlebar" data-tauri-drag-region>
       {logo}
@@ -58,6 +59,7 @@ type Props = {
   onNewBranch: (name: string) => void;
   onSearch: () => void;
   onSettings: () => void;
+  onIssues: () => void;
   scripts: (close: () => void) => ReactNode;
 };
 
@@ -109,7 +111,7 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
         {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => on.onTab(t)}>{t}</button>)}
       </nav>
       <Dropdown title="Scripts" label={<>Scripts{icons.down}</>}>{on.scripts}</Dropdown>
-      <Tools onSearch={on.onSearch} onSettings={on.onSettings} />
+      <Tools onSearch={on.onSearch} onSettings={on.onSettings} onIssues={on.onIssues} />
       <WindowControls />
     </header>
   );

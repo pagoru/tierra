@@ -6,6 +6,7 @@ import "./theme.css";
 import "./app.css";
 import "./settings/settings.css";
 import "./search.css";
+import "./issues.css";
 
 watchRoundedWindow();
 

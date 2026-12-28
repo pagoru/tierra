@@ -1,0 +1,31 @@
+/* The Issues panel, beside the work (Issues.tsx). */
+.issues { display: flex; flex: none; flex-direction: column; gap: 8px; width: 380px; padding: 12px; overflow: hidden; }
+.issues form { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; }
+.issues .list { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; overflow: auto; padding: 2px; }
+.issues .list > * { flex: none; }
+.issues label { display: flex; flex-direction: column; gap: 3px; }
+.issues textarea { padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--input); color: inherit; font: inherit; resize: vertical; }
+.issues .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.issues .heading { padding: 6px 0 0; color: var(--dim); font-size: 11px; min-height: 0; }
+.issues .issue-row { gap: 8px; width: 100%; }
+.issues .kind { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.issues .kind.bug { background: var(--bad); }
+.issues .place { padding: 5px 8px; border: 1px dashed var(--border); border-radius: var(--radius); }
+.issues .pick { border-color: var(--border); }
+.issues .auto { display: flex; flex-direction: column; gap: 2px; }
+.issues .small { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.issues p { white-space: pre-wrap; }
+.issues .sent { padding: 8px 10px; border-radius: var(--radius); background: var(--selection); }
+.picking { position: fixed; top: 48px; left: 50%; z-index: 30; transform: translateX(-50%); padding: 6px 12px; border-radius: var(--radius); background: var(--button); color: #fff; }
+.picked { outline: 2px solid var(--accent) !important; outline-offset: -2px; cursor: crosshair; }
+.withIssues { display: flex; flex: 1; gap: 6px; min-height: 0; min-width: 0; }
+.withIssues > main { min-width: 0; }
+.issues .field-set { display: flex; flex-direction: column; gap: 3px; }
+.issues .prio { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+.issues .prio.p0 { color: var(--bad); }
+.issues .prio.p1 { color: #ff9f43; }
+.issues .prio.p2 { color: #e5c84b; }
+.issues .prio.p3 { color: var(--link); }
+.issues .prios { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.issues .prios button { justify-content: center; padding: 4px 2px; border-color: var(--border); }
+.issues .prios button[aria-pressed="true"] { border-color: var(--accent); }

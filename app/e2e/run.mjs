@@ -11,8 +11,17 @@ if (shots) mkdirSync(shots, { recursive: true });
 const home = mkdtempSync(join(tmpdir(), "tierra-e2e-"));
 const settings = mkdtempSync(join(tmpdir(), "tierra-e2e-settings-"));
 const port = 4460;
+/** A local repository with an issues branch stands in for Tierra's. */
+const issues = mkdtempSync(join(tmpdir(), "tierra-e2e-issues-"));
+const remote = join(issues, "remote.git");
+const seed = join(issues, "seed");
+mkdirSync(seed);
+for (const args of [["init", "-q", "-b", "issues"], ["-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "-q", "--allow-empty", "-m", "Start"]]) {
+  execFileSync("git", ["-C", seed, ...args]);
+}
+execFileSync("git", ["clone", "-q", "--bare", seed, remote]);
 const driver = spawn("WebKitWebDriver", [`--port=${port}`], {
-  env: { ...process.env, TIERRA_HOME: home, TIERRA_SETTINGS: settings, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" },
+  env: { ...process.env, TIERRA_HOME: home, TIERRA_SETTINGS: settings, TIERRA_ISSUES: join(issues, "data"), TIERRA_ISSUES_REMOTE: remote, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" },
   stdio: "inherit",
 });
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -272,6 +281,23 @@ try {
   await find(".titlebar .dropdown button", "Z axis");
   console.log("ok: the search opens a project");
   await shot("opened-by-search");
+  await click("[aria-label=Issues]");
+  await click(".issues button.primary", "New Issue");
+  await type(await find(".issues form input"), "Roll back skips a change");
+  await click(".issues .pick");
+  await click("[role=tab]", "Assembly");
+  await gone("Click the spot you mean");
+  same(await js("return document.querySelector('.issues .place').innerText"), "Header › Assembly", "a click names the spot and does nothing else");
+  same(await js("return document.querySelector('[role=tab][aria-selected=true]').innerText"), "Design", "the pointed tab did not open");
+  await click(".issues .prios button", "High");
+  await shot("issue-form");
+  await click(".issues button.primary", "Create Issue");
+  await text("Sent as #0001");
+  same(execFileSync("git", ["-C", remote, "log", "-1", "--format=%s", "issues"], { encoding: "utf8" }).trim(), "File 0001: Roll back skips a change", "an issue is filed on the issues branch");
+  await shot("issue-sent");
+  await click(".issues button", "Issues");
+  await text("Open · 1");
+  await shot("issue-list");
   console.log("all passed");
 } catch (e) {
   console.error(e);
@@ -281,4 +307,5 @@ try {
   driver.kill();
   rmSync(home, { recursive: true, force: true });
   rmSync(settings, { recursive: true, force: true });
+  rmSync(issues, { recursive: true, force: true });
 }
