@@ -1,0 +1,102 @@
+//! Scripts on real projects.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use tierra_cad::project::Home;
+use tierra_cad::script::{Call, Entry};
+
+struct Place(Home, PathBuf);
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.1);
+    }
+}
+
+fn place(name: &str) -> Place {
+    let dir = std::env::temp_dir().join(format!("tierra-script-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    Place(Home::at(dir.clone()), dir)
+}
+
+fn call(file: &str, path: &[usize], values: &[(&str, &str)], part: Option<&str>) -> Call {
+    let values: HashMap<_, _> = values.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+    Call { file: file.into(), path: path.to_vec(), values, part: part.map(String::from) }
+}
+
+#[test]
+fn the_examples_add_menus_and_one_run_is_one_commit() {
+    let Place(home, dir) = &place("examples");
+    let id = home.create("Spacers", "").unwrap();
+    assert!(home.scripts(&id, None).unwrap().menus.is_empty());
+    home.start_scripts(&id).unwrap();
+    let listed = home.scripts(&id, None).unwrap();
+    assert!(listed.errors.is_empty(), "{:?}", listed.errors);
+    assert_eq!(listed.menus.len(), 2);
+    let Entry::Menu { items, .. } = &listed.menus[0].entry else { panic!() };
+    let Entry::Action { params, .. } = &items[0] else { panic!() };
+    assert_eq!(params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["total", "outer", "hole", "height", "material"]);
+
+    let a = home.open(&id).unwrap();
+    let b = home.run_script(&id, &a.position.hash, &call("my-tools.ts", &[0], &[("total", "3")], None)).unwrap().snapshot;
+    assert_eq!((b.parts.len(), b.versions.len(), b.versions[0].message.as_str()), (3, 2, "Add spacers"));
+    let ring = std::f64::consts::PI * (25.0 - 2.6 * 2.6) * 8.0;
+    assert!((b.parts[2].volume - ring).abs() < 1e-6, "{}", b.parts[2].volume);
+    let files = std::process::Command::new("git").arg("-C").arg(dir.join(&id)).args(["ls-files", "scripts"]).output().unwrap();
+    assert!(String::from_utf8_lossy(&files.stdout).contains("scripts/my-tools.ts"));
+
+    let c = home
+        .run_script(&id, &b.position.hash, &call("round-edges.ts", &[], &[("radius", "1")], Some(&b.parts[0].id)))
+        .unwrap_err_or_ok();
+    // A cylinder has no vertical edges to round, so this is refused and nothing changes.
+    assert!(c.contains("round-edges.ts:10"), "{c}");
+    assert_eq!(home.open(&id).unwrap().versions.len(), 2);
+    let undone = home.undo(&id).unwrap();
+    assert!(undone.parts.is_empty());
+}
+
+trait Why {
+    fn unwrap_err_or_ok(self) -> String;
+}
+
+impl Why for Result<tierra_cad::project::Scripted, String> {
+    fn unwrap_err_or_ok(self) -> String {
+        self.err().unwrap_or_else(|| "it ran".into())
+    }
+}
+
+fn one(script: &str) -> String {
+    let Place(home, dir) = &place(&format!("one-{}", script.len()));
+    let id = home.create("P", "").unwrap();
+    std::fs::create_dir(dir.join(&id).join("scripts")).unwrap();
+    std::fs::write(dir.join(&id).join("scripts/a.ts"), script).unwrap();
+    std::fs::write(dir.join("outside.ts"), "export const secret = 1;").unwrap();
+    let a = home.open(&id).unwrap();
+    let why = home.run_script(&id, &a.position.hash, &call("a.ts", &[], &[], None)).unwrap_err_or_ok();
+    let after = home.open(&id).unwrap();
+    assert_eq!((after.versions.len(), after.parts.len()), (1, 0), "a failed run changes nothing");
+    why
+}
+
+fn action(body: &str) -> String {
+    format!(
+        "import {{ action }} from \"tierra\";\n\nexport default action({{\n  name: \"A\",\n  run({{ studio }}) {{\n{body}\n  }},\n}});\n"
+    )
+}
+
+#[test]
+fn a_script_that_fails_changes_nothing_and_names_the_line() {
+    let why =
+        one(&action("    studio.box(\"B\", { size: [10, 10, 10] });\n    const n: number = 1;\n    throw new Error(\"stop\");"));
+    assert_eq!(why, "a.ts:8: stop");
+}
+
+#[test]
+fn a_script_is_shut_in() {
+    assert!(one(&action("    while (true) {}")).contains("took too long"));
+    assert!(one(&action("    const a = []; while (true) a.push(new Array(1e6).fill(1));")).contains("memory"));
+    assert!(one(&action("    Date.now();")).contains("Date"));
+    assert!(one("import { secret } from \"../../outside\";\nexport default secret;\n").contains("outside"));
+    assert!(one("import fs from \"node:fs\";\nexport default fs;\n").contains("node:fs"));
+    assert!(one("const = ;").contains("a.ts:1"));
+}

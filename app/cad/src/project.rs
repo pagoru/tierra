@@ -3,6 +3,7 @@
 use crate::command::Command;
 use crate::model::{Built, Document, FORMAT, View};
 use crate::repo::{FILE, Position, Repo, Version};
+use crate::script::{self, Call, Menus};
 use crate::solid::Solid;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -44,6 +45,13 @@ pub struct Snapshot {
     /// What an undo would take away.
     pub undo: Option<String>,
     pub parts: Vec<View>,
+}
+
+/// A project after a script, with what the script said.
+#[derive(Serialize)]
+pub struct Scripted {
+    pub snapshot: Snapshot,
+    pub messages: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -170,23 +178,31 @@ impl Home {
     /// One change, one commit. `seen` is the version that the window shows.
     pub fn run(&self, id: &str, seen: &str, command: Command) -> Result<Snapshot, String> {
         let dir = self.dir(id)?;
-        let repo = Repo::new(&dir);
-        if repo.position()?.hash != seen || repo.dirty()? {
-            return Err("the project was changed outside this window. Open it again to continue".into());
-        }
-        let before = read(&dir)?;
+        let (before, repo) = current(&dir, seen)?;
         let mut document = before.clone();
         let message = document.run(command)?;
-        if document != before {
-            repo.ensure_branch()?;
-            write(&dir, &document)?;
-            if let Err(why) = repo.commit(&message) {
-                // What is on screen, on disk and in git stay the same.
-                write(&dir, &before)?;
-                return Err(why);
-            }
-        }
+        save(&dir, &repo, &before, &document, |repo| repo.commit(&message))?;
         self.open(id)
+    }
+
+    /// What the project's scripts put in the menus.
+    pub fn scripts(&self, id: &str, part: Option<&str>) -> Result<Menus, String> {
+        let dir = self.dir(id)?;
+        Ok(script::list(&dir, &read(&dir)?, part))
+    }
+
+    /// Adds the example scripts, and returns their folder. They are committed with the first change they make.
+    pub fn start_scripts(&self, id: &str) -> Result<PathBuf, String> {
+        script::start(&self.dir(id)?)
+    }
+
+    /// A script action is one commit, however many changes it makes. It holds the scripts too.
+    pub fn run_script(&self, id: &str, seen: &str, call: &Call) -> Result<Scripted, String> {
+        let dir = self.dir(id)?;
+        let (before, repo) = current(&dir, seen)?;
+        let ran = script::run(&dir, &before, call)?;
+        save(&dir, &repo, &before, &ran.document, |repo| repo.commit_with(&ran.name, script::FOLDER))?;
+        Ok(Scripted { snapshot: self.open(id)?, messages: ran.messages })
     }
 
     pub fn undo(&self, id: &str) -> Result<Snapshot, String> {
@@ -246,6 +262,33 @@ impl Home {
             }
         }
     }
+}
+
+/// The recipe, if it is still the one that the window shows.
+fn current(dir: &Path, seen: &str) -> Result<(Document, Repo), String> {
+    let repo = Repo::new(dir);
+    if repo.position()?.hash != seen || repo.dirty()? {
+        return Err("the project was changed outside this window. Open it again to continue".into());
+    }
+    Ok((read(dir)?, repo))
+}
+
+fn save(
+    dir: &Path,
+    repo: &Repo,
+    before: &Document,
+    after: &Document,
+    commit: impl FnOnce(&Repo) -> Result<(), String>,
+) -> Result<(), String> {
+    if after == before {
+        return Ok(());
+    }
+    repo.ensure_branch()?;
+    write(dir, after)?;
+    commit(repo).inspect_err(|_| {
+        // What is on screen, on disk and in git stay the same.
+        let _ = write(dir, before);
+    })
 }
 
 fn card(id: String, dir: &Path) -> Card {

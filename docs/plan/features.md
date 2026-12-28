@@ -11,4 +11,4 @@ The [mock](https://claude.ai/artifact/L7TujgoRnsaQ9JKnxLCdQ7) shows where this g
 | Assembly | None | Mates between any faces, exploded view, assembly line |
 | Files | STEP and STL export | STEP import |
 | Print | None | Plates, slicing, PrusaLink |
-| Scripts | None | Features, assemblies, motion, menus, 3D view panels, My Tierra |
+| Scripts | Actions and menus in TypeScript | Features, assemblies, motion, 3D view panels, tools shared by all projects |

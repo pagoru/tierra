@@ -64,14 +64,24 @@ impl Repo {
 
     /// Commits the recipe only: other files that someone put in the folder are left alone.
     pub fn commit(&self, message: &str) -> Result<(), String> {
-        self.git(&["add", "--", FILE, ".gitignore"])?;
-        if self.git(&["diff", "--cached", "--quiet", "--", FILE, ".gitignore"]).is_ok() {
+        self.commit_paths(message, &[FILE, ".gitignore"])
+    }
+
+    /// The recipe together with the scripts that made the change.
+    pub fn commit_with(&self, message: &str, folder: &str) -> Result<(), String> {
+        self.commit_paths(message, &[FILE, ".gitignore", folder])
+    }
+
+    fn commit_paths(&self, message: &str, paths: &[&str]) -> Result<(), String> {
+        self.git(&[&["add", "--"], paths].concat())?;
+        if self.git(&[&["diff", "--cached", "--quiet", "--"], paths].concat()).is_ok() {
             return Ok(());
         }
         // Git refuses to commit without a name. Only then, use Tierra's.
         let known = self.git(&["var", "GIT_COMMITTER_IDENT"]).is_ok() && self.git(&["config", "user.email"]).is_ok();
         let mut args = if known { vec![] } else { vec!["-c", "user.name=Tierra", "-c", "user.email=tierra@localhost"] };
-        args.extend(["commit", "-q", "-m", message, "--", FILE, ".gitignore"]);
+        args.extend(["commit", "-q", "-m", message, "--"]);
+        args.extend(paths);
         self.git(&args).map(drop)
     }
 

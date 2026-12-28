@@ -17,11 +17,12 @@ app/client (React, three.js) -> app/core (Tauri) -> app/cad (Rust) -> OpenCascad
 | `command.rs` | Every possible change. Scripts will use the same ones |
 | `repo.rs` | Runs `git` |
 | `spawn.rs` | Starts other programs without the AppImage's own libraries |
+| `script/` | TypeScript actions and menus: see [scripts.md](scripts.md) |
 | `project.rs` | The projects folder and exports |
 
 ## A project
 
-A folder in `~/Tierra` that is a git repo. `tierra.json` holds the recipe: variables, and parts with their features. Solids are always rebuilt from it. `exports/` is ignored by git.
+A folder in `~/Tierra` that is a git repo. `tierra.json` holds the recipe: variables, and parts with their features. Solids are always rebuilt from it. `scripts/` holds its scripts. `exports/` is ignored by git.
 
 - **One change, one commit**, with a readable message. A command that fails changes nothing.
 - **Undo** adds a commit that restores the version before. Its message has a `Tierra-Restores` line, so that the next undo goes one step further back.

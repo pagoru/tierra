@@ -1,6 +1,6 @@
 /** The header, laid out like Brisa's: logo, project, branch, last change, tabs, undo, window buttons. */
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Card, Snapshot } from "./api";
 import { icons, logo } from "./icons";
 import { Badge, Dropdown } from "./ui";
@@ -42,6 +42,7 @@ type Props = {
   onBranch: (name: string) => void;
   onNewBranch: (name: string) => void;
   onUndo: () => void;
+  scripts: (close: () => void) => ReactNode;
 };
 
 export function TitleBar({ open, projects, tab, ...on }: Props) {
@@ -91,6 +92,7 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
       <nav role="tablist">
         {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => on.onTab(t)}>{t}</button>)}
       </nav>
+      <Dropdown title="Scripts" label={<>Scripts{icons.down}</>}>{on.scripts}</Dropdown>
       <button title={open.undo ? `Undo: ${open.undo}` : "Nothing to undo"} aria-label="Undo" disabled={!open.undo} onClick={on.onUndo}>{icons.undo}</button>
       <WindowControls />
     </header>

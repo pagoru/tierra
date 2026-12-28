@@ -7,7 +7,8 @@ use std::sync::Mutex;
 use tauri::State;
 use tierra_cad::command::Command;
 use tierra_cad::model::{Document, MATERIALS, View};
-use tierra_cad::project::{Card, Format, Home, Snapshot};
+use tierra_cad::project::{Card, Format, Home, Scripted, Snapshot};
+use tierra_cad::script::{Call, Menus};
 use tierra_cad::value::{Variables, eval};
 
 /// One at a time: two changes to the same repo must not cross.
@@ -44,6 +45,21 @@ fn open(app: State<App>, id: String) -> Reply<Snapshot> {
 #[tauri::command(async)]
 fn run(app: State<App>, id: String, seen: String, command: Command) -> Reply<Snapshot> {
     app.with(|h| h.run(&id, &seen, command))
+}
+
+#[tauri::command(async)]
+fn scripts(app: State<App>, id: String, part: Option<String>) -> Reply<Menus> {
+    app.with(|h| h.scripts(&id, part.as_deref()))
+}
+
+#[tauri::command(async)]
+fn start_scripts(app: State<App>, id: String) -> Reply<String> {
+    app.with(|h| h.start_scripts(&id)).map(|p| p.to_string_lossy().into())
+}
+
+#[tauri::command(async)]
+fn run_script(app: State<App>, id: String, seen: String, call: Call) -> Reply<Scripted> {
+    app.with(|h| h.run_script(&id, &seen, &call))
 }
 
 #[tauri::command(async)]
@@ -92,6 +108,9 @@ fn main() {
             create,
             open,
             run,
+            scripts,
+            start_scripts,
+            run_script,
             undo,
             switch,
             open_version,

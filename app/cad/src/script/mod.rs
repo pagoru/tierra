@@ -1,0 +1,170 @@
+//! TypeScript scripts from a project's `scripts/` folder, run in QuickJS. A script has no files, network or
+//! clock. It changes the project only through the same commands as the window, on a copy of the recipe.
+
+mod engine;
+
+use crate::command::Command;
+use crate::model::Document;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+
+pub const FOLDER: &str = "scripts";
+const TYPES: &str = include_str!("tierra.d.ts");
+const CONFIG: &str = include_str!("tsconfig.json");
+const EXAMPLES: [(&str, &str); 2] =
+    [("my-tools.ts", include_str!("example.ts")), ("round-edges.ts", include_str!("example-part.ts"))];
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Param {
+    pub name: String,
+    /// `length`, `count`, `text` or `choice`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub start: String,
+    pub options: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Entry {
+    Separator,
+    Menu {
+        name: String,
+        /// `bar` or `part`.
+        r#where: String,
+        items: Vec<Entry>,
+    },
+    Action {
+        name: String,
+        r#where: String,
+        params: Vec<Param>,
+        enabled: bool,
+        /// Where it is inside the file's menu.
+        path: Vec<usize>,
+    },
+}
+
+#[derive(Debug, Serialize)]
+pub struct Listed {
+    pub file: String,
+    pub entry: Entry,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Broken {
+    pub file: String,
+    pub why: String,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct Menus {
+    pub menus: Vec<Listed>,
+    pub errors: Vec<Broken>,
+}
+
+/// Which action, and what was typed for it.
+#[derive(Debug, Deserialize)]
+pub struct Call {
+    pub file: String,
+    pub path: Vec<usize>,
+    #[serde(default)]
+    pub values: HashMap<String, String>,
+    /// The right-clicked or selected part.
+    #[serde(default)]
+    pub part: Option<String>,
+}
+
+pub struct Ran {
+    pub document: Document,
+    pub name: String,
+    pub messages: Vec<String>,
+}
+
+/// The folder, only if it is a real one: a link could lead anywhere.
+fn folder(project: &Path) -> Option<std::path::PathBuf> {
+    let dir = project.join(FOLDER);
+    fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()).then_some(dir)
+}
+
+fn files(dir: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.ends_with(".ts") && !n.ends_with(".d.ts"))
+        .collect();
+    names.sort();
+    names
+}
+
+/// Through a temporary file, which also replaces a link instead of writing through it.
+fn put(dir: &Path, name: &str, text: &str) -> Result<(), String> {
+    let path = dir.join(name);
+    if fs::read_to_string(&path).is_ok_and(|old| old == text) {
+        return Ok(());
+    }
+    let temporary = dir.join(format!(".{name}.new"));
+    let _ = fs::remove_file(&temporary);
+    fs::write(&temporary, text)
+        .and_then(|()| fs::rename(&temporary, &path))
+        .map_err(|e| format!("{FOLDER}/{name} could not be saved: {e}"))
+}
+
+/// What editors need to check the scripts.
+fn types(dir: &Path) -> Result<(), String> {
+    put(dir, "tierra.d.ts", TYPES)?;
+    if fs::symlink_metadata(dir.join("tsconfig.json")).is_err() {
+        put(dir, "tsconfig.json", CONFIG)?;
+    }
+    Ok(())
+}
+
+/// Adds the example scripts that are not there yet, and returns the folder.
+pub fn start(project: &Path) -> Result<std::path::PathBuf, String> {
+    let dir = project.join(FOLDER);
+    if fs::symlink_metadata(&dir).is_err() {
+        fs::create_dir(&dir).map_err(|e| format!("{FOLDER} could not be made: {e}"))?;
+    }
+    let dir = folder(project).ok_or(format!("{FOLDER} is not a folder"))?;
+    types(&dir)?;
+    for (name, text) in EXAMPLES {
+        if fs::symlink_metadata(dir.join(name)).is_err() {
+            put(&dir, name, text)?;
+        }
+    }
+    Ok(dir)
+}
+
+pub fn list(project: &Path, document: &Document, part: Option<&str>) -> Menus {
+    let mut all = Menus::default();
+    let Some(dir) = folder(project) else { return all };
+    if let Err(why) = types(&dir) {
+        all.errors.push(Broken { file: "tierra.d.ts".into(), why });
+    }
+    for file in files(&dir) {
+        match engine::list(&dir, &file, document, part) {
+            Ok(Some(entry)) => all.menus.push(Listed { file, entry }),
+            Ok(None) => {}
+            Err(why) => all.errors.push(Broken { file, why }),
+        }
+    }
+    all
+}
+
+/// Runs an action on a copy of the recipe. On an error nothing has changed.
+pub fn run(project: &Path, document: &Document, call: &Call) -> Result<Ran, String> {
+    let dir = folder(project).ok_or("there are no scripts in this project")?;
+    if !files(&dir).contains(&call.file) {
+        return Err(format!("there is no script “{}”", call.file));
+    }
+    engine::run(&dir, document, call)
+}
+
+/// The same checks as for a change from the window.
+fn change(document: &mut Document, command: &str) -> Result<(), String> {
+    let command: Command = serde_json::from_str(command).map_err(|e| format!("that change is not valid: {e}"))?;
+    document.run(command).map(drop)
+}
