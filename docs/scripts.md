@@ -48,6 +48,10 @@ Tools shared by all projects, panels and buttons on the 3D view, and feature, as
 
 Scripts in `tools/` of the settings folder (`~/.config/tierra`) show in every project. Make one in the Code tab with "For all projects". Each save is a commit in that folder's repo.
 
+## Features
+
+`feature({ name, params, build })` is a step of a part. `build({ part, value, variables }, params)` calls `part.hole()`, `fillet()`, `chamfer()`, `shell()`, `extrude()` and `cut()`. The part keeps what was made, and it runs again when the script is saved or a variable changes. Add it with the part's Features buttons. See `bolt-circle.ts`.
+
 ## Views
 
 `view({ name, tabs, state, show })` draws on the 3D view of Design and Assembly. `show` reads the project and `state` and returns:

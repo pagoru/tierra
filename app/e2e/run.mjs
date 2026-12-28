@@ -221,6 +221,10 @@ try {
   await click("[role=tab]", "Design");
   await click(".item button", "Spacer 1");
   await text("10 mm");
+  await click(".tools button", "Bolt circle");
+  await click(".dialog button", "Run");
+  await until("the script step", () => js("return [...document.querySelectorAll('.item')].some((e) => e.innerText.includes('bolt-circle.ts'))"));
+  same(git("log", "-1", "--format=%s"), "Add a script to Spacer 1", "a feature script is a step of a part");
   await click(".panel label", "Names");
   await until("a name on the part", () => js("return [...document.querySelectorAll('.anchored')].some((e) => e.innerText === 'Spacer 2')"));
   await click(".panel button", "Count the parts");

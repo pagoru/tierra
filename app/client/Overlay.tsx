@@ -14,6 +14,8 @@ export type ScriptViews = {
   hidden: Set<string>;
   send: (view: ScriptView, path: number[], value: string, values: Record<string, string>, part: string | null) => Promise<boolean>;
   ask: (ask: Ask) => void;
+  /** Adds a feature script to a part, or changes step `index`. */
+  feature: (part: string, index: number | null, file: string, values: Record<string, string>) => Promise<boolean>;
   onError: (why: string) => void;
 };
 

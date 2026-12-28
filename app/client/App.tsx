@@ -94,6 +94,11 @@ export function App() {
       states: mine,
       hidden,
       ask: setAsking,
+      feature: async (part, index, file, values) => {
+        const done = await step((now) => api.scriptFeature(now!.id, now!.position.hash, part, index, file, values));
+        if (done) setAsking(undefined);
+        return done;
+      },
       onError: setError,
       send: async (view, path, value, values, part) => {
         let next: unknown;

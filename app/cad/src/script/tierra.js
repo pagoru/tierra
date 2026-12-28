@@ -7,6 +7,10 @@ const make = (kind, rest) => Object.freeze({ ...rest, kind, [MADE]: true });
 const is = (value, kind) => !!value && value[MADE] === true && value.kind === kind;
 
 export const separator = make("separator", {});
+export const feature = (def) => {
+  if (!def || typeof def.name !== "string" || typeof def.build !== "function") throw new Error("feature() needs a name and build()");
+  return make("feature", def);
+};
 export const action = (def) => {
   if (!def || typeof def.name !== "string" || typeof def.run !== "function") throw new Error("action() needs a name and run()");
   return make("action", def);
@@ -48,13 +52,22 @@ const shape = (s) => {
 };
 const extrude = ({ shapes, from = 0, depth }, cut) => ({ kind: "extrude", shapes: shapes.map(shape), from: typed(from), depth: typed(depth), cut });
 
+/** The steps a part can take. `add` keeps or runs each one, and gives back what to chain on. */
+const steps = (add) => ({
+  hole: ({ x = 0, y = 0, diameter }) => add({ kind: "hole", x: typed(x), y: typed(y), diameter: typed(diameter) }),
+  fillet: ({ edges = "vertical", radius }) => add({ kind: "fillet", edges, radius: typed(radius) }),
+  chamfer: ({ edges = "top", size }) => add({ kind: "chamfer", edges, size: typed(size) }),
+  shell: ({ open = "top", thickness }) => add({ kind: "shell", open, thickness: typed(thickness) }),
+  extrude: (def) => add(extrude(def, false)),
+  cut: (def) => add(extrude(def, true)),
+});
+
 function handle(id) {
   const now = () => {
     const found = state().parts.find((p) => p.id === id);
     if (!found) throw new Error("that part was removed");
     return found;
   };
-  const add = (feature) => change({ do: "addFeature", part: id, feature });
   const self = {
     id,
     get name() { return now().name; },
@@ -67,12 +80,6 @@ function handle(id) {
       const middle = (i) => (min[i] + max[i]) / 2;
       return { min, max, center: [middle(0), middle(1), middle(2)], top: [middle(0), middle(1), max[2]] };
     },
-    hole: ({ x = 0, y = 0, diameter }) => (add({ kind: "hole", x: typed(x), y: typed(y), diameter: typed(diameter) }), self),
-    fillet: ({ edges = "vertical", radius }) => (add({ kind: "fillet", edges, radius: typed(radius) }), self),
-    chamfer: ({ edges = "top", size }) => (add({ kind: "chamfer", edges, size: typed(size) }), self),
-    shell: ({ open = "top", thickness }) => (add({ kind: "shell", open, thickness: typed(thickness) }), self),
-    extrude: (def) => (add(extrude(def, false)), self),
-    cut: (def) => (add(extrude(def, true)), self),
     move: (x, y = 0, z = 0) => (change({ do: "movePart", part: id, at: [x, y, z].map(typed) }), self),
     set({ name, material, color }) {
       if (name !== undefined) change({ do: "renamePart", part: id, name });
@@ -82,6 +89,8 @@ function handle(id) {
     },
     remove: () => change({ do: "removePart", part: id }),
   };
+  // Added one by one so that the getters above stay getters.
+  Object.assign(self, steps((feature) => (change({ do: "addFeature", part: id, feature }), self)));
   return Object.freeze(self);
 }
 
@@ -122,6 +131,7 @@ function context(selected) {
 function describe(entry, selected, path) {
   if (is(entry, "separator")) return { kind: "separator" };
   if (is(entry, "view")) return { kind: "view", name: entry.name };
+  if (is(entry, "feature")) return { kind: "feature", name: entry.name, params: describeParams(entry) };
   if (is(entry, "menu")) {
     return { kind: "menu", name: entry.name, where: entry.where, items: entry.items.map((e, i) => describe(e, selected, [...path, i])) };
   }
@@ -129,18 +139,22 @@ function describe(entry, selected, path) {
   return describeAction(entry, selected, path);
 }
 
-function describeAction(entry, selected, path) {
-  const params = Object.entries(entry.params ?? {}).map(([name, p]) => {
+function describeParams(entry) {
+  return Object.entries(entry.params ?? {}).map(([name, p]) => {
     if (!p || p[MADE] !== true) throw new Error(`the parameter ${name} needs length(), count(), choice() or text()`);
     return { name, type: p.kind, start: String(p.start), options: p.options ?? [] };
   });
+}
+
+function describeAction(entry, selected, path) {
+  const params = describeParams(entry);
   const enabled = entry.enabled ? !!entry.enabled(context(selected)) : true;
   return { kind: "action", name: entry.name, where: entry.where ?? "bar", params, enabled, path };
 }
 
 /** What a file puts in the menus, or null when it is only a helper. */
 export function __list(entry, selected) {
-  if (!is(entry, "action") && !is(entry, "menu") && !is(entry, "view")) return "null";
+  if (!["action", "menu", "view", "feature"].some((kind) => is(entry, kind))) return "null";
   return JSON.stringify(describe(entry, selected, []));
 }
 
@@ -171,6 +185,22 @@ function perform(entry, ctx, values) {
 export function __run(entry, path, values, selected) {
   for (const i of path) entry = entry?.items?.[i];
   return perform(entry, context(selected), values);
+}
+
+/** What a feature script adds to a part. */
+export function __build(entry, values) {
+  if (!is(entry, "feature")) throw new Error("that script is no longer a feature()");
+  const made = [];
+  const part = {};
+  Object.assign(part, steps((feature) => {
+    if (made.length >= 500) throw new Error("a feature can make 500 steps at most");
+    made.push(feature);
+    return part;
+  }));
+  const ctx = { part, value: (formula) => host.value(typed(formula)), variables: { get: (name) => host.value(name) } };
+  const done = entry.build(ctx, paramsOf(entry, values));
+  if (done && typeof done.then === "function") throw new Error("build() cannot be async");
+  return JSON.stringify({ name: entry.name, made });
 }
 
 function point(at) {

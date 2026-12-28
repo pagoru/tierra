@@ -17,7 +17,8 @@ export type Feature =
   | { kind: "hole"; x: Value; y: Value; diameter: Value }
   | { kind: "fillet"; edges: Edges; radius: Value }
   | { kind: "chamfer"; edges: Edges; size: Value }
-  | { kind: "shell"; open: "top" | "bottom"; thickness: Value };
+  | { kind: "shell"; open: "top" | "bottom"; thickness: Value }
+  | { kind: "script"; file: string; name: string; values: Record<string, string>; made: Feature[]; error?: string };
 
 export type Part = { id: string; name: string; material: string; color: string; at: Triple; features: Feature[] };
 export type Variables = Record<string, Value>;
@@ -78,7 +79,7 @@ export type Command =
 
 export type ScriptParam = { name: string; type: "length" | "count" | "text" | "choice"; start: string; options: string[] };
 export type ScriptAction = { kind: "action"; name: string; where: "bar" | "part"; params: ScriptParam[]; enabled: boolean; path: number[] };
-export type Entry = { kind: "separator" } | { kind: "view"; name: string } | { kind: "menu"; name: string; where: "bar" | "part"; items: Entry[] } | ScriptAction;
+export type Entry = { kind: "separator" } | { kind: "feature"; name: string; params: ScriptParam[] } | { kind: "view"; name: string } | { kind: "menu"; name: string; where: "bar" | "part"; items: Entry[] } | ScriptAction;
 export type Menus = { menus: { file: string; entry: Entry }[]; errors: { file: string; why: string }[] };
 export type Call = { file: string; path: number[]; values: Record<string, string>; part: string | null };
 
@@ -100,6 +101,8 @@ export type Views = { views: ScriptView[]; errors: { file: string; why: string }
 export type ViewEvent = { file: string; path: number[]; value: string; values: Record<string, string>; part: string | null; state: unknown };
 
 export const api = {
+  scriptFeature: (id: string, seen: string, part: string, index: number | null, file: string, values: Record<string, string>) =>
+    invoke<Snapshot>("script_feature", { id, seen, part, index, file, values }),
   scriptViews: (id: string, tab: string, part: string | null, states: Record<string, unknown>) => invoke<Views>("script_views", { id, tab, part, states }),
   viewEvent: (id: string, seen: string, event: ViewEvent) =>
     invoke<{ snapshot: Snapshot | null; state: unknown; messages: string[] }>("view_event", { id, seen, event }),

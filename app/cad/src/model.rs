@@ -3,6 +3,7 @@
 use crate::solid::{Edges, Mesh, Solid};
 use crate::value::{Variables, eval};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub const FORMAT: u32 = 1;
 
@@ -67,6 +68,18 @@ pub enum Feature {
         open: Side,
         thickness: String,
     },
+    /// The features that a script made. They are kept, so that the part builds the same without running it.
+    Script {
+        file: String,
+        name: String,
+        #[serde(default)]
+        values: BTreeMap<String, String>,
+        #[serde(default)]
+        made: Vec<Feature>,
+        /// Why the script failed the last time it ran.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,6 +134,7 @@ impl Feature {
             Self::Fillet { .. } => "Fillet",
             Self::Chamfer { .. } => "Chamfer",
             Self::Shell { .. } => "Shell",
+            Self::Script { .. } => "Script",
         }
     }
 }
@@ -221,7 +235,24 @@ fn extrusion(shapes: &[Shape], z: f64, depth: f64, v: &Variables) -> Result<Soli
     Ok(solid)
 }
 
+fn scripted(before: Option<&Solid>, made: &[Feature], v: &Variables) -> Result<Solid, String> {
+    let mut built: Option<Solid> = None;
+    for feature in made {
+        if matches!(feature, Feature::Script { .. }) {
+            return Err("a script cannot add another script".into());
+        }
+        built = Some(apply(built.as_ref().or(before), feature, v)?);
+    }
+    built.ok_or("the script made nothing".into())
+}
+
 fn apply(before: Option<&Solid>, feature: &Feature, v: &Variables) -> Result<Solid, String> {
+    if let Feature::Script { made, error, .. } = feature {
+        return match error {
+            Some(why) => Err(why.clone()),
+            None => scripted(before, made, v),
+        };
+    }
     if let Feature::Extrude { shapes, from, depth, cut } = feature {
         let new = extrusion(shapes, eval(from, v)?, positive("depth", depth, v)?, v)?;
         return match (before, cut) {
@@ -233,7 +264,7 @@ fn apply(before: Option<&Solid>, feature: &Feature, v: &Variables) -> Result<Sol
     }
     let s = before.ok_or("a part starts with an extrude")?;
     match feature {
-        Feature::Extrude { .. } => unreachable!(),
+        Feature::Extrude { .. } | Feature::Script { .. } => unreachable!(),
         Feature::Hole { x, y, diameter } => {
             let b = s.bounds()?;
             let r = positive("diameter", diameter, v)? / 2.0;
