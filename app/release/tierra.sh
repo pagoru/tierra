@@ -2,10 +2,17 @@
 # tierra               opens Tierra, and gets a newer version in the background for next time
 # tierra --no-update   opens it without looking for one
 # tierra --update      gets a newer version now
-# The channel is in ~/.config/tierra/channel: "stable" (the default) or "canary".
+# Tierra's settings have the rest: "update.channel" is "stable" (the default) or "canary", and
+# "update.auto": false stops the background update.
 share="$HOME/.local/share/tierra"
 state="$HOME/.cache/tierra"
 app="$share/Tierra.AppImage"
+
+settings="${TIERRA_SETTINGS:-${XDG_CONFIG_HOME:-$HOME/.config}/tierra}/settings.json"
+# The value of a setting: a word or true and false, so no JSON reader is needed.
+setting() {
+  sed -n "s/.*\"$1\" *: *\"\{0,1\}\([a-z]*\).*/\1/p" "$settings" 2>/dev/null
+}
 
 update() {
   have=$(cat "$share/version")
@@ -13,7 +20,8 @@ update() {
   [ "$have" != local ] || { echo "This Tierra was built here. Build it again to update it."; return 0; }
   command -v gh >/dev/null 2>&1 || { echo "Updates need the GitHub command, gh. Install it, then run: gh auth login"; return 1; }
   repo=$(cat "$share/repository")
-  if [ "$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/tierra/channel" 2>/dev/null)" = canary ]; then
+  # The app names the channel: it may not have saved the setting yet.
+  if [ "${TIERRA_CHANNEL:-$(setting update.channel)}" = canary ]; then
     release=canary
     latest=$(gh release view canary -R "$repo" --json targetCommitish -q .targetCommitish) || return 1
   else
@@ -38,7 +46,7 @@ if [ "${1:-}" = --update ]; then
   update
   exit
 fi
-if [ "${1:-}" != --no-update ]; then
+if [ "${1:-}" != --no-update ] && [ "$(setting update.auto)" != false ]; then
   # A process of its own, so that it goes on when the window closes. The lock keeps it to one.
   "$0" --update >"$state/update.log" 2>&1 </dev/null &
 fi

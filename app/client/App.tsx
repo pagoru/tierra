@@ -5,10 +5,14 @@ import { Code } from "./Code";
 import { Design } from "./Design";
 import { History } from "./History";
 import { Print } from "./Print";
+import { Search, useDoubleShift, type Item } from "./Search";
 import { Params, ScriptsMenu, type Start } from "./Scripts";
 import { shownOf } from "./scene";
+import { definition, keys } from "./settings/schema";
+import { Settings } from "./settings/Settings";
+import { update } from "./settings/store";
 import { StepBar } from "./StepBar";
-import { TitleBar, WelcomeBar, type Tab } from "./TitleBar";
+import { TABS, TitleBar, WelcomeBar, type Tab } from "./TitleBar";
 import { View3D } from "./View3D";
 import { Welcome } from "./Welcome";
 
@@ -21,6 +25,10 @@ export function App() {
   const [tab, setTab] = useState<Tab>("Design");
   const [sketching, setSketching] = useState(false);
   const [error, setError] = useState("");
+  /** The settings page that is open, if any. */
+  const [preferences, setPreferences] = useState<string>();
+  const [searching, setSearching] = useState(false);
+  const [goto, setGoto] = useState<{ part: string }>();
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState<{ file: string; action: ScriptAction; part?: string }>();
   const latest = useRef<Snapshot>(undefined);
@@ -93,7 +101,7 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
       const pressed = e.key.toLowerCase();
-      if (typing || !(e.ctrlKey || e.metaKey) || (pressed !== "z" && pressed !== "y")) return;
+      if (typing || document.querySelector("[aria-modal]") || !(e.ctrlKey || e.metaKey) || (pressed !== "z" && pressed !== "y")) return;
       e.preventDefault();
       const way = pressed === "y" || e.shiftKey ? "forward" : "back";
       if (latest.current?.[area][way] == null) return;
@@ -110,6 +118,42 @@ export function App() {
   const here = open?.tags.find((t) => t.hash === open.position.hash);
   const openChange = (hash: string) => void step((now) => api.openVersion(now!.id, hash));
 
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === ",") {
+        e.preventDefault();
+        setPreferences("appearance");
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+
+  useDoubleShift(() => !preferences && setSearching(true));
+
+  /** All that the search finds, made when it opens. */
+  const items = (): Item[] => [
+    ...projects.map((p) => ({ kind: "Projects", name: p.name, detail: p.description, run: () => enter(p.id) })),
+    ...(open?.document.parts ?? []).map((p) => ({ kind: "Parts", name: p.name, detail: p.material, run: () => (setTab("Design"), setGoto({ part: p.id })) })),
+    { kind: "Actions", name: "New project", run: () => home(true) },
+    ...(open
+      ? [
+          { kind: "Actions", name: "All projects", run: () => home(false) },
+          ...TABS.map((t) => ({ kind: "Actions", name: `Go to ${t}`, run: () => setTab(t) })),
+          ...(area
+            ? (["back", "forward"] as const).flatMap((way) => {
+                const to = open[area][way];
+                return to === null ? [] : [{ kind: "Actions", name: way === "back" ? "Roll back" : "Go forward", run: () => roll(area, to) }];
+              })
+            : []),
+        ]
+      : []),
+    ...Object.entries({ darcula: "Islands Darcula", dark: "Islands Dark", light: "Islands Light" }).map(([id, name]) => (
+      { kind: "Actions", name: `Theme: ${name}`, run: () => update("appearance.theme", id) })),
+    { kind: "Actions", name: "Check for updates", run: () => setPreferences("update") },
+    ...keys.map((k) => ({ kind: "Settings", name: definition(k).label, detail: definition(k).description, run: () => setPreferences(k.split(".")[0]) })),
+  ];
+
   return (
     <div className="app">
       {open ? (
@@ -124,6 +168,8 @@ export function App() {
             onProject={enter}
             onBranch={(name) => void step((now) => api.switch(now!.id, name))}
             onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
+            onSettings={() => setPreferences("appearance")}
+            onSearch={() => setSearching(true)}
             scripts={(close) => <ScriptsMenu open={open} start={start} close={close} onNote={setNote} onError={setError} />}
           />
           {tab !== "History" && tab !== "Code" && (
@@ -147,7 +193,7 @@ export function App() {
             </div>
           )}
           <main key={open.id}>
-            {tab === "Design" && <Design open={open} act={act} onSketching={setSketching} start={start} onError={setError} />}
+            {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onError={setError} />}
             {tab === "Code" && (
               <Code open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
             )}
@@ -166,7 +212,7 @@ export function App() {
         </>
       ) : (
         <>
-          <WelcomeBar onNew={() => setCreating(true)} />
+          <WelcomeBar onNew={() => setCreating(true)} onSettings={() => setPreferences("appearance")} onSearch={() => setSearching(true)} />
           <main>
             <Welcome
               projects={projects}
@@ -178,6 +224,8 @@ export function App() {
           </main>
         </>
       )}
+      {preferences && <Settings start={preferences} onClose={() => setPreferences(undefined)} />}
+      {searching && <Search items={items()} onClose={() => setSearching(false)} />}
       {asking && (
         <Params action={asking.action} onCancel={() => setAsking(undefined)} onRun={(values) => runScript(asking.file, asking.action, asking.part, values)} />
       )}
