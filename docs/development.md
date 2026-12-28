@@ -22,7 +22,7 @@ OpenCascade in another place: set `OCCT_ROOT` to the folder that has `include/op
 
 A Tierra built here does not update itself: see [releases.md](releases.md).
 
-`TIERRA_HOME` sets the projects folder. It is `~/Tierra` otherwise. Use another one while developing.
+`TIERRA_HOME` sets the projects folder. It is `~/Tierra` otherwise. `TIERRA_SETTINGS` sets the [settings](settings.md) folder. Use other ones while developing.
 
 ## Checks (before every PR)
 

@@ -1,5 +1,17 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { watchRoundedWindow } from "./roundedWindow";
+import { loadSettings } from "./settings/store";
+import "./theme.css";
 import "./app.css";
+import "./settings/settings.css";
+import "./search.css";
 
-createRoot(document.getElementById("root")!).render(<App />);
+watchRoundedWindow();
+
+// Settings first, so that nothing flashes in the default look. A failure there never blocks the app.
+void loadSettings().finally(() => {
+  // The window shows from here on (app.css).
+  document.documentElement.classList.add("ready");
+  createRoot(document.getElementById("root")!).render(<App />);
+});

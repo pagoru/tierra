@@ -50,7 +50,6 @@ function dispose(group: THREE.Object3D) {
 
 function stage() {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#25272a");
   scene.add(new THREE.HemisphereLight(0xffffff, 0x555a66, 2.2));
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(-150, -260, 400);
@@ -76,7 +75,7 @@ function frame(camera: THREE.PerspectiveCamera, parts: THREE.Object3D, side: Sid
 }
 
 export class Viewport {
-  private renderer = new THREE.WebGLRenderer({ antialias: true });
+  private renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   private stage = stage();
   private parts = new THREE.Group();
   private controls: OrbitControls;
@@ -89,7 +88,9 @@ export class Viewport {
     this.renderer.setPixelRatio(window.devicePixelRatio);
     box.append(canvas);
     const { scene, camera } = this.stage;
-    const grid = new THREE.GridHelper(400, 40, "#4a4d54", "#363a41");
+    // Half see-through gray, so that it reads on a dark view and on a light one.
+    const grid = new THREE.GridHelper(400, 40, "#808691", "#808691");
+    Object.assign(grid.material, { transparent: true, opacity: 0.25 });
     grid.rotation.x = Math.PI / 2;
     grid.position.z = -0.02;
     scene.add(grid, this.parts);
@@ -161,7 +162,7 @@ let camera: { renderer: THREE.WebGLRenderer; stage: ReturnType<typeof stage> } |
 export function picture(shown: Shown[]) {
   if (!shown.length) return "";
   if (!camera) {
-    camera = { renderer: new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }), stage: stage() };
+    camera = { renderer: new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), stage: stage() };
     camera.renderer.setSize(640, 400);
     camera.stage.camera.aspect = 1.6;
   }

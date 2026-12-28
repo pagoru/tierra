@@ -20,6 +20,8 @@ app/client (React, three.js) -> app/core (Tauri) -> app/cad (Rust) -> OpenCascad
 | `spawn.rs` | Starts other programs without the AppImage's own libraries |
 | `script/` | TypeScript actions and menus: see [scripts.md](scripts.md) |
 | `project.rs` | The projects folder and exports |
+| `settings.rs` | The person's [settings](settings.md) |
+| `update.rs` | What is installed, what is newer |
 
 ## A project
 

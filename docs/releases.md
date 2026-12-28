@@ -31,11 +31,11 @@ Projects are in `~/Tierra`, and no install or update touches them. To uninstall,
 
 ## Updates
 
-`tierra` (also from the menu) opens the app at once and gets a newer version in the background, for the next start. The repository is private, so this needs [`gh`](https://cli.github.com), signed in. Without it Tierra works, but stays as it is.
+`tierra` (also from the menu) opens the app at once and gets a newer version in the background, for the next start. The window then offers to restart. **Settings > Updates** shows the installed and the newest version, checks and updates now, and has the channel and automatic updates. The repository is private, so this needs [`gh`](https://cli.github.com), signed in. Without it Tierra works, but stays as it is.
 
 - `tierra --update` updates now, and says what it did.
 - `tierra --no-update` skips it once.
-- `echo canary > ~/.config/tierra/channel` follows `master`. Delete the file to go back to stable.
+- The **canary** channel follows `master`. It and automatic updates are [settings](settings.md).
 - The log is `~/.cache/tierra/update.log`.
 - One built with `npm run install-app` never updates itself.
 
