@@ -1,4 +1,4 @@
-/** The git line: every change of every branch. Picking one opens that version. */
+/** The git line: every change of every branch. Picking one opens it. */
 import type { Snapshot, Version } from "./api";
 import { NewBranch } from "./TitleBar";
 import { when } from "./ui";
@@ -30,8 +30,8 @@ export function History({ open, onVersion, onNewBranch }: { open: Snapshot; onVe
   const width = 28 + Math.max(0, ...column.values()) * 16;
   return (
     <aside className="side right card">
-      <h2>Versions</h2>
-      <p className="dim">Every change is a commit. Pick one to go back to it. Changing an older version starts a new branch.</p>
+      <h2>All changes</h2>
+      <p className="dim">From Design and Assembly, on every branch. Pick one to go back to it. If you edit it, a new branch starts there.</p>
       <NewBranch onCreate={onNewBranch} />
       <div className="line">
         <svg width={width} height={versions.length * ROW} aria-hidden>
@@ -43,7 +43,7 @@ export function History({ open, onVersion, onNewBranch }: { open: Snapshot; onVe
             }),
           )}
           {versions.map((v) => (
-            <circle key={v.hash} cx={x(v.hash)} cy={y(v.hash)} r="5" stroke={color(v.hash)} fill={v.hash === position.hash ? color(v.hash) : "#2b2b2b"} />
+            <circle key={v.hash} cx={x(v.hash)} cy={y(v.hash)} r="5" stroke={color(v.hash)} style={{ fill: v.hash === position.hash ? color(v.hash) : "var(--island)" }} />
           ))}
         </svg>
         {versions.map((v) => (
@@ -51,6 +51,7 @@ export function History({ open, onVersion, onNewBranch }: { open: Snapshot; onVe
             <span className="cut">{v.message}</span>
             <span className="dim cut">
               {v.branches.map((b) => <span key={b} style={{ color: color(v.hash) }}>{b} </span>)}
+              {v.tags.map((t) => <span key={t} className="tag">{t} </span>)}
               <span className="mono">{v.hash}</span> {when(v.when)}
             </span>
           </button>

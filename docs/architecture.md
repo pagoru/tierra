@@ -16,6 +16,7 @@ app/client (React, three.js) -> app/core (Tauri) -> app/cad (Rust) -> OpenCascad
 | `model.rs` | The recipe, and how it becomes solids |
 | `command.rs` | Every possible change. Scripts will use the same ones |
 | `repo.rs` | Runs `git` |
+| `steps.rs` | Rollback and forward: see [history.md](history.md) |
 | `spawn.rs` | Starts other programs without the AppImage's own libraries |
 | `project.rs` | The projects folder and exports |
 | `settings.rs` | The person's [settings](settings.md) |
@@ -26,8 +27,8 @@ app/client (React, three.js) -> app/core (Tauri) -> app/cad (Rust) -> OpenCascad
 A folder in `~/Tierra` that is a git repo. `tierra.json` holds the recipe: variables, and parts with their features. Solids are always rebuilt from it. `exports/` is ignored by git.
 
 - **One change, one commit**, with a readable message. A command that fails changes nothing.
-- **Undo** adds a commit that restores the version before. Its message has a `Tierra-Restores` line, so that the next undo goes one step further back.
-- **An older version** is a detached HEAD. A change to it starts the branch `from-<hash>`.
+- **Rollback, forward and named versions**: see [history.md](history.md).
+- **An older change** is a detached HEAD. An edit to it starts the branch `from-<hash>`, or `from-<version>`.
 - **Edits from outside** are never overwritten: Tierra stops until they are committed or discarded.
 
 ## Features

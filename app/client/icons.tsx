@@ -8,7 +8,9 @@ const glyph = (d: string) => (
 export const icons = {
   down: glyph("M5 6.5l3 3 3-3"),
   branch: glyph("M5 5.3v5.4M5 2.7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6ZM5 10.7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6ZM11 4.2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6ZM11 6.8c0 2.6-6 1.4-6 3.9"),
-  undo: glyph("M3 8a5 5 0 1 0 1.5-3.5M3 2.5v3h3"),
+  back: glyph("M6 3L2.5 6.5 6 10M2.5 6.5H10a3.5 3.5 0 0 1 0 7H7"),
+  forward: glyph("M10 3l3.5 3.5L10 10M13.5 6.5H6a3.5 3.5 0 0 0 0 7h3"),
+  tag: glyph("M2.5 2.5h5l6 6-5 5-6-6zM5.3 5.3h.01"),
   plus: glyph("M8 3.5v9M3.5 8h9"),
   folder: glyph("M2 4.5h4l1.5 1.5H14v7H2z"),
   minimize: glyph("M3.5 8h9"),

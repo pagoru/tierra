@@ -9,6 +9,7 @@ use tierra_cad::command::Command;
 use tierra_cad::model::{Document, MATERIALS, View};
 use tierra_cad::project::{Card, Format, Home, Snapshot};
 use tierra_cad::settings::{Settings, Stored};
+use tierra_cad::steps::Area;
 use tierra_cad::update::{Latest, Updates};
 use tierra_cad::value::{Variables, eval};
 
@@ -49,8 +50,18 @@ fn run(app: State<App>, id: String, seen: String, command: Command) -> Reply<Sna
 }
 
 #[tauri::command(async)]
-fn undo(app: State<App>, id: String) -> Reply<Snapshot> {
-    app.with(|h| h.undo(&id))
+fn roll(app: State<App>, id: String, seen: String, area: Area, to: usize) -> Reply<Snapshot> {
+    app.with(|h| h.roll(&id, &seen, area, to))
+}
+
+#[tauri::command(async)]
+fn tag(app: State<App>, id: String, seen: String, name: String) -> Reply<Snapshot> {
+    app.with(|h| h.tag(&id, &seen, &name))
+}
+
+#[tauri::command(async)]
+fn branch_from(app: State<App>, id: String, tag: String) -> Reply<Snapshot> {
+    app.with(|h| h.branch_from(&id, &tag))
 }
 
 #[tauri::command(async)]
@@ -136,7 +147,9 @@ fn main() {
             create,
             open,
             run,
-            undo,
+            roll,
+            tag,
+            branch_from,
             switch,
             open_version,
             branch,

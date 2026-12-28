@@ -1,4 +1,4 @@
-/** The header, laid out like Brisa's: logo, project, branch, last change, tabs, undo, window buttons. */
+/** The header, laid out like Brisa's: logo, project, branch, last change, tabs, window buttons. */
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useState } from "react";
 import type { Card, Snapshot } from "./api";
@@ -6,8 +6,9 @@ import { restart, useUpdateReady } from "./updates";
 import { icons, logo } from "./icons";
 import { Badge, Dropdown } from "./ui";
 
-export const TABS = ["Design", "Assembly", "Print", "History"] as const;
-export type Tab = (typeof TABS)[number];
+export const TABS = ["Design", "Assembly", "Print"] as const;
+/** "History" is the whole git line. It opens from the branch menu. */
+export type Tab = (typeof TABS)[number] | "History";
 
 function WindowControls() {
   const w = getCurrentWindow();
@@ -55,7 +56,6 @@ type Props = {
   onProject: (id: string) => void;
   onBranch: (name: string) => void;
   onNewBranch: (name: string) => void;
-  onUndo: () => void;
   onSearch: () => void;
   onSettings: () => void;
 };
@@ -77,16 +77,16 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
               <button role="menuitem" key={p.id} className={p.id === open.id ? "on" : ""} onClick={() => (close(), p.id !== open.id && on.onProject(p.id))}>
                 <Badge name={p.name} />
                 <span className="grow">{p.name}</span>
-                <span className="dim">{p.id === open.id ? "current" : p.position?.branch ?? "older version"}</span>
+                <span className="dim">{p.id === open.id ? "current" : p.position?.branch ?? "older change"}</span>
               </button>
             ))}
           </>
         )}
       </Dropdown>
-      <Dropdown title="Git branch" label={<>{icons.branch}<span className="label">{position.branch ?? "older version"}</span>{icons.down}</>}>
+      <Dropdown title="Git branch" label={<>{icons.branch}<span className="label">{position.branch ?? last?.tags[0] ?? "older change"}</span>{icons.down}</>}>
         {(close) => (
           <>
-            <button role="menuitem" onClick={() => (close(), on.onTab("History"))}>Branches and versions</button>
+            <button role="menuitem" onClick={() => (close(), on.onTab("History"))}>All changes and branches</button>
             <div className="separator" />
             <div className="heading">Branches</div>
             {open.branches.map((b) => (
@@ -107,7 +107,6 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
       <nav role="tablist">
         {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => on.onTab(t)}>{t}</button>)}
       </nav>
-      <button title={open.undo ? `Undo: ${open.undo}` : "Nothing to undo"} aria-label="Undo" disabled={!open.undo} onClick={on.onUndo}>{icons.undo}</button>
       <Tools onSearch={on.onSearch} onSettings={on.onSettings} />
       <WindowControls />
     </header>
