@@ -3,7 +3,7 @@
 use crate::command::Command;
 use crate::model::{Built, Document, FORMAT, View};
 use crate::repo::{FILE, Position, Repo, Tag, Version};
-use crate::script::{self, Call, Event, Menus, Sources, Views};
+use crate::script::{self, Call, Event, Menus, Places, Sources, Views};
 use crate::solid::Solid;
 use crate::steps::{Area, Steps, Trail};
 use serde::Serialize;
@@ -17,6 +17,8 @@ const EXPORTS: &str = "exports";
 
 pub struct Home {
     folder: PathBuf,
+    /// The settings repo, for the tools that all projects share.
+    settings: Option<PathBuf>,
     /// The solids of the open project, by part.
     open: Mutex<(String, HashMap<String, Built>)>,
 }
@@ -161,7 +163,7 @@ fn unchanged(repo: &Repo, seen: &str) -> Result<(), String> {
 
 impl Home {
     pub fn at(folder: PathBuf) -> Self {
-        Self { folder, open: Default::default() }
+        Self { folder, settings: None, open: Default::default() }
     }
 
     /// `TIERRA_HOME`, or `~/Tierra`.
@@ -270,7 +272,7 @@ impl Home {
     /// What the project's scripts put in the menus.
     pub fn scripts(&self, id: &str, part: Option<&str>) -> Result<Menus, String> {
         let dir = self.dir(id)?;
-        Ok(script::list(&dir, &read(&dir)?, part))
+        Ok(script::list(self.places(&dir), &read(&dir)?, part))
     }
 
     /// What the scripts draw on the 3D view of `tab`.
@@ -282,7 +284,7 @@ impl Home {
         states: &HashMap<String, serde_json::Value>,
     ) -> Result<Views, String> {
         let dir = self.dir(id)?;
-        Ok(script::views(&dir, &read(&dir)?, tab, part, states))
+        Ok(script::views(self.places(&dir), &read(&dir)?, tab, part, states))
     }
 
     pub fn view_event(&self, id: &str, seen: &str, event: &Event) -> Result<Happening, String> {
@@ -290,7 +292,7 @@ impl Home {
         let repo = Repo::new(&dir);
         unchanged(&repo, seen)?;
         let before = read(&dir)?;
-        let done = script::event(&dir, &before, event)?;
+        let done = script::event(self.places(&dir), &before, event)?;
         let after = done.ran.document;
         let mut snapshot = None;
         if after != before {
@@ -302,16 +304,47 @@ impl Home {
     }
 
     pub fn script_sources(&self, id: &str) -> Result<Sources, String> {
-        Ok(script::sources(&self.dir(id)?))
+        Ok(script::sources(self.places(&self.dir(id)?)))
+    }
+
+    pub fn sharing(mut self, settings: PathBuf) -> Self {
+        self.settings = Some(settings);
+        self
+    }
+
+    fn places<'a>(&'a self, project: &'a Path) -> Places<'a> {
+        Places { project, settings: self.settings.as_deref() }
+    }
+
+    /// Saves or deletes a shared tool, as a commit in the settings repo.
+    fn write_tool(&self, name: &str, text: Option<&str>) -> Result<(), String> {
+        let settings = self.settings.as_ref().ok_or("there is no settings folder")?;
+        let repo = Repo::new(settings);
+        let path = format!("{}/{name}", script::TOOLS);
+        let known = settings.join(".git").exists() && repo.tracks(&path);
+        script::write(&settings.join(script::TOOLS), name, text)?;
+        if !settings.join(".git").exists() {
+            repo.create()?;
+        }
+        // Deleting a file that git never saw leaves nothing to commit.
+        if text.is_none() && !known {
+            return Ok(());
+        }
+        let what = if text.is_some() { "Save" } else { "Delete" };
+        repo.commit_files(&[&path], &format!("{what} tool {name}"))
     }
 
     /// Saves or deletes a script, as a commit of its own.
     pub fn write_script(&self, id: &str, seen: &str, name: &str, text: Option<&str>) -> Result<Snapshot, String> {
         let dir = self.dir(id)?;
+        if let Some(tool) = name.strip_prefix(script::SHARED) {
+            self.write_tool(tool, text)?;
+            return self.open(id);
+        }
         let repo = Repo::new(&dir);
         unchanged(&repo, seen)?;
         repo.ensure_branch()?;
-        script::write(&dir, name, text)?;
+        script::write(&dir.join(script::FOLDER), name, text)?;
         let what = if text.is_some() { "Save" } else { "Delete" };
         repo.commit_with(&crate::steps::sign_scripts(&format!("{what} script {name}")), script::FOLDER)?;
         self.open(id)
@@ -328,7 +361,7 @@ impl Home {
         let repo = Repo::new(&dir);
         unchanged(&repo, seen)?;
         let before = read(&dir)?;
-        let ran = script::run(&dir, &before, call)?;
+        let ran = script::run(self.places(&dir), &before, call)?;
         if ran.document != before {
             let message = area(&before, &ran.document).sign(&ran.name);
             save_by(&dir, &before, &ran.document, &repo, |repo| repo.commit_with(&message, script::FOLDER))?;

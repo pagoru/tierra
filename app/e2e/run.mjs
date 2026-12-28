@@ -211,6 +211,12 @@ try {
   console.log("ok: the editor shows a type error");
   await shot("code-error");
   await click(".code button", "Discard");
+  await type(await find(".side input"), "everywhere");
+  await click(".side label", "For all projects");
+  await click(".side form button", "New");
+  await click(".side .item.on button", "everywhere.ts");
+  await until("the shared tool", () => js("return document.querySelector('.cm-content')?.innerText.includes('My action')"));
+  same(execFileSync("git", ["-C", settings, "log", "-1", "--format=%s"], { encoding: "utf8" }).trim(), "Save tool everywhere.ts", "a tool for all projects is a commit in the settings repo");
 
   await click("[role=tab]", "Design");
   await click(".item button", "Spacer 1");
@@ -232,7 +238,7 @@ try {
   await until("the light theme", () => js("return document.documentElement.dataset.theme === 'light'"));
   await until("a commit", () => {
     try {
-      return execFileSync("git", ["-C", settings, "log", "--format=%s"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() === "Set appearance.theme to light";
+      return execFileSync("git", ["-C", settings, "log", "-1", "--format=%s"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() === "Set appearance.theme to light";
     } catch {
       return false;
     }
