@@ -3,10 +3,10 @@ import { api, type Snapshot } from "./api";
 import { number } from "./ui";
 
 /** Files for the slicer. Slicing and sending to the printer come later. */
-export function Print({ open, onError }: { open: Snapshot; onError: (why: string) => void }) {
+export function Print({ open, onSaved, onError }: { open: Snapshot; onSaved: () => void; onError: (why: string) => void }) {
   const [saved, setSaved] = useState("");
   const save = (part: string | null, format: "step" | "stl") =>
-    void api.export(open.id, part, format).then((path) => (setSaved(path), onError("")), (e) => onError(String(e)));
+    void api.export(open.id, part, format).then((path) => (setSaved(path), onError(""), onSaved()), (e) => onError(String(e)));
   const { parts } = open.document;
   return (
     <aside className="side right card">
