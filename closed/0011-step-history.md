@@ -1,12 +1,12 @@
 ---
 id: "0011"
 type: feature
-status: in-progress
+status: done
 priority: p1
 area: app
 summary: Give each tab its own history, with rollback, forward and versions
 assignee: "claude"
-resolution: ""
+resolution: "PR #7"
 created: 2026-12-28
 ---
 
@@ -34,11 +34,11 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Rolling back Design leaves the Assembly as it is, and the other way around.
-- [ ] No rollback in Print. It shows the saved files until printing is built (0006).
-- [ ] Versions can be created, opened and branched from.
-- [ ] Projects from v0.1.0 keep their history.
-- [ ] Docs updated.
+- [x] Rolling back Design leaves the Assembly as it is, and the other way around.
+- [x] No rollback in Print. It shows the saved files until printing is built (0006).
+- [x] Versions can be created, opened and branched from.
+- [x] Projects from v0.1.0 keep their history.
+- [x] Docs updated.
 
 ## Notes
 
