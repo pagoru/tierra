@@ -1,12 +1,12 @@
 ---
 id: "0009"
 type: feature
-status: in-progress
+status: done
 priority: p1
 area: app
 summary: Release Tierra for Linux like Brisa
 assignee: "claude"
-resolution: ""
+resolution: "PR #4"
 created: 2026-12-28
 ---
 
@@ -32,8 +32,8 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] A `v*` tag publishes a release that installs without root.
-- [ ] The installed app passes the window test before it is published.
-- [ ] Docs updated.
+- [x] A `v*` tag publishes a release that installs without root.
+- [x] The installed app passes the window test before it is published.
+- [x] Docs updated.
 
 ## Notes

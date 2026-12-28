@@ -4,7 +4,7 @@ Next id: 0010
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
-| 0001 | feature | open | p1 | app | Add the Tauri + React app skeleton and CI |
+| 0001 | feature | done | p1 | app | Add the Tauri + React app skeleton and CI |
 | 0002 | feature | done | p1 | geometry | Build solids with OpenCascade and draw them |
 | 0003 | feature | done | p1 | cad | Part Studio with several parts and a feature history |
 | 0004 | feature | open | p1 | cad | Sketch with constraints on a plane or face |
@@ -12,4 +12,4 @@ Next id: 0010
 | 0006 | feature | open | p2 | print | Send G-code to the Prusa Mini with PrusaLink |
 | 0007 | feature | done | p1 | app | First usable version of the app |
 | 0008 | feature | open | p2 | geometry | Rebuild a 50-feature part in under 200 ms |
-| 0009 | feature | in-progress | p1 | app | Release Tierra for Linux like Brisa |
+| 0009 | feature | done | p1 | app | Release Tierra for Linux like Brisa |

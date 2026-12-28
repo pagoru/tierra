@@ -1,12 +1,12 @@
 ---
 id: "0001"
 type: feature
-status: open
+status: done
 priority: p1
 area: app
 summary: Add the Tauri + React app skeleton and CI
 assignee: ""
-resolution: ""
+resolution: "PR #4"
 created: 2026-12-28
 ---
 
@@ -32,9 +32,9 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] The app opens an empty window with the Part Studio, Assembly and Print tabs.
-- [ ] The check workflow passes.
-- [ ] Docs updated.
+- [x] The app opens an empty window with the Part Studio, Assembly and Print tabs.
+- [x] The check workflow passes.
+- [x] Docs updated.
 
 ## Notes
 
