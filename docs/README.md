@@ -16,6 +16,7 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [issues.md](issues.md) | The `issues` branch |
 | [pull-requests.md](pull-requests.md) | Branches, PRs, commits |
 | [git-hygiene.md](git-hygiene.md) | Safe git habits |
+| [settings.md](settings.md) | Settings, themes, search and the window frame |
 | [releases.md](releases.md) | Canary and stable releases, CI |
 | [docs-guidelines.md](docs-guidelines.md) | How to write and organize docs |
 | [logo.md](logo.md) | Logo files and rules |

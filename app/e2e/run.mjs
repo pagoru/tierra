@@ -9,9 +9,10 @@ const binary = resolve(process.argv[2] ?? "app/target/debug/tierra");
 const shots = process.argv[3] && resolve(process.argv[3]);
 if (shots) mkdirSync(shots, { recursive: true });
 const home = mkdtempSync(join(tmpdir(), "tierra-e2e-"));
+const settings = mkdtempSync(join(tmpdir(), "tierra-e2e-settings-"));
 const port = 4460;
 const driver = spawn("WebKitWebDriver", [`--port=${port}`], {
-  env: { ...process.env, TIERRA_HOME: home, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" },
+  env: { ...process.env, TIERRA_HOME: home, TIERRA_SETTINGS: settings, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" },
   stdio: "inherit",
 });
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -199,6 +200,32 @@ try {
   await click(".menu button", "All projects");
   await until("a picture", () => js("return !!document.querySelector('.preview img')"));
   await shot("welcome");
+  await click("[aria-label=Settings]");
+  await click(".themes button", "Islands Light");
+  await until("the light theme", () => js("return document.documentElement.dataset.theme === 'light'"));
+  await until("a commit", () => {
+    try {
+      return execFileSync("git", ["-C", settings, "log", "--format=%s"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() === "Set appearance.theme to light";
+    } catch {
+      return false;
+    }
+  });
+  console.log("ok: a theme is applied and committed");
+  await shot("settings-light");
+  await type(await find(".settings .query input"), "radius");
+  await until("only the radius", () => js("return document.querySelectorAll('.settings .option').length === 1"));
+  console.log("ok: settings can be searched");
+  await type(await find(".settings .query input"), "\uE003");
+  await click(".settings nav button", "Updates");
+  await text("Installed:");
+  await shot("updates");
+  await js("document.querySelector('.settings .close').click()");
+  await shot("welcome-light");
+  await click("[aria-label=Search]");
+  await type(await find(".search input"), "z axis\uE007");
+  await find(".titlebar .dropdown button", "Z axis");
+  console.log("ok: the search opens a project");
+  await shot("opened-by-search");
   console.log("all passed");
 } catch (e) {
   console.error(e);
@@ -207,4 +234,5 @@ try {
   if (session) await on("DELETE", "").catch(() => {});
   driver.kill();
   rmSync(home, { recursive: true, force: true });
+  rmSync(settings, { recursive: true, force: true });
 }
