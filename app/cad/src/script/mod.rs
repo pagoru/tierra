@@ -18,11 +18,12 @@ pub const TOOLS: &str = "tools";
 pub const SHARED: &str = "shared/";
 const TYPES: &str = include_str!("tierra.d.ts");
 const CONFIG: &str = include_str!("tsconfig.json");
-const EXAMPLES: [(&str, &str); 4] = [
+const EXAMPLES: [(&str, &str); 5] = [
     ("my-tools.ts", include_str!("example.ts")),
     ("round-edges.ts", include_str!("example-part.ts")),
     ("sizes.ts", include_str!("example-view.ts")),
     ("bolt-circle.ts", include_str!("example-feature.ts")),
+    ("lift.ts", include_str!("example-motion.ts")),
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -47,6 +48,10 @@ pub enum Entry {
     Feature {
         name: String,
         params: Vec<Param>,
+    },
+    /// A movement, played in the assembly.
+    Motion {
+        name: String,
     },
     Menu {
         name: String,
@@ -334,6 +339,18 @@ pub fn refresh(places: Places, document: &mut Document) {
             Err(why) => *error = Some(why),
         }
     }
+}
+
+/// Where things are at each moment of a movement, by the id of a part or a copy.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Motion {
+    pub seconds: f64,
+    pub frames: Vec<HashMap<String, [f64; 3]>>,
+}
+
+pub fn motion(places: Places, document: &Document, name: &str) -> Result<Motion, String> {
+    let (dir, file) = places.find(name)?;
+    engine::motion(&dir, &file, document)
 }
 
 /// The same checks as for a change from the window.

@@ -1,10 +1,10 @@
 /** Parts, their features, and everything that can be changed about them. */
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Act } from "./App";
-import { api, type Edges, type Extrude, type Feature, type Part, type ScriptParam, type Snapshot, type View } from "./api";
+import { api, type Edges, type Extrude, type Feature, type Part, type Snapshot, type View } from "./api";
 import { icons } from "./icons";
 import { ViewsContext } from "./Overlay";
-import { PartMenu, type At, type Start } from "./Scripts";
+import { PartMenu, useScripts, type At, type Start } from "./Scripts";
 import { shownOf } from "./scene";
 import { setting } from "./settings/store";
 import { Sketch } from "./Sketch";
@@ -199,7 +199,7 @@ function Inspector({ part, view, act, onSketch }: { part: Part; view: View; act:
   const [step, setStep] = useState<number>();
   const [adding, setAdding] = useState<Feature>();
   const scripted = useContext(ViewsContext);
-  const scripts = useFeatureScripts(scripted?.id, scripted?.hash);
+  const scripts = useScripts("feature", scripted?.id, scripted?.hash);
   const [materials, setMaterials] = useState<[string, number][]>([]);
   useEffect(() => void api.materials().then(setMaterials), []);
   const id = part.id;
@@ -263,17 +263,6 @@ function Inspector({ part, view, act, onSketch }: { part: Part; view: View; act:
       <button className="danger" onClick={() => void act({ do: "removePart", part: id })}>Delete part</button>
     </>
   );
-}
-
-/** The `feature()` scripts, which a part can take as steps. */
-function useFeatureScripts(id?: string, hash?: string) {
-  const [scripts, setScripts] = useState<{ file: string; name: string; params: ScriptParam[] }[]>([]);
-  useEffect(() => {
-    if (!id) return;
-    // What is wrong with a script shows in the Scripts menu.
-    void api.scripts(id, null).then((m) => setScripts(m.menus.flatMap(({ file, entry }) => (entry.kind === "feature" ? [{ file, name: entry.name, params: entry.params }] : []))));
-  }, [id, hash]);
-  return scripts;
 }
 
 /** The picker sends every color on the way, so only the last one is saved. */

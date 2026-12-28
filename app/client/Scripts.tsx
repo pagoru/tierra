@@ -16,7 +16,7 @@ function useMenus(id: string, part: string | null, onError: (why: string) => voi
 
 function Entries({ entry, run }: { entry: Entry; run: (action: ScriptAction) => void }): ReactNode {
   if (entry.kind === "separator") return <div className="separator" />;
-  if (entry.kind === "view" || entry.kind === "feature") return null;
+  if (entry.kind === "view" || entry.kind === "feature" || entry.kind === "motion") return null;
   if (entry.kind === "menu") {
     return (
       <div className="group" role="group" aria-label={entry.name}>
@@ -148,4 +148,19 @@ export function Params({ action, onRun, onCancel }: { action: ScriptAction; onRu
       </form>
     </div>
   );
+}
+
+type Kept = Extract<Entry, { kind: "feature" | "motion" }>;
+
+/** The scripts of one kind that a panel of the app lists: features of a part, or motions. */
+export function useScripts<K extends Kept["kind"]>(kind: K, id?: string, hash?: string) {
+  const [scripts, setScripts] = useState<(Extract<Kept, { kind: K }> & { file: string })[]>([]);
+  useEffect(() => {
+    if (!id) return;
+    // What is wrong with a script shows in the Scripts menu.
+    void api.scripts(id, null).then((m) =>
+      setScripts(m.menus.flatMap(({ file, entry }) => (entry.kind === kind ? [{ ...(entry as Extract<Kept, { kind: K }>), file }] : []))),
+    );
+  }, [kind, id, hash]);
+  return scripts;
 }

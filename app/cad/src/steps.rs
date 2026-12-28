@@ -1,7 +1,7 @@
 //! Rollback and forward. Design and Assembly each step through their own changes, and leave the other's alone.
 //! Everything is read from the commits: rolling adds one, and never takes one away.
 
-use crate::model::{Document, Part};
+use crate::model::{Copied, Document, Part};
 use crate::repo::{Commit, Repo};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -115,6 +115,21 @@ fn place<'d>(document: &'d Document, part: &Part) -> Option<&'d [String; 3]> {
     document.parts.iter().find(|p| p.id == part.id).map(|p| &p.at)
 }
 
+/// Takes over the copies that one move added, moved or deleted.
+fn move_copies(document: &mut Document, from: &Document, to: &Document) {
+    let find = |d: &Document, id: &str| d.copies.iter().find(|c| c.id == id).cloned();
+    let changed: Vec<&Copied> = from.copies.iter().chain(&to.copies).filter(|c| find(from, &c.id) != find(to, &c.id)).collect();
+    for c in changed {
+        let new = find(to, &c.id).filter(|new| document.parts.iter().any(|p| p.id == new.of));
+        match (document.copies.iter().position(|old| old.id == c.id), new) {
+            (Some(i), Some(new)) => document.copies[i] = new,
+            (Some(i), None) => drop(document.copies.remove(i)),
+            (None, Some(new)) => document.copies.push(new),
+            (None, None) => {}
+        }
+    }
+}
+
 impl<'a> Trail<'a> {
     pub fn read(repo: &'a Repo) -> Result<Self, String> {
         let chain = repo.chain()?;
@@ -214,6 +229,7 @@ impl<'a> Trail<'a> {
                     part.at = new.clone();
                 }
             }
+            move_copies(&mut document, from, to);
             each(&document);
         }
         Ok(document)
@@ -236,6 +252,10 @@ impl<'a> Trail<'a> {
                         part.at = at.clone();
                     }
                 }
+                // Copies belong to the assembly: as they are now, or as they were for a part that comes back.
+                let had = |id: &str| now.parts.iter().any(|p| p.id == id);
+                let back = placed.copies.iter().filter(|c| !had(&c.of));
+                old.copies = now.copies.iter().chain(back).filter(|c| old.parts.iter().any(|p| p.id == c.of)).cloned().collect();
                 old
             }
         };

@@ -18,6 +18,18 @@ pub struct Document {
     pub variables: Variables,
     #[serde(default)]
     pub parts: Vec<Part>,
+    /// More of a part in the assembly. They follow the part's shape.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copies: Vec<Copied>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Copied {
+    pub id: String,
+    /// The part's id.
+    pub of: String,
+    pub at: [String; 3],
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

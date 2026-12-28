@@ -10,6 +10,14 @@ declare module "tierra" {
   type Look = { material?: Material; color?: string; at?: [Size, Size, Size] };
   type Place = { x?: Size; y?: Size; z?: Size };
 
+  export interface Copy {
+    readonly id: string;
+    /** mm */
+    readonly at: Point;
+    move(x: Size, y?: Size, z?: Size): Copy;
+    remove(): void;
+  }
+
   export interface Part {
     readonly id: string;
     readonly name: string;
@@ -19,6 +27,11 @@ declare module "tierra" {
     readonly size: [number, number, number];
     /** mm³ */
     readonly volume: number;
+    /** Where its origin is, in mm. */
+    readonly at: Point;
+    /** More of this part in the assembly. */
+    readonly copies: Copy[];
+    copy(x?: Size, y?: Size, z?: Size): Copy;
     /** Where it stands, in mm. */
     readonly box: { min: Point; max: Point; center: Point; top: Point };
     hole(def: { x?: Size; y?: Size; diameter: Size }): Part;
@@ -120,4 +133,13 @@ declare module "tierra" {
       params: { [K in keyof P]: P[K] extends Param<infer T> ? T : never },
     ): void;
   }): { readonly kind: "feature" };
+
+  /** A movement to play in the assembly. Nothing is saved. */
+  export function motion(def: {
+    name: string;
+    /** 2 by default, 30 at most. */
+    seconds?: number;
+    /** Where things are at second `t`. */
+    frame(t: number, context: Context): [Part | Copy, Point | number[]][];
+  }): { readonly kind: "motion" };
 }

@@ -225,6 +225,15 @@ try {
   await click(".dialog button", "Run");
   await until("the script step", () => js("return [...document.querySelectorAll('.item')].some((e) => e.innerText.includes('bolt-circle.ts'))"));
   same(git("log", "-1", "--format=%s"), "Add a script to Spacer 1", "a feature script is a step of a part");
+  await click("[role=tab]", "Assembly");
+  await click(".item button", "Spacer 2");
+  await click(".side.right button", "Add a copy");
+  await until("the copy", () => js("return [...document.querySelectorAll('.item')].some((e) => e.innerText.includes('copy 1'))"));
+  same(git("log", "-1", "--format=%s"), "Copy Spacer 2", "a copy of a part is a step of the assembly");
+  await click(".side button", "Play Lift apart");
+  await click(".side button", "Stop Lift apart");
+  console.log("ok: a motion plays and stops");
+  await shot("assembly");
   await click(".panel label", "Names");
   await until("a name on the part", () => js("return [...document.querySelectorAll('.anchored')].some((e) => e.innerText === 'Spacer 2')"));
   await click(".panel button", "Count the parts");
