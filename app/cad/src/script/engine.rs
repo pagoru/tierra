@@ -1,7 +1,7 @@
 //! QuickJS and the TypeScript compiler behind it.
 
 use super::{Call, Entry, Event, Happened, Ran, Shown, change};
-use crate::model::Document;
+use crate::model::{Document, Feature};
 use crate::value::eval;
 use oxc::allocator::Allocator;
 use oxc::codegen::{Codegen, CodegenOptions};
@@ -13,7 +13,7 @@ use oxc_sourcemap::SourceMap;
 use rquickjs::loader::{Loader, Resolver};
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Exception, Function, Module, Object, Runtime, Value};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -301,4 +301,21 @@ pub fn event(dir: &Path, file: &str, document: &Document, e: &Event) -> Result<H
     let session = session.borrow();
     let ran = Ran { document: session.document.clone(), name: out.name, messages: session.messages.clone() };
     Ok(Happened { ran, state: out.state })
+}
+
+pub fn feature(
+    dir: &Path,
+    file: &str,
+    document: &Document,
+    values: &BTreeMap<String, String>,
+) -> Result<(String, Vec<Feature>), String> {
+    #[derive(serde::Deserialize)]
+    struct Out {
+        name: String,
+        made: Vec<Feature>,
+    }
+    let values = serde_json::to_string(values).map_err(|e| e.to_string())?;
+    let json = call(dir, file, &session(document), |_, build, entry| build.call::<_, String>((entry, values)), "__build")?;
+    let out: Out = serde_json::from_str(&json).map_err(|e| format!("{file}: what it made is not valid: {e}"))?;
+    Ok((out.name, out.made))
 }

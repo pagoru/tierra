@@ -3,7 +3,7 @@
 
 //! The window. Each command hands over to the CAD core in ../cad.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use tauri::State;
 use tierra_cad::command::Command;
@@ -49,6 +49,19 @@ fn open(app: State<App>, id: String) -> Reply<Snapshot> {
 #[tauri::command(async)]
 fn run(app: State<App>, id: String, seen: String, command: Command) -> Reply<Snapshot> {
     app.with(|h| h.run(&id, &seen, command))
+}
+
+#[tauri::command(async)]
+fn script_feature(
+    app: State<App>,
+    id: String,
+    seen: String,
+    part: String,
+    index: Option<usize>,
+    file: String,
+    values: BTreeMap<String, String>,
+) -> Reply<Snapshot> {
+    app.with(|h| h.script_feature(&id, &seen, &part, index, &file, &values))
 }
 
 #[tauri::command(async)]
@@ -191,6 +204,7 @@ fn main() {
             open,
             run,
             scripts,
+            script_feature,
             start_scripts,
             run_script,
             script_views,

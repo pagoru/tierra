@@ -1,7 +1,9 @@
 //! Scripts on real projects.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use tierra_cad::command::Command;
+use tierra_cad::model::{Feature, Shape};
 use tierra_cad::project::Home;
 use tierra_cad::script::{Call, Entry};
 use tierra_cad::steps::Area;
@@ -33,8 +35,8 @@ fn the_examples_add_menus_and_one_run_is_one_commit() {
     home.start_scripts(&id).unwrap();
     let listed = home.scripts(&id, None).unwrap();
     assert!(listed.errors.is_empty(), "{:?}", listed.errors);
-    assert_eq!(listed.menus.len(), 3);
-    let Entry::Menu { items, .. } = &listed.menus[0].entry else { panic!() };
+    assert_eq!(listed.menus.len(), 4);
+    let Entry::Menu { items, .. } = &listed.menus[1].entry else { panic!() };
     let Entry::Action { params, .. } = &items[0] else { panic!() };
     assert_eq!(params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["total", "outer", "hole", "height", "material"]);
 
@@ -180,4 +182,44 @@ export default action({ name: "Add a box", run({ studio }) {
     assert_eq!(git(&["log", "--format=%s", "-1"]), "Delete tool box.ts");
     assert!(home.scripts(&other, None).unwrap().menus.is_empty());
     assert!(home.write_script(&first, &seen, "shared/../x.ts", Some("")).is_err());
+}
+
+#[test]
+fn a_feature_script_is_a_step_of_a_part_and_follows_variables() {
+    let Place(home, _) = &place("feature");
+    let id = home.create("P", "").unwrap();
+    home.start_scripts(&id).unwrap();
+    let a = home.open(&id).unwrap();
+    let b = home
+        .write_script(
+            &id,
+            &a.position.hash,
+            "holes.ts",
+            Some(
+                r#"import { count, feature } from "tierra";
+export default feature({ name: "Row", params: { n: count(2) }, build({ part, variables }, p) {
+  for (let i = 0; i < p.n; i++) part.hole({ x: -6 + i * variables.get("step"), diameter: 2 });
+} });"#,
+            ),
+        )
+        .unwrap();
+    let b = home.run(&id, &b.position.hash, Command::SetVariable { name: "step".into(), value: "4".into() }).unwrap();
+    let plate = Feature::Extrude {
+        shapes: vec![Shape::Rect { x: "0".into(), y: "0".into(), w: "20".into(), h: "10".into(), r: "0".into(), inside: false }],
+        from: "0".into(),
+        depth: "2".into(),
+        cut: false,
+    };
+    let add = Command::AddPart { name: "Plate".into(), material: "PLA".into(), color: "#e8a21c".into(), feature: plate };
+    let c = home.run(&id, &b.position.hash, add).unwrap();
+    let part = c.document.parts[0].id.clone();
+    let values = BTreeMap::from([("n".to_string(), "3".to_string())]);
+    let d = home.script_feature(&id, &c.position.hash, &part, None, "holes.ts", &values).unwrap();
+    let Feature::Script { made, .. } = &d.document.parts[0].features[1] else { panic!("no script step") };
+    assert_eq!(made.len(), 3);
+    assert!(d.parts[0].failure.is_none() && d.parts[0].volume < c.parts[0].volume);
+    let e = home.run(&id, &d.position.hash, Command::SetVariable { name: "step".into(), value: "6".into() }).unwrap();
+    assert!(e.parts[0].volume != d.parts[0].volume || e.document != d.document);
+    let f = home.run(&id, &e.position.hash, Command::RemoveVariable { name: "step".into() }).unwrap();
+    assert!(f.parts[0].failure.as_ref().is_some_and(|x| x.why.contains("step")), "{:?}", f.parts[0].failure);
 }

@@ -1,8 +1,9 @@
 /** Parts, their features, and everything that can be changed about them. */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Act } from "./App";
-import { api, type Edges, type Extrude, type Feature, type Part, type Snapshot, type View } from "./api";
+import { api, type Edges, type Extrude, type Feature, type Part, type ScriptParam, type Snapshot, type View } from "./api";
 import { icons } from "./icons";
+import { ViewsContext } from "./Overlay";
 import { PartMenu, type At, type Start } from "./Scripts";
 import { shownOf } from "./scene";
 import { setting } from "./settings/store";
@@ -13,14 +14,19 @@ import { View3D } from "./View3D";
 const COLORS = ["#e8a21c", "#6fa8d6", "#a5c261", "#b58ac9", "#e5786f", "#c9ccd1"];
 const EDGES: [Edges, string][] = [["vertical", "Vertical"], ["top", "Top"], ["bottom", "Bottom"], ["all", "All"]];
 
-const NEW: { name: string; feature: Exclude<Feature, Extrude> }[] = [
+const NEW: { name: string; feature: Plain }[] = [
   { name: "Hole", feature: { kind: "hole", x: "0", y: "0", diameter: "5" } },
   { name: "Fillet", feature: { kind: "fillet", edges: "vertical", radius: "2" } },
   { name: "Chamfer", feature: { kind: "chamfer", edges: "top", size: "1" } },
   { name: "Shell", feature: { kind: "shell", open: "top", thickness: "2" } },
 ];
 
-const title = (f: Feature) => (f.kind === "extrude" ? (f.cut ? "Cut" : "Extrude") : NEW.find((n) => n.feature.kind === f.kind)!.name);
+type Plain = Exclude<Feature, Extrude | { kind: "script" }>;
+
+function title(f: Feature) {
+  if (f.kind === "extrude") return f.cut ? "Cut" : "Extrude";
+  return f.kind === "script" ? f.name : NEW.find((n) => n.feature.kind === f.kind)!.name;
+}
 
 function summary(f: Feature) {
   switch (f.kind) {
@@ -29,6 +35,7 @@ function summary(f: Feature) {
     case "fillet": return `${f.radius} mm, ${f.edges}`;
     case "chamfer": return `${f.size} mm, ${f.edges}`;
     case "shell": return `${f.thickness} mm`;
+    case "script": return f.file;
   }
 }
 
@@ -191,9 +198,19 @@ const Fact = ({ name, value }: { name: string; value: string }) => <div classNam
 function Inspector({ part, view, act, onSketch }: { part: Part; view: View; act: Act; onSketch: (index?: number) => void }) {
   const [step, setStep] = useState<number>();
   const [adding, setAdding] = useState<Feature>();
+  const scripted = useContext(ViewsContext);
+  const scripts = useFeatureScripts(scripted?.id, scripted?.hash);
   const [materials, setMaterials] = useState<[string, number][]>([]);
   useEffect(() => void api.materials().then(setMaterials), []);
   const id = part.id;
+  const askScript = (file: string, index: number | null, values: Record<string, string> = {}) => {
+    const found = scripts.find((s) => s.file === file);
+    if (!found || !scripted) return;
+    const run = (typed: Record<string, string>) => scripted.feature(id, index, file, typed);
+    if (!found.params.length) return void run({});
+    const params = found.params.map((p) => ({ ...p, start: values[p.name] ?? p.start }));
+    scripted.ask({ action: { kind: "action", name: found.name, where: "part", params, enabled: true, path: [] }, run });
+  };
   return (
     <>
       <Field wide label="Name" value={part.name} onCommit={(name) => void act({ do: "renamePart", part: id, name })} />
@@ -212,23 +229,24 @@ function Inspector({ part, view, act, onSketch }: { part: Part; view: View; act:
         return (
           <div key={i}>
             <div className={step === i ? "item on" : "item"}>
-              <button className={after ? "grow off" : "grow"} onClick={() => (setAdding(undefined), f.kind === "extrude" ? onSketch(i) : setStep(step === i ? undefined : i))}>
+              <button className={after ? "grow off" : "grow"} onClick={() => (setAdding(undefined), f.kind === "extrude" ? onSketch(i) : f.kind === "script" ? askScript(f.file, i, f.values) : setStep(step === i ? undefined : i))}>
                 <span className="grow">{title(f)}</span>
                 <span className={failed ? "bad" : "dim"}>{failed ? "Error" : after ? "Not built" : summary(f)}</span>
               </button>
               {i > 0 && <button title="Delete" aria-label={`Delete ${title(f)}`} onClick={() => (setStep(undefined), void act({ do: "removeFeature", part: id, index: i }))}>{icons.close}</button>}
             </div>
             {failed && <p className="bad">{failed}</p>}
-            {step === i && f.kind !== "extrude" && <FeatureForm feature={f} onChange={(feature) => void act({ do: "setFeature", part: id, index: i, feature })} />}
+            {step === i && f.kind !== "extrude" && f.kind !== "script" && <FeatureForm feature={f} onChange={(feature) => void act({ do: "setFeature", part: id, index: i, feature })} />}
           </div>
         );
       })}
       {view.failure?.feature === null && <p className="bad">{view.failure.why}</p>}
       <div className="tools">
         <button onClick={() => onSketch()}>+ Sketch</button>
+        {scripts.map((s) => <button key={s.file} onClick={() => (setStep(undefined), setAdding(undefined), askScript(s.file, null))}>+ {s.name}</button>)}
         {NEW.map((n) => <button key={n.name} aria-pressed={adding?.kind === n.feature.kind} onClick={() => (setStep(undefined), setAdding(n.feature))}>+ {n.name}</button>)}
       </div>
-      {adding && adding.kind !== "extrude" && (
+      {adding && adding.kind !== "extrude" && adding.kind !== "script" && (
         <>
           <FeatureForm feature={adding} onChange={setAdding} />
           <div className="row">
@@ -247,6 +265,17 @@ function Inspector({ part, view, act, onSketch }: { part: Part; view: View; act:
   );
 }
 
+/** The `feature()` scripts, which a part can take as steps. */
+function useFeatureScripts(id?: string, hash?: string) {
+  const [scripts, setScripts] = useState<{ file: string; name: string; params: ScriptParam[] }[]>([]);
+  useEffect(() => {
+    if (!id) return;
+    // What is wrong with a script shows in the Scripts menu.
+    void api.scripts(id, null).then((m) => setScripts(m.menus.flatMap(({ file, entry }) => (entry.kind === "feature" ? [{ file, name: entry.name, params: entry.params }] : []))));
+  }, [id, hash]);
+  return scripts;
+}
+
 /** The picker sends every color on the way, so only the last one is saved. */
 function Color({ value, onCommit }: { value: string; onCommit: (color: string) => void }) {
   const [draft, setDraft] = useState(value);
@@ -259,7 +288,7 @@ function Color({ value, onCommit }: { value: string; onCommit: (color: string) =
   return <label className="field"><span>Color</span><input type="color" value={draft} onChange={(e) => setDraft(e.target.value)} /></label>;
 }
 
-function FeatureForm({ feature: f, onChange }: { feature: Exclude<Feature, Extrude>; onChange: (feature: Exclude<Feature, Extrude>) => void }) {
+function FeatureForm({ feature: f, onChange }: { feature: Plain; onChange: (feature: Plain) => void }) {
   const edges = (value: Edges, set: (edges: Edges) => void) => <Choice label="Edges" value={value} options={EDGES} onChange={set} />;
   switch (f.kind) {
     case "hole":

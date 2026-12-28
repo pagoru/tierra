@@ -101,4 +101,23 @@ declare module "tierra" {
   export function pin(def: { at: Point | Part; action: Action }): Item;
   export function slider(def: { label: string; min: number; max: number; value: number; onChange(value: number, project: Context): void }): Control;
   export function toggle(def: { label: string; value: boolean; onChange(on: boolean, project: Context): void }): Control;
+
+  type Sketch = { shapes: Shape[]; from?: Size; depth: Size };
+  export interface Steps {
+    hole(def: { x?: Size; y?: Size; diameter: Size }): Steps;
+    fillet(def: { edges?: Edges; radius: Size }): Steps;
+    chamfer(def: { edges?: Edges; size: Size }): Steps;
+    shell(def: { open?: "top" | "bottom"; thickness: Size }): Steps;
+    extrude(def: Sketch): Steps;
+    cut(def: Sketch): Steps;
+  }
+  /** A step of a part, added from its features. It runs again when the script or a variable changes. */
+  export function feature<P extends Record<string, Param<unknown>>>(def: {
+    name: string;
+    params?: P;
+    build(
+      context: { part: Steps; value(formula: Size): number; variables: { get(name: string): number } },
+      params: { [K in keyof P]: P[K] extends Param<infer T> ? T : never },
+    ): void;
+  }): { readonly kind: "feature" };
 }

@@ -16,7 +16,7 @@ function useMenus(id: string, part: string | null, onError: (why: string) => voi
 
 function Entries({ entry, run }: { entry: Entry; run: (action: ScriptAction) => void }): ReactNode {
   if (entry.kind === "separator") return <div className="separator" />;
-  if (entry.kind === "view") return null;
+  if (entry.kind === "view" || entry.kind === "feature") return null;
   if (entry.kind === "menu") {
     return (
       <div className="group" role="group" aria-label={entry.name}>

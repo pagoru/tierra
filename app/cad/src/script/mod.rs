@@ -5,9 +5,9 @@
 mod engine;
 
 use crate::command::Command;
-use crate::model::Document;
+use crate::model::{Document, Feature};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -18,10 +18,11 @@ pub const TOOLS: &str = "tools";
 pub const SHARED: &str = "shared/";
 const TYPES: &str = include_str!("tierra.d.ts");
 const CONFIG: &str = include_str!("tsconfig.json");
-const EXAMPLES: [(&str, &str); 3] = [
+const EXAMPLES: [(&str, &str); 4] = [
     ("my-tools.ts", include_str!("example.ts")),
     ("round-edges.ts", include_str!("example-part.ts")),
     ("sizes.ts", include_str!("example-view.ts")),
+    ("bolt-circle.ts", include_str!("example-feature.ts")),
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -41,6 +42,11 @@ pub enum Entry {
     /// Drawn on the 3D view. The menu only turns it on and off.
     View {
         name: String,
+    },
+    /// A step that a part can have.
+    Feature {
+        name: String,
+        params: Vec<Param>,
     },
     Menu {
         name: String,
@@ -305,6 +311,29 @@ pub fn views(
 pub fn event(places: Places, document: &Document, event: &Event) -> Result<Happened, String> {
     let (dir, file) = places.find(&event.file)?;
     engine::event(&dir, &file, document, event)
+}
+
+/// Runs a `feature()` script and keeps what it made.
+pub fn feature(places: Places, document: &Document, name: &str, values: &BTreeMap<String, String>) -> Result<Feature, String> {
+    let (dir, file) = places.find(name)?;
+    let (label, made) = engine::feature(&dir, &file, document, values)?;
+    Ok(Feature::Script { file: name.into(), name: label, values: values.clone(), made, error: None })
+}
+
+/// Runs the feature scripts again, after a script or a variable changed. A script that is not here (a shared
+/// tool of someone else) keeps what it made.
+pub fn refresh(places: Places, document: &mut Document) {
+    let before = document.clone();
+    for f in document.parts.iter_mut().flat_map(|p| &mut p.features) {
+        let Feature::Script { file, values, error, .. } = f else { continue };
+        if places.find(file).is_err() {
+            continue;
+        }
+        match feature(places, &before, file, values) {
+            Ok(new) => *f = new,
+            Err(why) => *error = Some(why),
+        }
+    }
 }
 
 /// The same checks as for a change from the window.

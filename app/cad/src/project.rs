@@ -7,7 +7,7 @@ use crate::script::{self, Call, Event, Menus, Places, Sources, Views};
 use crate::solid::Solid;
 use crate::steps::{Area, Steps, Trail};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -263,6 +263,7 @@ impl Home {
         let mut document = before.clone();
         let area = command.area();
         let message = document.run(command)?;
+        self.rebuilt(&dir, &before, &mut document);
         if document != before {
             save(&dir, &repo, &before, &document, &area.sign(&message))?;
         }
@@ -293,7 +294,8 @@ impl Home {
         unchanged(&repo, seen)?;
         let before = read(&dir)?;
         let done = script::event(self.places(&dir), &before, event)?;
-        let after = done.ran.document;
+        let mut after = done.ran.document;
+        self.rebuilt(&dir, &before, &mut after);
         let mut snapshot = None;
         if after != before {
             let message = area(&before, &after).sign(&done.ran.name);
@@ -339,6 +341,7 @@ impl Home {
         let dir = self.dir(id)?;
         if let Some(tool) = name.strip_prefix(script::SHARED) {
             self.write_tool(tool, text)?;
+            self.refresh(&dir, name)?;
             return self.open(id);
         }
         let repo = Repo::new(&dir);
@@ -347,7 +350,46 @@ impl Home {
         script::write(&dir.join(script::FOLDER), name, text)?;
         let what = if text.is_some() { "Save" } else { "Delete" };
         repo.commit_with(&crate::steps::sign_scripts(&format!("{what} script {name}")), script::FOLDER)?;
+        self.refresh(&dir, name)?;
         self.open(id)
+    }
+
+    /// Runs a `feature()` script and adds what it made to a part, or changes step `index`.
+    pub fn script_feature(
+        &self,
+        id: &str,
+        seen: &str,
+        part: &str,
+        index: Option<usize>,
+        file: &str,
+        values: &BTreeMap<String, String>,
+    ) -> Result<Snapshot, String> {
+        let dir = self.dir(id)?;
+        let feature = script::feature(self.places(&dir), &read(&dir)?, file, values)?;
+        let part = part.to_string();
+        let command = match index {
+            Some(index) => Command::SetFeature { part, index, feature },
+            None => Command::AddFeature { part, feature },
+        };
+        self.run(id, seen, command)
+    }
+
+    /// Feature scripts can read variables, so they run again when one changes.
+    fn rebuilt(&self, dir: &Path, before: &Document, after: &mut Document) {
+        if after.variables != before.variables {
+            script::refresh(self.places(dir), after);
+        }
+    }
+
+    /// The same, after a script was saved: a change of its own in the design history.
+    fn refresh(&self, dir: &Path, name: &str) -> Result<(), String> {
+        let before = read(dir)?;
+        let mut after = before.clone();
+        script::refresh(self.places(dir), &mut after);
+        if after != before {
+            save(dir, &Repo::new(dir), &before, &after, &Area::Design.sign(&format!("Rebuild with {name}")))?;
+        }
+        Ok(())
     }
 
     /// Adds the example scripts, and returns their folder. They are committed with the first change they make.
@@ -361,7 +403,8 @@ impl Home {
         let repo = Repo::new(&dir);
         unchanged(&repo, seen)?;
         let before = read(&dir)?;
-        let ran = script::run(self.places(&dir), &before, call)?;
+        let mut ran = script::run(self.places(&dir), &before, call)?;
+        self.rebuilt(&dir, &before, &mut ran.document);
         if ran.document != before {
             let message = area(&before, &ran.document).sign(&ran.name);
             save_by(&dir, &before, &ran.document, &repo, |repo| repo.commit_with(&message, script::FOLDER))?;
