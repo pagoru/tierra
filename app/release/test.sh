@@ -4,7 +4,8 @@ set -eu
 package=$(realpath "$1")
 cd "$(dirname "$0")/../.."
 home=$(mktemp -d)
-trap 'rm -rf "$home"' EXIT
+# The session's desktop services can still be writing there as they stop, so try again.
+trap 'rm -rf "$home" 2>/dev/null || { sleep 3; rm -rf "$home"; }' EXIT
 mkdir "$home/unpacked"
 tar -xzf "$package" -C "$home/unpacked"
 HOME="$home" XDG_DATA_HOME= XDG_CONFIG_HOME= sh "$home/unpacked/install.sh"

@@ -3,8 +3,11 @@
 name: Release
 
 on:
+  # A tag can only use caches made on master, so a change to what is cached builds there too, without publishing.
   push:
+    branches: [master]
     tags: ["v*"]
+    paths: ["app/Cargo.lock", "app/Cargo.toml", ".github/actions/setup/**", ".github/workflows/release.yml"]
   workflow_dispatch:
     inputs:
       tag:
