@@ -1,12 +1,12 @@
 ---
 id: "0014"
 type: feature
-status: open
+status: done
 priority: p1
 area: cad
 summary: Script panels, labels and buttons on the 3D view
 assignee: ""
-resolution: ""
+resolution: "PR #10"
 created: 2026-12-28
 ---
 
