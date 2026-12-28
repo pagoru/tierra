@@ -13,8 +13,11 @@ use std::path::Path;
 pub const FOLDER: &str = "scripts";
 const TYPES: &str = include_str!("tierra.d.ts");
 const CONFIG: &str = include_str!("tsconfig.json");
-const EXAMPLES: [(&str, &str); 2] =
-    [("my-tools.ts", include_str!("example.ts")), ("round-edges.ts", include_str!("example-part.ts"))];
+const EXAMPLES: [(&str, &str); 3] = [
+    ("my-tools.ts", include_str!("example.ts")),
+    ("round-edges.ts", include_str!("example-part.ts")),
+    ("sizes.ts", include_str!("example-view.ts")),
+];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Param {
@@ -30,6 +33,10 @@ pub struct Param {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Entry {
     Separator,
+    /// Drawn on the 3D view. The menu only turns it on and off.
+    View {
+        name: String,
+    },
     Menu {
         name: String,
         /// `bar` or `part`.
@@ -209,6 +216,70 @@ pub fn run(project: &Path, document: &Document, call: &Call) -> Result<Ran, Stri
         return Err(format!("there is no script “{}”", call.file));
     }
     engine::run(&dir, document, call)
+}
+
+/// What a view shows: panels, labels, dimensions and pins, as the prelude describes them.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Shown {
+    #[serde(default)]
+    pub file: String,
+    pub name: String,
+    pub state: serde_json::Value,
+    pub items: serde_json::Value,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct Views {
+    pub views: Vec<Shown>,
+    pub errors: Vec<Broken>,
+}
+
+/// A click or a change in a view.
+#[derive(Debug, Deserialize)]
+pub struct Event {
+    pub file: String,
+    pub path: Vec<usize>,
+    /// Of a slider or a toggle.
+    #[serde(default)]
+    pub value: String,
+    #[serde(default)]
+    pub values: HashMap<String, String>,
+    #[serde(default)]
+    pub part: Option<String>,
+    #[serde(default)]
+    pub state: serde_json::Value,
+}
+
+pub struct Happened {
+    pub ran: Ran,
+    pub state: serde_json::Value,
+}
+
+pub fn views(
+    project: &Path,
+    document: &Document,
+    tab: &str,
+    part: Option<&str>,
+    states: &HashMap<String, serde_json::Value>,
+) -> Views {
+    let mut all = Views::default();
+    let Some(dir) = folder(project) else { return all };
+    for file in files(&dir) {
+        match engine::show(&dir, &file, document, tab, part, states.get(&file)) {
+            Ok(Some(shown)) => all.views.push(Shown { file, ..shown }),
+            Ok(None) => {}
+            Err(why) => all.errors.push(Broken { file, why }),
+        }
+    }
+    all
+}
+
+pub fn event(project: &Path, document: &Document, event: &Event) -> Result<Happened, String> {
+    let dir = folder(project).ok_or("there are no scripts in this project")?;
+    if !files(&dir).contains(&event.file) {
+        return Err(format!("there is no script “{}”", event.file));
+    }
+    engine::event(&dir, document, event)
 }
 
 /// The same checks as for a change from the window.

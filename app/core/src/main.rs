@@ -3,12 +3,13 @@
 
 //! The window. Each command hands over to the CAD core in ../cad.
 
+use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::State;
 use tierra_cad::command::Command;
 use tierra_cad::model::{Document, MATERIALS, View};
-use tierra_cad::project::{Card, Format, Home, Scripted, Snapshot};
-use tierra_cad::script::{Call, Menus, Sources};
+use tierra_cad::project::{Card, Format, Happening, Home, Scripted, Snapshot};
+use tierra_cad::script::{Call, Event, Menus, Sources, Views};
 use tierra_cad::steps::Area;
 use tierra_cad::value::{Variables, eval};
 
@@ -56,6 +57,22 @@ fn scripts(app: State<App>, id: String, part: Option<String>) -> Reply<Menus> {
 #[tauri::command(async)]
 fn start_scripts(app: State<App>, id: String) -> Reply<String> {
     app.with(|h| h.start_scripts(&id)).map(|p| p.to_string_lossy().into())
+}
+
+#[tauri::command(async)]
+fn script_views(
+    app: State<App>,
+    id: String,
+    tab: String,
+    part: Option<String>,
+    states: HashMap<String, serde_json::Value>,
+) -> Reply<Views> {
+    app.with(|h| h.script_views(&id, &tab, part.as_deref(), &states))
+}
+
+#[tauri::command(async)]
+fn view_event(app: State<App>, id: String, seen: String, event: Event) -> Reply<Happening> {
+    app.with(|h| h.view_event(&id, &seen, &event))
 }
 
 #[tauri::command(async)]
@@ -132,6 +149,8 @@ fn main() {
             scripts,
             start_scripts,
             run_script,
+            script_views,
+            view_event,
             script_sources,
             write_script,
             roll,

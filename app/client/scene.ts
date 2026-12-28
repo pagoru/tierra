@@ -82,6 +82,9 @@ export class Viewport {
   private controls: OrbitControls;
   private waiting = 0;
   private framed = false;
+  /** Lines that script views draw, such as sizes. */
+  private marks = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#ffc66d", depthTest: false }));
+  onDraw?: () => void;
   private resize: ResizeObserver;
 
   constructor(private box: HTMLElement, onPick: (part: string | undefined) => void) {
@@ -92,7 +95,9 @@ export class Viewport {
     const grid = new THREE.GridHelper(400, 40, "#4a4d54", "#363a41");
     grid.rotation.x = Math.PI / 2;
     grid.position.z = -0.02;
-    scene.add(grid, this.parts);
+    this.marks.renderOrder = 1;
+    this.marks.frustumCulled = false;
+    scene.add(grid, this.parts, this.marks);
     this.controls = new OrbitControls(camera, canvas);
     this.controls.addEventListener("change", this.draw);
     this.resize = new ResizeObserver(() => {
@@ -122,8 +127,25 @@ export class Viewport {
     this.waiting ||= requestAnimationFrame(() => {
       this.waiting = 0;
       this.renderer.render(this.stage.scene, this.stage.camera);
+      this.onDraw?.();
     });
   };
+
+  /** Where a point shows, in pixels of the view. Nothing when it is behind the camera. */
+  project(point: [number, number, number]): [number, number] | undefined {
+    const { camera } = this.stage;
+    camera.updateMatrixWorld();
+    const p = new THREE.Vector3(...point).project(camera);
+    if (p.z > 1 || p.z < -1) return undefined;
+    return [((p.x + 1) / 2) * this.box.clientWidth, ((1 - p.y) / 2) * this.box.clientHeight];
+  }
+
+  /** Each pair of points is a line. */
+  lines(points: [number, number, number][]) {
+    this.marks.geometry.dispose();
+    this.marks.geometry = new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(...p)));
+    this.draw();
+  }
 
   show(shown: Shown[]) {
     dispose(this.parts);
@@ -149,6 +171,8 @@ export class Viewport {
     this.resize.disconnect();
     this.controls.dispose();
     dispose(this.parts);
+    this.marks.geometry.dispose();
+    (this.marks.material as THREE.Material).dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();

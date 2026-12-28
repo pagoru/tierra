@@ -16,6 +16,7 @@ function useMenus(id: string, part: string | null, onError: (why: string) => voi
 
 function Entries({ entry, run }: { entry: Entry; run: (action: ScriptAction) => void }): ReactNode {
   if (entry.kind === "separator") return <div className="separator" />;
+  if (entry.kind === "view") return null;
   if (entry.kind === "menu") {
     return (
       <div className="group" role="group" aria-label={entry.name}>
@@ -32,7 +33,7 @@ function Entries({ entry, run }: { entry: Entry; run: (action: ScriptAction) => 
 }
 
 function List({ menus, where, start, part, close }: { menus: Menus; where: "bar" | "part"; start: Start; part?: string; close: () => void }) {
-  const shown = menus.menus.filter((m) => m.entry.kind !== "separator" && m.entry.where === where);
+  const shown = menus.menus.filter((m) => "where" in m.entry && m.entry.where === where);
   return (
     <>
       {shown.map(({ file, entry }) => <Entries key={file} entry={entry} run={(action) => (close(), start(file, action, part))} />)}
@@ -41,14 +42,32 @@ function List({ menus, where, start, part, close }: { menus: Menus; where: "bar"
   );
 }
 
-type BarProps = { open: Snapshot; start: Start; close: () => void; onNote: (text: string) => void; onError: (why: string) => void };
+type BarProps = {
+  open: Snapshot;
+  start: Start;
+  close: () => void;
+  onNote: (text: string) => void;
+  onError: (why: string) => void;
+  /** Views that are turned off, by file. */
+  hidden: Set<string>;
+  onToggle: (file: string) => void;
+};
 
-export function ScriptsMenu({ open, start, close, onNote, onError }: BarProps) {
+export function ScriptsMenu({ open, start, close, onNote, onError, hidden, onToggle }: BarProps) {
   const { menus, reload } = useMenus(open.id, null, onError);
   if (!menus) return <p className="dim broken">Reading the scripts…</p>;
   return (
     <>
       <List menus={menus} where="bar" start={start} close={close} />
+      {menus.menus.some((m) => m.entry.kind === "view") && <div className="heading">On the 3D view</div>}
+      {menus.menus.map(({ file, entry }) =>
+        entry.kind === "view" ? (
+          <label key={file} className="check">
+            <input type="checkbox" checked={!hidden.has(file)} onChange={() => onToggle(file)} />
+            {entry.name}
+          </label>
+        ) : null,
+      )}
       {!menus.menus.length && !menus.errors.length && <p className="dim broken">No scripts yet.</p>}
       <div className="separator" />
       <button
@@ -84,7 +103,7 @@ export function PartMenu({ id, at, start, close, onError }: { id: string; at: At
     el.style.left = `${Math.min(at.x, window.innerWidth - el.offsetWidth - 8)}px`;
     el.style.top = `${Math.max(8, Math.min(at.y, window.innerHeight - el.offsetHeight - 8))}px`;
   });
-  const none = menus && !menus.errors.length && !menus.menus.some((m) => m.entry.kind !== "separator" && m.entry.where === "part");
+  const none = menus && !menus.errors.length && !menus.menus.some((m) => "where" in m.entry && m.entry.where === "part");
   return (
     <div className="menu context" role="menu" ref={box}>
       {menus && <List menus={menus} where="part" start={start} part={at.part} close={close} />}

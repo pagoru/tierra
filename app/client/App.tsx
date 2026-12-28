@@ -4,6 +4,7 @@ import { Assembly } from "./Assembly";
 import { Code } from "./Code";
 import { Design } from "./Design";
 import { History } from "./History";
+import { ViewsContext, type Ask, type ScriptViews } from "./Overlay";
 import { Print } from "./Print";
 import { Params, ScriptsMenu, type Start } from "./Scripts";
 import { shownOf } from "./scene";
@@ -22,7 +23,10 @@ export function App() {
   const [sketching, setSketching] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  const [asking, setAsking] = useState<{ file: string; action: ScriptAction; part?: string }>();
+  const [asking, setAsking] = useState<Ask>();
+  /** Of script views, by project and file. */
+  const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
+  const [hidden, setHidden] = useState(new Set<string>());
   const latest = useRef<Snapshot>(undefined);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -65,11 +69,40 @@ export function App() {
   );
   const start: Start = useCallback(
     (file, action, part) => {
-      if (action.params.length) setAsking({ file, action, part });
+      if (action.params.length) setAsking({ action, run: (values) => runScript(file, action, part, values) });
       else void runScript(file, action, part, {});
     },
     [runScript],
   );
+
+  const openId = open?.id;
+  const views: ScriptViews | undefined = useMemo(() => {
+    if (!openId) return;
+    const mine = states[openId] ?? {};
+    return {
+      id: openId,
+      hash: open!.position.hash,
+      tab: tab.toLowerCase(),
+      states: mine,
+      hidden,
+      ask: setAsking,
+      onError: setError,
+      send: async (view, path, value, values, part) => {
+        let next: unknown;
+        const done = await step(async (now) => {
+          const happened = await api.viewEvent(now!.id, now!.position.hash, { file: view.file, path, value, values, part, state: view.state });
+          next = happened.state;
+          setNote(happened.messages.join(" · "));
+          return happened.snapshot ?? now!;
+        });
+        if (done) {
+          setStates((all) => ({ ...all, [openId]: { ...all[openId], [view.file]: next } }));
+          setAsking(undefined);
+        }
+        return done;
+      },
+    };
+  }, [openId, open?.position.hash, tab, states, hidden, step]);
 
   const enter = (id: string) =>
     void step(() => api.open(id)).then((done) => {
@@ -124,7 +157,21 @@ export function App() {
             onProject={enter}
             onBranch={(name) => void step((now) => api.switch(now!.id, name))}
             onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
-            scripts={(close) => <ScriptsMenu open={open} start={start} close={close} onNote={setNote} onError={setError} />}
+            scripts={(close) => (
+              <ScriptsMenu
+                open={open}
+                start={start}
+                close={close}
+                onNote={setNote}
+                onError={setError}
+                hidden={hidden}
+                onToggle={(file) => setHidden((all) => {
+                  const next = new Set(all);
+                  if (!next.delete(file)) next.add(file);
+                  return next;
+                })}
+              />
+            )}
           />
           {tab !== "History" && tab !== "Code" && (
             <StepBar
@@ -146,23 +193,25 @@ export function App() {
               {open.branches.includes("main") && <button onClick={() => void step((now) => api.switch(now!.id, "main"))}>Back to main</button>}
             </div>
           )}
-          <main key={open.id}>
-            {tab === "Design" && <Design open={open} act={act} onSketching={setSketching} start={start} onError={setError} />}
-            {tab === "Code" && (
-              <Code open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
-            )}
-            {tab === "Assembly" && <Assembly open={open} act={act} />}
-            {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}
-            {tab === "History" && (
-              <Viewing open={open}>
-                <History
-                  open={open}
-                  onVersion={openChange}
-                  onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
-                />
-              </Viewing>
-            )}
-          </main>
+          <ViewsContext.Provider value={views}>
+            <main key={open.id}>
+              {tab === "Design" && <Design open={open} act={act} onSketching={setSketching} start={start} onError={setError} />}
+              {tab === "Code" && (
+                <Code open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
+              )}
+              {tab === "Assembly" && <Assembly open={open} act={act} />}
+              {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}
+              {tab === "History" && (
+                <Viewing open={open}>
+                  <History
+                    open={open}
+                    onVersion={openChange}
+                    onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
+                  />
+                </Viewing>
+              )}
+            </main>
+          </ViewsContext.Provider>
         </>
       ) : (
         <>
@@ -179,7 +228,7 @@ export function App() {
         </>
       )}
       {asking && (
-        <Params action={asking.action} onCancel={() => setAsking(undefined)} onRun={(values) => runScript(asking.file, asking.action, asking.part, values)} />
+        <Params action={asking.action} onCancel={() => setAsking(undefined)} onRun={asking.run} />
       )}
       {note && !error && (
         <div className="toast note" role="status">
