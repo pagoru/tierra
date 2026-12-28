@@ -1,12 +1,12 @@
 ---
 id: "0010"
 type: feature
-status: in-progress
+status: done
 priority: p1
 area: cad
 summary: Run TypeScript actions from script menus
 assignee: "claude"
-resolution: ""
+resolution: "PR #5"
 created: 2026-12-28
 ---
 
@@ -34,12 +34,12 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Menus in the top bar and on right-click of a part come from the scripts.
-- [ ] Parameters (length, count, choice, text) are asked before a run.
-- [ ] A run that fails changes nothing and names the script line.
-- [ ] Scripts have no files, network or clock, and are stopped when they run too long.
-- [ ] Editors get types from a `tierra.d.ts` in the project.
-- [ ] Docs updated.
+- [x] Menus in the top bar and on right-click of a part come from the scripts.
+- [x] Parameters (length, count, choice, text) are asked before a run.
+- [x] A run that fails changes nothing and names the script line.
+- [x] Scripts have no files, network or clock, and are stopped when they run too long.
+- [x] Editors get types from a `tierra.d.ts` in the project.
+- [x] Docs updated.
 
 ## Notes
 
