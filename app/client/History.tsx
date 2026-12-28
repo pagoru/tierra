@@ -43,7 +43,7 @@ export function History({ open, onVersion, onNewBranch }: { open: Snapshot; onVe
             }),
           )}
           {versions.map((v) => (
-            <circle key={v.hash} cx={x(v.hash)} cy={y(v.hash)} r="5" stroke={color(v.hash)} fill={v.hash === position.hash ? color(v.hash) : "#2b2b2b"} />
+            <circle key={v.hash} cx={x(v.hash)} cy={y(v.hash)} r="5" stroke={color(v.hash)} style={{ fill: v.hash === position.hash ? color(v.hash) : "var(--island)" }} />
           ))}
         </svg>
         {versions.map((v) => (

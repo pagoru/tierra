@@ -5,6 +5,7 @@ import { api, type Edges, type Extrude, type Feature, type Part, type Snapshot, 
 import { icons } from "./icons";
 import { PartMenu, type At, type Start } from "./Scripts";
 import { shownOf } from "./scene";
+import { setting } from "./settings/store";
 import { Sketch } from "./Sketch";
 import { Choice, Field, number } from "./ui";
 import { View3D } from "./View3D";
@@ -34,11 +35,13 @@ function summary(f: Feature) {
 /** The sketch that is open: of a new part, a new feature, or feature `index` of a part. */
 type Sketching = { part?: Part; index?: number };
 
-type Props = { open: Snapshot; act: Act; onSketching: (on: boolean) => void; start: Start; onError: (why: string) => void };
+type Props = { open: Snapshot; act: Act; goto?: { part: string }; onSketching: (on: boolean) => void; start: Start; onError: (why: string) => void };
 
-export function Design({ open, act, onSketching, start: run, onError }: Props) {
+export function Design({ open, act, goto, onSketching, start: run, onError }: Props) {
   const { document } = open;
   const [picked, setPicked] = useState<string>();
+  // Chosen in the search.
+  useEffect(() => void (goto && setPicked(goto.part)), [goto]);
   const [hidden, setHidden] = useState(new Set<string>());
   const [sketching, setSketching] = useState<Sketching>();
   const [menu, setMenu] = useState<At>();
@@ -79,7 +82,7 @@ export function Design({ open, act, onSketching, start: run, onError }: Props) {
         onDone={async (feature) => {
           const done = await act(
             !of
-              ? { do: "addPart", name: `Part ${count + 1}`, material: "PLA", color: COLORS[count % COLORS.length], feature }
+              ? { do: "addPart", name: `Part ${count + 1}`, material: setting("parts.material"), color: COLORS[count % COLORS.length], feature }
               : index === undefined ? { do: "addFeature", part: of.id, feature } : { do: "setFeature", part: of.id, index, feature },
           );
           if (done) setSketching(undefined);

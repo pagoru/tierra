@@ -75,30 +75,36 @@ impl Repo {
     }
 
     pub fn init(&self, message: &str) -> Result<(), String> {
-        self.git(&["init", "-q", "-b", "main"])?;
+        self.create()?;
         self.commit(message)
+    }
+
+    /// An empty repo, with no commit yet.
+    pub fn create(&self) -> Result<(), String> {
+        self.git(&["init", "-q", "-b", "main"]).map(drop)
     }
 
     /// Commits the recipe only: other files that someone put in the folder are left alone.
     pub fn commit(&self, message: &str) -> Result<(), String> {
-        self.commit_paths(message, &[FILE, ".gitignore"])
+        self.commit_files(&[FILE, ".gitignore"], message)
     }
 
     /// The recipe together with the scripts that made the change.
     pub fn commit_with(&self, message: &str, folder: &str) -> Result<(), String> {
-        self.commit_paths(message, &[FILE, ".gitignore", folder])
+        self.commit_files(&[FILE, ".gitignore", folder], message)
     }
 
-    fn commit_paths(&self, message: &str, paths: &[&str]) -> Result<(), String> {
-        self.git(&[&["add", "--"], paths].concat())?;
-        if self.git(&[&["diff", "--cached", "--quiet", "--"], paths].concat()).is_ok() {
+    /// The same, for a repo that keeps other files.
+    pub fn commit_files(&self, files: &[&str], message: &str) -> Result<(), String> {
+        self.git(&[&["add", "--"], files].concat())?;
+        if self.git(&[&["diff", "--cached", "--quiet", "--"], files].concat()).is_ok() {
             return Ok(());
         }
         // Git refuses to commit without a name. Only then, use Tierra's.
         let known = self.git(&["var", "GIT_COMMITTER_IDENT"]).is_ok() && self.git(&["config", "user.email"]).is_ok();
         let mut args = if known { vec![] } else { vec!["-c", "user.name=Tierra", "-c", "user.email=tierra@localhost"] };
         args.extend(["commit", "-q", "-m", message, "--"]);
-        args.extend(paths);
+        args.extend(files);
         self.git(&args).map(drop)
     }
 
