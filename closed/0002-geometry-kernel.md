@@ -1,12 +1,12 @@
 ---
 id: "0002"
 type: feature
-status: open
+status: done
 priority: p1
 area: geometry
 summary: Build solids with OpenCascade and draw them
 assignee: ""
-resolution: ""
+resolution: "PR #3"
 created: 2026-12-28
 ---
 
@@ -32,10 +32,10 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] A filleted plate shows in the viewport.
-- [ ] Its volume matches a hand calculation within 0.1%.
-- [ ] It exports to STEP.
-- [ ] Docs updated.
+- [x] A filleted plate shows in the viewport.
+- [x] Its volume matches a hand calculation within 0.1%.
+- [x] It exports to STEP.
+- [x] Docs updated.
 
 ## Notes
 

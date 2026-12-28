@@ -1,12 +1,12 @@
 ---
 id: "0005"
 type: feature
-status: open
+status: done
 priority: p2
 area: cad
 summary: Materials and variables
 assignee: ""
-resolution: ""
+resolution: "PR #3"
 created: 2026-12-28
 ---
 
@@ -32,9 +32,9 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Mass is calculated from volume and density.
-- [ ] One variable can drive dimensions in two parts.
-- [ ] Docs updated.
+- [x] Mass is calculated from volume and density.
+- [x] One variable can drive dimensions in two parts.
+- [x] Docs updated.
 
 ## Notes
 
