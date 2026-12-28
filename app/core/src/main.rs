@@ -178,8 +178,8 @@ fn materials() -> Vec<(&'static str, f64)> {
 }
 
 fn main() {
-    let home = Home::find().expect("Tierra needs a home folder");
     let preferences = Settings::find().expect("Tierra needs a home folder");
+    let home = Home::find().expect("Tierra needs a home folder").sharing(preferences.folder().into());
     tauri::Builder::default()
         .manage(App(Mutex::new(home)))
         .manage(Mutex::new(preferences))

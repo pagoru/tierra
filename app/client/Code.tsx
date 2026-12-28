@@ -6,6 +6,9 @@ import { setup } from "./code/editor";
 import "./code.css";
 import { icons } from "./icons";
 
+/** In front of the name of a tool that all projects share. */
+const SHARED = "shared/";
+
 /** What was typed and not saved yet, by project and file. It stays while you look at other tabs. */
 const drafts = new Map<string, string>();
 
@@ -25,10 +28,11 @@ export function Code({ open, onSave, onError }: Props) {
   const [sources, setSources] = useState<Sources>();
   const [picked, setPicked] = useState<string>();
   const [naming, setNaming] = useState("");
+  const [forAll, setForAll] = useState(false);
   const [, setTyped] = useState(0);
   /** Counts up when the editor has to take the text from the disk again. */
   const [reset, setReset] = useState(0);
-  const key = (name: string) => `${open.id}/${name}`;
+  const key = (name: string) => (name.startsWith(SHARED) ? name : `${open.id}/${name}`);
 
   const load = useCallback(() => api.scriptSources(open.id).then(setSources, (e) => onError(String(e))), [open.id, onError]);
   useEffect(() => void load(), [load, open.position.hash]);
@@ -64,7 +68,8 @@ export function Code({ open, onSave, onError }: Props) {
     await load();
   };
   const create = async () => {
-    const name = naming.trim().endsWith(".ts") ? naming.trim() : `${naming.trim()}.ts`;
+    const typed = naming.trim().endsWith(".ts") ? naming.trim() : `${naming.trim()}.ts`;
+    const name = forAll ? SHARED + typed : typed;
     if (files.some((f) => f.name === name)) return onError(`there is already a script “${name}”`);
     if (!(await onSave(name, NEW))) return;
     setNaming("");
@@ -77,26 +82,39 @@ export function Code({ open, onSave, onError }: Props) {
     await load();
   };
 
+  const item = (f: Sources["files"][number]) => {
+    const name = f.name.replace(SHARED, "");
+    return (
+      <div key={f.name} className={f.name === file?.name ? "item on" : "item"}>
+        <button className="grow" onClick={() => setPicked(f.name)}>
+          <span className="cut">{name}</span>
+          {drafts.has(key(f.name)) && <span className="dim">not saved</span>}
+        </button>
+        <button title="Delete" aria-label={`Delete ${name}`} onClick={() => void remove(f.name)}>{icons.close}</button>
+      </div>
+    );
+  };
+
   return (
     <>
       <aside className="side card">
         <h2>Scripts</h2>
-        {files.map((f) => (
-          <div key={f.name} className={f.name === file?.name ? "item on" : "item"}>
-            <button className="grow" onClick={() => setPicked(f.name)}>
-              <span className="cut">{f.name}</span>
-              {drafts.has(key(f.name)) && <span className="dim">not saved</span>}
-            </button>
-            <button title="Delete" aria-label={`Delete ${f.name}`} onClick={() => void remove(f.name)}>{icons.close}</button>
-          </div>
-        ))}
+        {files.filter((f) => !f.name.startsWith(SHARED)).map(item)}
+        {files.some((f) => f.name.startsWith(SHARED)) && <h2>All projects</h2>}
+        {files.filter((f) => f.name.startsWith(SHARED)).map(item)}
         {sources && !files.length && <p className="dim">No scripts yet.</p>}
         <form className="inline" onSubmit={(e) => (e.preventDefault(), void create())}>
           <input aria-label="New script name" placeholder="my-script" spellCheck={false} value={naming} onChange={(e) => setNaming(e.target.value)} />
           <button disabled={!naming.trim()}>New</button>
         </form>
+        {sources?.tools && (
+          <label className="check">
+            <input type="checkbox" checked={forAll} onChange={(e) => setForAll(e.target.checked)} />
+            For all projects
+          </label>
+        )}
         <button onClick={() => void api.startScripts(open.id).then(load, (e) => onError(String(e)))}>{icons.plus}Add example scripts</button>
-        <p className="dim path">{open.path}/scripts</p>
+        <p className="dim path">{file?.name.startsWith(SHARED) ? sources?.tools : `${open.path}/scripts`}</p>
       </aside>
       <section className="code card">
         {file ? (

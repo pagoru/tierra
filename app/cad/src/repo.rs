@@ -91,6 +91,10 @@ impl Repo {
 
     /// The recipe together with the scripts that made the change.
     pub fn commit_with(&self, message: &str, folder: &str) -> Result<(), String> {
+        // A shared tool changes a project that may have no scripts, and git refuses a path that is not there.
+        if !self.dir.join(folder).exists() && !self.tracks(folder) {
+            return self.commit(message);
+        }
         self.commit_files(&[FILE, ".gitignore", folder], message)
     }
 
@@ -106,6 +110,10 @@ impl Repo {
         args.extend(["commit", "-q", "-m", message, "--"]);
         args.extend(files);
         self.git(&args).map(drop)
+    }
+
+    pub fn tracks(&self, file: &str) -> bool {
+        self.git(&["ls-files", "--error-unmatch", "--", file]).is_ok()
     }
 
     /// Whether the recipe was edited outside Tierra and not committed.

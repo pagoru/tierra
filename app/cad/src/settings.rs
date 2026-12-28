@@ -26,6 +26,10 @@ impl Settings {
         Self { folder }
     }
 
+    pub fn folder(&self) -> &std::path::Path {
+        &self.folder
+    }
+
     /// `TIERRA_SETTINGS`, or `tierra` in `XDG_CONFIG_HOME` or `~/.config`.
     pub fn find() -> Result<Self, String> {
         let set = |name| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);

@@ -44,6 +44,10 @@ Parameters are `length`, `count`, `text` and `choice`; a form asks for them befo
 
 Tools shared by all projects, panels and buttons on the 3D view, and feature, assembly and motion scripts.
 
+## Tools for all projects
+
+Scripts in `tools/` of the settings folder (`~/.config/tierra`) show in every project. Make one in the Code tab with "For all projects". Each save is a commit in that folder's repo.
+
 ## Views
 
 `view({ name, tabs, state, show })` draws on the 3D view of Design and Assembly. `show` reads the project and `state` and returns:

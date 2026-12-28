@@ -262,12 +262,11 @@ pub fn list(dir: &Path, file: &str, document: &Document, part: Option<&str>) -> 
     serde_json::from_str(&json).map_err(|e| format!("{file}: the menu is not valid: {e}"))
 }
 
-pub fn run(dir: &Path, document: &Document, c: &Call) -> Result<Ran, String> {
+pub fn run(dir: &Path, file: &str, document: &Document, c: &Call) -> Result<Ran, String> {
     let session = session(document);
     let values = serde_json::to_string(&c.values).map_err(|e| e.to_string())?;
     let part = c.part.clone().unwrap_or_default();
-    let name =
-        call(dir, &c.file, &session, |_, run, entry| run.call::<_, String>((entry, c.path.clone(), values, part)), "__run")?;
+    let name = call(dir, file, &session, |_, run, entry| run.call::<_, String>((entry, c.path.clone(), values, part)), "__run")?;
     let session = session.borrow();
     Ok(Ran { document: session.document.clone(), name, messages: session.messages.clone() })
 }
@@ -286,7 +285,7 @@ pub fn show(
     serde_json::from_str(&json).map_err(|e| format!("{file}: the view is not valid: {e}"))
 }
 
-pub fn event(dir: &Path, document: &Document, e: &Event) -> Result<Happened, String> {
+pub fn event(dir: &Path, file: &str, document: &Document, e: &Event) -> Result<Happened, String> {
     #[derive(serde::Deserialize)]
     struct Out {
         name: String,
@@ -296,14 +295,9 @@ pub fn event(dir: &Path, document: &Document, e: &Event) -> Result<Happened, Str
     let values = serde_json::to_string(&e.values).map_err(|e| e.to_string())?;
     let state = if e.state.is_null() { String::new() } else { e.state.to_string() };
     let (path, value, part) = (e.path.clone(), e.value.clone(), e.part.clone().unwrap_or_default());
-    let json = call(
-        dir,
-        &e.file,
-        &session,
-        |_, run, entry| run.call::<_, String>((entry, part, state, path, value, values)),
-        "__event",
-    )?;
-    let out: Out = serde_json::from_str(&json).map_err(|x| format!("{}: {x}", e.file))?;
+    let json =
+        call(dir, file, &session, |_, run, entry| run.call::<_, String>((entry, part, state, path, value, values)), "__event")?;
+    let out: Out = serde_json::from_str(&json).map_err(|x| format!("{file}: {x}"))?;
     let session = session.borrow();
     let ran = Ran { document: session.document.clone(), name: out.name, messages: session.messages.clone() };
     Ok(Happened { ran, state: out.state })

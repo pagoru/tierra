@@ -151,3 +151,33 @@ fn a_view_shows_on_the_3d_view_and_its_controls_work() {
     let counted = home.view_event(&id, &b.position.hash, &event(&[0, 1], "")).unwrap();
     assert_eq!(counted.messages, ["2 parts"]);
 }
+
+#[test]
+fn a_shared_tool_is_in_every_project_and_saved_in_the_settings_repo() {
+    let Place(_, root) = &place("shared");
+    let settings = root.join("settings");
+    let home = Home::at(root.clone()).sharing(settings.clone());
+    let first = home.create("A", "").unwrap();
+    let other = home.create("B", "").unwrap();
+    let seen = home.open(&first).unwrap().position.hash;
+    let code = r#"import { action } from "tierra";
+export default action({ name: "Add a box", run({ studio }) {
+  studio.cylinder("Box", { diameter: 4, height: 4 });
+} });"#;
+    let after = home.write_script(&first, &seen, "shared/box.ts", Some(code)).unwrap();
+    assert_eq!(after.position.hash, seen, "the project did not change");
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git").arg("-C").arg(&settings).args(args).output().unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    assert_eq!(git(&["log", "--format=%s"]), "Save tool box.ts");
+    let listed = home.scripts(&other, None).unwrap();
+    assert_eq!(listed.menus[0].file, "shared/box.ts");
+    let at = home.open(&other).unwrap().position.hash;
+    let done = home.run_script(&other, &at, &call("shared/box.ts", &[], &[], None)).unwrap();
+    assert_eq!(done.snapshot.parts.len(), 1);
+    home.write_script(&first, &seen, "shared/box.ts", None).unwrap();
+    assert_eq!(git(&["log", "--format=%s", "-1"]), "Delete tool box.ts");
+    assert!(home.scripts(&other, None).unwrap().menus.is_empty());
+    assert!(home.write_script(&first, &seen, "shared/../x.ts", Some("")).is_err());
+}

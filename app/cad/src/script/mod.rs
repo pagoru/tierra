@@ -1,4 +1,5 @@
-//! TypeScript scripts from a project's `scripts/` folder, run in QuickJS. A script has no files, network or
+//! TypeScript scripts from a project's `scripts/` folder, and from the `tools/` folder that all projects share,
+//! run in QuickJS. A script has no files, network or
 //! clock. It changes the project only through the same commands as the window, on a copy of the recipe.
 
 mod engine;
@@ -8,9 +9,13 @@ use crate::model::Document;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const FOLDER: &str = "scripts";
+/// In the settings repo.
+pub const TOOLS: &str = "tools";
+/// In front of the name of a script that all projects share.
+pub const SHARED: &str = "shared/";
 const TYPES: &str = include_str!("tierra.d.ts");
 const CONFIG: &str = include_str!("tsconfig.json");
 const EXAMPLES: [(&str, &str); 3] = [
@@ -89,10 +94,34 @@ pub struct Ran {
     pub messages: Vec<String>,
 }
 
+/// Where the scripts of a project are.
+#[derive(Clone, Copy)]
+pub struct Places<'a> {
+    pub project: &'a Path,
+    /// The settings repo, for the shared tools.
+    pub settings: Option<&'a Path>,
+}
+
+impl Places<'_> {
+    /// Each script, by the name the window knows it by, with its folder and file.
+    fn scripts(self) -> Vec<(String, PathBuf, String)> {
+        let own = folder(&self.project.join(FOLDER)).map(|dir| ("", dir));
+        let shared = self.settings.and_then(|s| folder(&s.join(TOOLS))).map(|dir| (SHARED, dir));
+        own.into_iter()
+            .chain(shared)
+            .flat_map(|(prefix, dir)| files(&dir).into_iter().map(move |f| (format!("{prefix}{f}"), dir.clone(), f)))
+            .collect()
+    }
+
+    fn find(self, name: &str) -> Result<(PathBuf, String), String> {
+        let found = self.scripts().into_iter().find(|s| s.0 == name);
+        found.map(|(_, dir, file)| (dir, file)).ok_or(format!("there is no script “{name}”"))
+    }
+}
+
 /// The folder, only if it is a real one: a link could lead anywhere.
-fn folder(project: &Path) -> Option<std::path::PathBuf> {
-    let dir = project.join(FOLDER);
-    fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()).then_some(dir)
+fn folder(dir: &Path) -> Option<PathBuf> {
+    fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()).then(|| dir.to_path_buf())
 }
 
 fn files(dir: &Path) -> Vec<String> {
@@ -117,7 +146,7 @@ fn put(dir: &Path, name: &str, text: &str) -> Result<(), String> {
     let _ = fs::remove_file(&temporary);
     fs::write(&temporary, text)
         .and_then(|()| fs::rename(&temporary, &path))
-        .map_err(|e| format!("{FOLDER}/{name} could not be saved: {e}"))
+        .map_err(|e| format!("{name} could not be saved: {e}"))
 }
 
 /// What editors need to check the scripts.
@@ -130,10 +159,13 @@ fn types(dir: &Path) -> Result<(), String> {
 }
 
 /// The scripts and the types that an editor needs.
+/// The scripts and the types that an editor needs.
 #[derive(Debug, Serialize)]
 pub struct Sources {
     pub files: Vec<Source>,
     pub types: &'static str,
+    /// Where the shared tools are.
+    pub tools: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -143,7 +175,7 @@ pub struct Source {
 }
 
 /// A name the editor may save: a plain `.ts` file directly in the folder.
-fn plain(name: &str) -> Result<(), String> {
+pub fn plain(name: &str) -> Result<(), String> {
     let stem = name.strip_suffix(".ts").unwrap_or_default();
     let ok = !stem.is_empty()
         && !name.ends_with(".d.ts")
@@ -152,39 +184,38 @@ fn plain(name: &str) -> Result<(), String> {
     if ok { Ok(()) } else { Err(format!("“{name}” cannot be a script name: use letters, numbers, - and _, ending in .ts")) }
 }
 
-pub fn sources(project: &Path) -> Sources {
-    let files = folder(project).map_or_else(Vec::new, |dir| {
-        files(&dir)
-            .into_iter()
-            .filter_map(|name| Some(Source { text: fs::read_to_string(dir.join(&name)).ok()?, name }))
-            .collect()
-    });
-    Sources { files, types: TYPES }
+pub fn sources(places: Places) -> Sources {
+    let files = places
+        .scripts()
+        .into_iter()
+        .filter_map(|(name, dir, file)| Some(Source { text: fs::read_to_string(dir.join(file)).ok()?, name }))
+        .collect();
+    Sources { files, types: TYPES, tools: places.settings.map(|s| s.join(TOOLS).to_string_lossy().into()) }
 }
 
-/// Saves a script, or deletes it when there is no text.
-pub fn write(project: &Path, name: &str, text: Option<&str>) -> Result<(), String> {
-    plain(name)?;
-    let made = project.join(FOLDER);
-    if fs::symlink_metadata(&made).is_err() {
-        fs::create_dir(&made).map_err(|e| format!("{FOLDER} could not be made: {e}"))?;
+/// The folder, made if it is not there, with the types in it.
+fn made(dir: &Path) -> Result<(), String> {
+    if fs::symlink_metadata(dir).is_err() {
+        fs::create_dir_all(dir).map_err(|e| format!("{} could not be made: {e}", dir.display()))?;
     }
-    let dir = folder(project).ok_or(format!("{FOLDER} is not a folder"))?;
-    types(&dir)?;
+    folder(dir).ok_or(format!("{} is not a folder", dir.display()))?;
+    types(dir)
+}
+
+/// Saves a script in `dir`, or deletes it when there is no text.
+pub fn write(dir: &Path, name: &str, text: Option<&str>) -> Result<(), String> {
+    plain(name)?;
+    made(dir)?;
     match text {
-        Some(text) => put(&dir, name, text),
-        None => fs::remove_file(dir.join(name)).map_err(|e| format!("{FOLDER}/{name} could not be deleted: {e}")),
+        Some(text) => put(dir, name, text),
+        None => fs::remove_file(dir.join(name)).map_err(|e| format!("{name} could not be deleted: {e}")),
     }
 }
 
 /// Adds the example scripts that are not there yet, and returns the folder.
-pub fn start(project: &Path) -> Result<std::path::PathBuf, String> {
+pub fn start(project: &Path) -> Result<PathBuf, String> {
     let dir = project.join(FOLDER);
-    if fs::symlink_metadata(&dir).is_err() {
-        fs::create_dir(&dir).map_err(|e| format!("{FOLDER} could not be made: {e}"))?;
-    }
-    let dir = folder(project).ok_or(format!("{FOLDER} is not a folder"))?;
-    types(&dir)?;
+    made(&dir)?;
     for (name, text) in EXAMPLES {
         if fs::symlink_metadata(dir.join(name)).is_err() {
             put(&dir, name, text)?;
@@ -193,29 +224,27 @@ pub fn start(project: &Path) -> Result<std::path::PathBuf, String> {
     Ok(dir)
 }
 
-pub fn list(project: &Path, document: &Document, part: Option<&str>) -> Menus {
+pub fn list(places: Places, document: &Document, part: Option<&str>) -> Menus {
     let mut all = Menus::default();
-    let Some(dir) = folder(project) else { return all };
-    if let Err(why) = types(&dir) {
+    if let Some(dir) = folder(&places.project.join(FOLDER))
+        && let Err(why) = types(&dir)
+    {
         all.errors.push(Broken { file: "tierra.d.ts".into(), why });
     }
-    for file in files(&dir) {
+    for (name, dir, file) in places.scripts() {
         match engine::list(&dir, &file, document, part) {
-            Ok(Some(entry)) => all.menus.push(Listed { file, entry }),
+            Ok(Some(entry)) => all.menus.push(Listed { file: name, entry }),
             Ok(None) => {}
-            Err(why) => all.errors.push(Broken { file, why }),
+            Err(why) => all.errors.push(Broken { file: name, why }),
         }
     }
     all
 }
 
 /// Runs an action on a copy of the recipe. On an error nothing has changed.
-pub fn run(project: &Path, document: &Document, call: &Call) -> Result<Ran, String> {
-    let dir = folder(project).ok_or("there are no scripts in this project")?;
-    if !files(&dir).contains(&call.file) {
-        return Err(format!("there is no script “{}”", call.file));
-    }
-    engine::run(&dir, document, call)
+pub fn run(places: Places, document: &Document, call: &Call) -> Result<Ran, String> {
+    let (dir, file) = places.find(&call.file)?;
+    engine::run(&dir, &file, document, call)
 }
 
 /// What a view shows: panels, labels, dimensions and pins, as the prelude describes them.
@@ -256,30 +285,26 @@ pub struct Happened {
 }
 
 pub fn views(
-    project: &Path,
+    places: Places,
     document: &Document,
     tab: &str,
     part: Option<&str>,
     states: &HashMap<String, serde_json::Value>,
 ) -> Views {
     let mut all = Views::default();
-    let Some(dir) = folder(project) else { return all };
-    for file in files(&dir) {
-        match engine::show(&dir, &file, document, tab, part, states.get(&file)) {
-            Ok(Some(shown)) => all.views.push(Shown { file, ..shown }),
+    for (name, dir, file) in places.scripts() {
+        match engine::show(&dir, &file, document, tab, part, states.get(&name)) {
+            Ok(Some(shown)) => all.views.push(Shown { file: name, ..shown }),
             Ok(None) => {}
-            Err(why) => all.errors.push(Broken { file, why }),
+            Err(why) => all.errors.push(Broken { file: name, why }),
         }
     }
     all
 }
 
-pub fn event(project: &Path, document: &Document, event: &Event) -> Result<Happened, String> {
-    let dir = folder(project).ok_or("there are no scripts in this project")?;
-    if !files(&dir).contains(&event.file) {
-        return Err(format!("there is no script “{}”", event.file));
-    }
-    engine::event(&dir, document, event)
+pub fn event(places: Places, document: &Document, event: &Event) -> Result<Happened, String> {
+    let (dir, file) = places.find(&event.file)?;
+    engine::event(&dir, &file, document, event)
 }
 
 /// The same checks as for a change from the window.

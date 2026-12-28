@@ -82,7 +82,7 @@ export type Entry = { kind: "separator" } | { kind: "view"; name: string } | { k
 export type Menus = { menus: { file: string; entry: Entry }[]; errors: { file: string; why: string }[] };
 export type Call = { file: string; path: number[]; values: Record<string, string>; part: string | null };
 
-export type Sources = { files: { name: string; text: string }[]; types: string };
+export type Sources = { files: { name: string; text: string }[]; types: string; tools: string | null };
 
 export type Point = [number, number, number];
 export type ViewItem =
