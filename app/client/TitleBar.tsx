@@ -19,13 +19,18 @@ function WindowControls() {
   );
 }
 
-export function WelcomeBar({ onNew }: { onNew: () => void }) {
+function Gear({ onClick }: { onClick: () => void }) {
+  return <button title="Settings (Ctrl+,)" aria-label="Settings" onClick={onClick}>{icons.settings}</button>;
+}
+
+export function WelcomeBar({ onNew, onSettings }: { onNew: () => void; onSettings: () => void }) {
   return (
     <header className="titlebar" data-tauri-drag-region>
       {logo}
       <strong>Tierra</strong>
       <div className="location" data-tauri-drag-region />
       <button onClick={onNew}>{icons.plus}New project</button>
+      <Gear onClick={onSettings} />
       <WindowControls />
     </header>
   );
@@ -42,6 +47,7 @@ type Props = {
   onBranch: (name: string) => void;
   onNewBranch: (name: string) => void;
   onUndo: () => void;
+  onSettings: () => void;
 };
 
 export function TitleBar({ open, projects, tab, ...on }: Props) {
@@ -92,6 +98,7 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
         {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => on.onTab(t)}>{t}</button>)}
       </nav>
       <button title={open.undo ? `Undo: ${open.undo}` : "Nothing to undo"} aria-label="Undo" disabled={!open.undo} onClick={on.onUndo}>{icons.undo}</button>
+      <Gear onClick={on.onSettings} />
       <WindowControls />
     </header>
   );

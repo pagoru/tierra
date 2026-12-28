@@ -4,6 +4,7 @@ import { Design } from "./Design";
 import { History } from "./History";
 import { Print } from "./Print";
 import { shownOf } from "./scene";
+import { Settings } from "./settings/Settings";
 import { TitleBar, WelcomeBar, type Tab } from "./TitleBar";
 import { View3D } from "./View3D";
 import { Welcome } from "./Welcome";
@@ -16,6 +17,7 @@ export function App() {
   const [creating, setCreating] = useState(false);
   const [tab, setTab] = useState<Tab>("Design");
   const [error, setError] = useState("");
+  const [preferences, setPreferences] = useState(false);
   const latest = useRef<Snapshot>(undefined);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -63,7 +65,7 @@ export function App() {
     if (!opened) return;
     const key = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !typing && latest.current?.undo) {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !document.querySelector("[aria-modal]") && e.key.toLowerCase() === "z" && !typing && latest.current?.undo) {
         e.preventDefault();
         undo();
       }
@@ -71,6 +73,17 @@ export function App() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [opened, undo]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === ",") {
+        e.preventDefault();
+        setPreferences(true);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
 
   return (
     <div className="app">
@@ -87,6 +100,7 @@ export function App() {
             onBranch={(name) => void step((now) => api.switch(now!.id, name))}
             onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
             onUndo={undo}
+            onSettings={() => setPreferences(true)}
           />
           <main key={open.id}>
             {tab === "Design" && <Design open={open} act={act} />}
@@ -112,7 +126,7 @@ export function App() {
         </>
       ) : (
         <>
-          <WelcomeBar onNew={() => setCreating(true)} />
+          <WelcomeBar onNew={() => setCreating(true)} onSettings={() => setPreferences(true)} />
           <main>
             <Welcome
               projects={projects}
@@ -124,6 +138,7 @@ export function App() {
           </main>
         </>
       )}
+      {preferences && <Settings onClose={() => setPreferences(false)} />}
       {error && (
         <div className="toast" role="alert">
           <span>{error}</span>

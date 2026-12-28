@@ -1,0 +1,81 @@
+/*
+ * Brisa's themes (its tokens.css), with Tierra's green as the accent. Every color comes from here.
+ * The data-theme selectors also color the theme samples in Settings.
+ */
+:root {
+  --radius: 8px;
+  --gap: 6px;
+  --accent: #3a9d5d;
+  --button: #2a7a48;
+}
+
+/* Islands Darcula */
+:root, [data-theme="darcula"] {
+  color-scheme: dark;
+  --window: #1e1f22;
+  --island: #2b2b2b;
+  --input: #1e1f22;
+  --raised: #393b40;
+  --border: #4a4d54;
+  --edge: #55585f;
+  --hover: #ffffff0d;
+  --pressed: #ffffff24;
+  --text: #bcbec4;
+  --strong: #dfe1e5;
+  --dim: #a1a5ac;
+  --logo: #ffffff;
+  --selection: #1d4f33;
+  --link: #6ea0ff;
+  --bad: #f75464;
+  --toast: #5a2328;
+  --view: #25272a;
+  --over: #1e1f22ee;
+  --grid: #363a41;
+  --axis: #5b6069;
+  --shape: #7fd69d;
+  --cutout: #ffc66d;
+  --glow-tone: 0.5 0.11;
+  --edge-tone: 0.65 0.16;
+}
+
+/* Islands Dark: only what differs from Darcula. */
+[data-theme="dark"] {
+  --window: #131416;
+  --island: #1e1f22;
+  --input: #131416;
+  --raised: #2b2d30;
+  --border: #393b40;
+  --edge: #43454a;
+  --view: #17181a;
+  --over: #131416ee;
+  --grid: #2b2d30;
+}
+
+/* Islands Light */
+[data-theme="light"] {
+  color-scheme: light;
+  --window: #dfe1e5;
+  --island: #ffffff;
+  --input: #ffffff;
+  --raised: #ebecf0;
+  --border: #d3d5db;
+  --edge: #c4c7cf;
+  --hover: #0000000f;
+  --pressed: #00000017;
+  --text: #27282e;
+  --strong: #000000;
+  --dim: #5f6370;
+  --logo: #000000;
+  --selection: #c4e8c4;
+  --link: #006dcc;
+  --bad: #db3b4b;
+  --toast: #b5382b;
+  --view: #f0f1f4;
+  --over: #ffffffee;
+  --grid: #dcdee3;
+  --axis: #a8adbd;
+  --shape: #1f7a43;
+  --cutout: #9a6700;
+  --glow-tone: 0.72 0.15;
+  --edge-tone: 0.6 0.16;
+}

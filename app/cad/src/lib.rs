@@ -4,6 +4,7 @@ pub mod command;
 pub mod model;
 pub mod project;
 pub mod repo;
+pub mod settings;
 pub mod solid;
 mod spawn;
 pub mod value;

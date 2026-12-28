@@ -8,6 +8,7 @@ use tauri::State;
 use tierra_cad::command::Command;
 use tierra_cad::model::{Document, MATERIALS, View};
 use tierra_cad::project::{Card, Format, Home, Snapshot};
+use tierra_cad::settings::{Settings, Stored};
 use tierra_cad::value::{Variables, eval};
 
 /// One at a time: two changes to the same repo must not cross.
@@ -71,6 +72,17 @@ fn export(app: State<App>, id: String, part: Option<String>, format: Format) -> 
     app.with(|h| h.export(&id, part.as_deref(), format)).map(|p| p.to_string_lossy().into())
 }
 
+#[tauri::command(async)]
+fn settings(settings: State<Mutex<Settings>>) -> Reply<Stored> {
+    settings.lock().unwrap_or_else(|e| e.into_inner()).read()
+}
+
+/// `value` left out puts the setting back to its default.
+#[tauri::command(async)]
+fn set_setting(settings: State<Mutex<Settings>>, key: String, value: Option<serde_json::Value>) -> Reply<Stored> {
+    settings.lock().unwrap_or_else(|e| e.into_inner()).set(&key, value)
+}
+
 /// The numbers behind typed values, for the sketch on screen.
 #[tauri::command]
 fn evaluate(variables: Variables, values: Vec<String>) -> Vec<Reply<f64>> {
@@ -84,8 +96,10 @@ fn materials() -> Vec<(&'static str, f64)> {
 
 fn main() {
     let home = Home::find().expect("Tierra needs a home folder");
+    let preferences = Settings::find().expect("Tierra needs a home folder");
     tauri::Builder::default()
         .manage(App(Mutex::new(home)))
+        .manage(Mutex::new(preferences))
         .invoke_handler(tauri::generate_handler![
             projects,
             preview,
@@ -98,7 +112,9 @@ fn main() {
             branch,
             export,
             evaluate,
-            materials
+            materials,
+            settings,
+            set_setting
         ])
         .run(tauri::generate_context!())
         .expect("Tierra could not start");

@@ -4,6 +4,7 @@ import type { Act } from "./App";
 import { api, type Edges, type Extrude, type Feature, type Part, type Snapshot, type View } from "./api";
 import { icons } from "./icons";
 import { shownOf } from "./scene";
+import { setting } from "./settings/store";
 import { Sketch } from "./Sketch";
 import { Choice, Field, number } from "./ui";
 import { View3D } from "./View3D";
@@ -69,7 +70,7 @@ export function Design({ open, act }: { open: Snapshot; act: Act }) {
         onDone={async (feature) => {
           const done = await act(
             !of
-              ? { do: "addPart", name: `Part ${count + 1}`, material: "PLA", color: COLORS[count % COLORS.length], feature }
+              ? { do: "addPart", name: `Part ${count + 1}`, material: setting("parts.material"), color: COLORS[count % COLORS.length], feature }
               : index === undefined ? { do: "addFeature", part: of.id, feature } : { do: "setFeature", part: of.id, index, feature },
           );
           if (done) setSketching(undefined);
