@@ -1,0 +1,177 @@
+/** The 3D view. It only draws the meshes that the CAD core sends: no geometry is worked out here. */
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import type { Document, View } from "./api";
+
+export type Shown = { view: View; color: string; on?: boolean };
+export type Side = "iso" | "top" | "front" | "right";
+
+const DIRECTIONS: Record<Side, [number, number, number]> = {
+  iso: [-1, -1.4, 0.9],
+  // Not straight down: the camera's up is z.
+  top: [0, -0.0001, 1],
+  front: [0, -1, 0],
+  right: [1, 0, 0],
+};
+
+export const shownOf = (document: Document, views: View[], hidden?: Set<string>, picked?: string): Shown[] =>
+  views.flatMap((view) => {
+    const part = document.parts.find((p) => p.id === view.id);
+    return part && view.mesh && !hidden?.has(view.id) ? [{ view, color: part.color, on: view.id === picked }] : [];
+  });
+
+function model({ view, color, on }: Shown) {
+  const mesh = view.mesh!;
+  const group = new THREE.Group();
+  group.position.set(...view.at);
+  const faces = new THREE.BufferGeometry();
+  faces.setAttribute("position", new THREE.Float32BufferAttribute(mesh.points, 3));
+  faces.setAttribute("normal", new THREE.Float32BufferAttribute(mesh.normals, 3));
+  faces.setIndex(mesh.triangles);
+  const body = new THREE.Mesh(
+    faces,
+    new THREE.MeshStandardMaterial({ color, roughness: 0.75, emissive: on ? "#1c6238" : "#000000", polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+  );
+  body.userData.part = view.id;
+  const edges = new THREE.BufferGeometry();
+  edges.setAttribute("position", new THREE.Float32BufferAttribute(mesh.lines, 3));
+  group.add(body, new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: on ? "#a8f0c0" : "#101114" })));
+  return group;
+}
+
+function dispose(group: THREE.Object3D) {
+  group.traverse((o) => {
+    if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+    }
+  });
+}
+
+function stage() {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#25272a");
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x555a66, 2.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  sun.position.set(-150, -260, 400);
+  scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 20000);
+  camera.up.set(0, 0, 1);
+  return { scene, camera };
+}
+
+/** Points the camera at all of `parts`. */
+function frame(camera: THREE.PerspectiveCamera, parts: THREE.Object3D, side: Side, target: THREE.Vector3) {
+  const box = new THREE.Box3().setFromObject(parts);
+  if (box.isEmpty()) box.set(new THREE.Vector3(-50, -50, 0), new THREE.Vector3(50, 50, 20));
+  const ball = box.getBoundingSphere(new THREE.Sphere());
+  const narrow = Math.min(1, camera.aspect);
+  const distance = (ball.radius * 1.1) / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) / narrow;
+  target.copy(ball.center);
+  camera.position.copy(ball.center).addScaledVector(new THREE.Vector3(...DIRECTIONS[side]).normalize(), distance);
+  camera.near = distance / 100;
+  camera.far = distance * 20;
+  camera.updateProjectionMatrix();
+  camera.lookAt(target);
+}
+
+export class Viewport {
+  private renderer = new THREE.WebGLRenderer({ antialias: true });
+  private stage = stage();
+  private parts = new THREE.Group();
+  private controls: OrbitControls;
+  private waiting = 0;
+  private framed = false;
+  private resize: ResizeObserver;
+
+  constructor(private box: HTMLElement, onPick: (part: string | undefined) => void) {
+    const canvas = this.renderer.domElement;
+    this.renderer.setPixelRatio(window.devicePixelRatio);
+    box.append(canvas);
+    const { scene, camera } = this.stage;
+    const grid = new THREE.GridHelper(400, 40, "#4a4d54", "#363a41");
+    grid.rotation.x = Math.PI / 2;
+    grid.position.z = -0.02;
+    scene.add(grid, this.parts);
+    this.controls = new OrbitControls(camera, canvas);
+    this.controls.addEventListener("change", this.draw);
+    this.resize = new ResizeObserver(() => {
+      const { clientWidth: w, clientHeight: h } = box;
+      if (!w || !h) return;
+      this.renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      this.draw();
+    });
+    this.resize.observe(box);
+    // A click picks; a drag turns the view.
+    let down = [0, 0];
+    canvas.addEventListener("pointerdown", (e) => (down = [e.clientX, e.clientY]));
+    canvas.addEventListener("click", (e) => {
+      if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+      const at = canvas.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - at.left) / at.width) * 2 - 1, 1 - ((e.clientY - at.top) / at.height) * 2), camera);
+      const bodies = this.parts.children.map((g) => g.children[0]);
+      onPick(ray.intersectObjects(bodies, false)[0]?.object.userData.part);
+    });
+  }
+
+  /** Only when something changed: a still view costs nothing. */
+  private draw = () => {
+    this.waiting ||= requestAnimationFrame(() => {
+      this.waiting = 0;
+      this.renderer.render(this.stage.scene, this.stage.camera);
+    });
+  };
+
+  show(shown: Shown[]) {
+    dispose(this.parts);
+    this.parts.clear();
+    for (const s of shown) this.parts.add(model(s));
+    if (!this.framed && shown.length) {
+      this.framed = true;
+      this.look("iso");
+    }
+    this.draw();
+  }
+
+  look(side: Side) {
+    const { clientWidth: w, clientHeight: h } = this.box;
+    if (w && h) this.stage.camera.aspect = w / h;
+    frame(this.stage.camera, this.parts, side, this.controls.target);
+    this.controls.update();
+    this.draw();
+  }
+
+  close() {
+    cancelAnimationFrame(this.waiting);
+    this.resize.disconnect();
+    this.controls.dispose();
+    dispose(this.parts);
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+  }
+}
+
+let camera: { renderer: THREE.WebGLRenderer; stage: ReturnType<typeof stage> } | undefined;
+
+/** A picture of a project, for its card. One hidden view draws them all. */
+export function picture(shown: Shown[]) {
+  if (!shown.length) return "";
+  if (!camera) {
+    camera = { renderer: new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }), stage: stage() };
+    camera.renderer.setSize(640, 400);
+    camera.stage.camera.aspect = 1.6;
+  }
+  const parts = new THREE.Group();
+  for (const s of shown) parts.add(model(s));
+  camera.stage.scene.add(parts);
+  frame(camera.stage.camera, parts, "iso", new THREE.Vector3());
+  camera.renderer.render(camera.stage.scene, camera.stage.camera);
+  const url = camera.renderer.domElement.toDataURL("image/png");
+  camera.stage.scene.remove(parts);
+  dispose(parts);
+  return url;
+}

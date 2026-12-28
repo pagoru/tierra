@@ -1,0 +1,144 @@
+//! Shapes against volumes worked out by hand.
+
+use std::f64::consts::PI;
+use tierra_cad::model::{Built, Feature, Part, Shape, Side};
+use tierra_cad::solid::{Edges, Solid};
+use tierra_cad::value::Variables;
+
+fn s(v: &str) -> String {
+    v.into()
+}
+
+fn near(got: f64, want: f64) {
+    assert!((got / want - 1.0).abs() < 1e-9, "got {got}, want {want}");
+}
+
+fn rect(w: &str, h: &str, r: &str) -> Shape {
+    Shape::Rect { x: s("0"), y: s("0"), w: s(w), h: s(h), r: s(r), inside: false }
+}
+
+fn extrude(shapes: Vec<Shape>, depth: &str) -> Feature {
+    Feature::Extrude { shapes, from: s("0"), depth: s(depth), cut: false }
+}
+
+fn part(features: Vec<Feature>) -> Part {
+    Part { id: s("p1"), name: s("Test"), material: s("PLA"), color: s("#ffffff"), at: [s("0"), s("0"), s("0")], features }
+}
+
+fn volume(features: Vec<Feature>) -> f64 {
+    part(features).finished(&Variables::new()).unwrap().volume().unwrap()
+}
+
+#[test]
+fn carriage() {
+    // 90 x 40 x 14 with 4 mm corners and two 15.2 mm holes.
+    let hole = |x: &str| Feature::Hole { x: s(x), y: s("0"), diameter: s("15.2") };
+    let v = volume(vec![extrude(vec![rect("90", "40", "4")], "14"), hole("-25"), hole("25")]);
+    near(v, 14.0 * (90.0 * 40.0 - (4.0 - PI) * 16.0 - 2.0 * PI * 7.6 * 7.6));
+}
+
+#[test]
+fn round_corners_equal_a_vertical_fillet() {
+    let drawn = volume(vec![extrude(vec![rect("60", "30", "5")], "8")]);
+    let filleted =
+        volume(vec![extrude(vec![rect("60", "30", "0")], "8"), Feature::Fillet { edges: Edges::Vertical, radius: s("5") }]);
+    near(filleted, drawn);
+    near(drawn, 8.0 * (1800.0 - (4.0 - PI) * 25.0));
+}
+
+#[test]
+fn cutouts_and_chamfers() {
+    let inside = Shape::Circle { x: s("5"), y: s("0"), d: s("10"), inside: true };
+    near(volume(vec![extrude(vec![rect("40", "40", "0"), inside], "6")]), 6.0 * (1600.0 - PI * 25.0));
+    // Four mitered edges: a prism of 1/2 each, minus the overlap at the corners.
+    let v = volume(vec![extrude(vec![rect("20", "20", "0")], "10"), Feature::Chamfer { edges: Edges::Top, size: s("1") }]);
+    near(v, 20.0 * 20.0 * 9.0 + (400.0 + 324.0 + 360.0) / 3.0);
+}
+
+#[test]
+fn shell_leaves_walls() {
+    let v = volume(vec![extrude(vec![rect("50", "30", "0")], "20"), Feature::Shell { open: Side::Top, thickness: s("2") }]);
+    near(v, 50.0 * 30.0 * 20.0 - 46.0 * 26.0 * 18.0);
+}
+
+#[test]
+fn cut_from_above() {
+    let cut = Feature::Extrude { shapes: vec![rect("10", "10", "0")], from: s("5"), depth: s("20"), cut: true };
+    near(volume(vec![extrude(vec![rect("30", "30", "0")], "10"), cut]), 9000.0 - 500.0);
+}
+
+#[test]
+fn step_comes_back_the_same() {
+    let features = vec![extrude(vec![rect("90", "40", "4")], "14"), Feature::Fillet { edges: Edges::Top, radius: s("2") }];
+    let solid = part(features).finished(&Variables::new()).unwrap();
+    let path = std::env::temp_dir().join(format!("tierra-{}.step", std::process::id()));
+    Solid::write_step(&[&solid], &path).unwrap();
+    let back = Solid::read_step(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    near(back.volume().unwrap(), solid.volume().unwrap());
+    for (a, b) in back.bounds().unwrap().iter().zip(solid.bounds().unwrap()) {
+        assert!((a - b).abs() < 1e-6, "{a} {b}");
+    }
+}
+
+#[test]
+fn a_feature_that_fails_is_named_and_nothing_is_guessed() {
+    let mut p = part(vec![
+        extrude(vec![rect("20", "20", "0")], "10"),
+        Feature::Fillet { edges: Edges::Vertical, radius: s("50") },
+        Feature::Hole { x: s("0"), y: s("0"), diameter: s("5") },
+    ]);
+    let view = p.view(&Variables::new());
+    assert_eq!(view.failure.unwrap().feature, Some(1));
+    near(view.volume, 4000.0);
+    assert!(p.finished(&Variables::new()).is_err());
+    p.features[1] = Feature::Hole { x: s("100"), y: s("0"), diameter: s("5") };
+    assert!(p.view(&Variables::new()).failure.unwrap().why.contains("does not touch"));
+}
+
+#[test]
+fn mesh_is_closed_and_faces_out() {
+    let hole = Feature::Hole { x: s("0"), y: s("0"), diameter: s("8") };
+    let p = part(vec![extrude(vec![rect("30", "20", "3")], "10"), hole, Feature::Fillet { edges: Edges::Top, radius: s("1") }]);
+    let view = p.view(&Variables::new());
+    assert_eq!(view.failure, None);
+    let m = view.mesh.unwrap();
+    let at = |i: u32, k: usize| m.points[i as usize * 3 + k] as f64;
+    let mut volume = 0.0;
+    for t in m.triangles.chunks(3) {
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| [at(i, 0), at(i, 1), at(i, 2)]);
+        volume +=
+            (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0;
+        let [u, w] = [0, 1].map(|n| [0, 1, 2].map(|k| [b, c][n][k] - a[k]));
+        let normal = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        let shown: f64 = (0..3).map(|k| normal[k] * m.normals[t[0] as usize * 3 + k] as f64).sum();
+        assert!(shown > -1e-6, "a normal points into the part");
+    }
+    assert!((volume / view.volume - 1.0).abs() < 0.005, "{volume} {}", view.volume);
+}
+
+#[test]
+fn fifty_features() {
+    let mut features = vec![extrude(vec![rect("200", "100", "5")], "10")];
+    for i in 0..48 {
+        let (x, y) = (-88 + (i % 12) * 16, -36 + (i / 12) * 24);
+        features.push(Feature::Hole { x: x.to_string(), y: y.to_string(), diameter: s("6") });
+    }
+    features.push(Feature::Chamfer { edges: Edges::Bottom, size: s("0.5") });
+    let (mut p, v) = (part(features), Variables::new());
+    let mut built = Built::default();
+    let mut time = |p: &Part, what: &str| {
+        let start = std::time::Instant::now();
+        let view = p.view_again(&mut built, &v);
+        println!("50 features, {what}: {:?}", start.elapsed());
+        assert_eq!(view.failure, None);
+        view.volume
+    };
+    let first = time(&p, "all");
+    p.features[49] = Feature::Chamfer { edges: Edges::Bottom, size: s("0.4") };
+    assert!(time(&p, "the last one") > first);
+    p.features[0] = extrude(vec![rect("210", "100", "5")], "10");
+    // Reusing solids gives the same part as starting over.
+    let again = time(&p, "the first one");
+    near(again, p.finished(&v).unwrap().volume().unwrap());
+}

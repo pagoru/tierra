@@ -1,0 +1,82 @@
+/** What the CAD core (app/cad) sends and takes. The names match its Rust types. */
+import { invoke } from "@tauri-apps/api/core";
+
+/** A number or a formula, exactly as typed. */
+export type Value = string;
+export type Triple = [Value, Value, Value];
+
+export type Shape =
+  | { kind: "rect"; x: Value; y: Value; w: Value; h: Value; r: Value; inside: boolean }
+  | { kind: "circle"; x: Value; y: Value; d: Value; inside: boolean };
+
+export type Edges = "vertical" | "top" | "bottom" | "all";
+
+export type Extrude = { kind: "extrude"; shapes: Shape[]; from: Value; depth: Value; cut: boolean };
+export type Feature =
+  | Extrude
+  | { kind: "hole"; x: Value; y: Value; diameter: Value }
+  | { kind: "fillet"; edges: Edges; radius: Value }
+  | { kind: "chamfer"; edges: Edges; size: Value }
+  | { kind: "shell"; open: "top" | "bottom"; thickness: Value };
+
+export type Part = { id: string; name: string; material: string; color: string; at: Triple; features: Feature[] };
+export type Variables = Record<string, Value>;
+export type Document = { name: string; description: string; variables: Variables; parts: Part[] };
+
+export type Mesh = { points: number[]; normals: number[]; triangles: number[]; lines: number[] };
+export type Failure = { feature: number | null; why: string };
+export type View = {
+  id: string;
+  mesh: Mesh | null;
+  volume: number;
+  mass: number;
+  size: [number, number, number];
+  at: [number, number, number];
+  failure: Failure | null;
+};
+
+/** `branch` is null while an older version is open. */
+export type Position = { hash: string; branch: string | null };
+export type Version = { hash: string; parents: string[]; message: string; when: number; branches: string[] };
+export type Card = { id: string; name: string; description: string; position: Position | null; when: number; failure: string | null };
+
+export type Snapshot = {
+  id: string;
+  path: string;
+  document: Document;
+  position: Position;
+  versions: Version[];
+  branches: string[];
+  undo: string | null;
+  parts: View[];
+};
+
+export type Command =
+  | { do: "describe"; name: string; description: string }
+  | { do: "addPart"; name: string; material: string; color: string; feature: Feature }
+  | { do: "removePart"; part: string }
+  | { do: "renamePart"; part: string; name: string }
+  | { do: "setMaterial"; part: string; material: string }
+  | { do: "setColor"; part: string; color: string }
+  | { do: "movePart"; part: string; at: Triple }
+  | { do: "addFeature"; part: string; feature: Feature }
+  | { do: "setFeature"; part: string; index: number; feature: Feature }
+  | { do: "removeFeature"; part: string; index: number }
+  | { do: "setVariable"; name: string; value: Value }
+  | { do: "removeVariable"; name: string };
+
+export const api = {
+  projects: () => invoke<Card[]>("projects"),
+  preview: (id: string) => invoke<[Document, View[]]>("preview", { id }),
+  create: (name: string, description: string) => invoke<string>("create", { name, description }),
+  open: (id: string) => invoke<Snapshot>("open", { id }),
+  run: (id: string, seen: string, command: Command) => invoke<Snapshot>("run", { id, seen, command }),
+  undo: (id: string) => invoke<Snapshot>("undo", { id }),
+  switch: (id: string, branch: string) => invoke<Snapshot>("switch", { id, branch }),
+  openVersion: (id: string, hash: string) => invoke<Snapshot>("open_version", { id, hash }),
+  branch: (id: string, name: string) => invoke<Snapshot>("branch", { id, name }),
+  export: (id: string, part: string | null, format: "step" | "stl") => invoke<string>("export", { id, part, format }),
+  materials: () => invoke<[string, number][]>("materials"),
+  evaluate: (variables: Variables, values: Value[]) =>
+    invoke<({ Ok: number } | { Err: string })[]>("evaluate", { variables, values }),
+};

@@ -1,0 +1,153 @@
+//! Every change to a project. The window sends these, and scripts will use the same ones.
+
+use crate::model::{Document, Feature, Part, density};
+use crate::value::{eval, is_name};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "do")]
+pub enum Command {
+    Describe { name: String, description: String },
+    AddPart { name: String, material: String, color: String, feature: Feature },
+    RemovePart { part: String },
+    RenamePart { part: String, name: String },
+    SetMaterial { part: String, material: String },
+    SetColor { part: String, color: String },
+    MovePart { part: String, at: [String; 3] },
+    AddFeature { part: String, feature: Feature },
+    SetFeature { part: String, index: usize, feature: Feature },
+    RemoveFeature { part: String, index: usize },
+    SetVariable { name: String, value: String },
+    RemoveVariable { name: String },
+}
+
+fn named(name: &str) -> Result<String, String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() { Err("a name is needed".into()) } else { Ok(name) }
+}
+
+fn color(text: &str) -> Result<String, String> {
+    let ok = text.len() == 7 && text.starts_with('#') && text[1..].chars().all(|c| c.is_ascii_hexdigit());
+    if ok { Ok(text.into()) } else { Err(format!("“{text}” is not a color")) }
+}
+
+impl Document {
+    fn part(&mut self, id: &str) -> Result<&mut Part, String> {
+        self.parts.iter_mut().find(|p| p.id == id).ok_or("that part is no longer in the project".into())
+    }
+
+    /// Changes the document and says what changed, for the commit. On an error nothing has changed.
+    pub fn run(&mut self, command: Command) -> Result<String, String> {
+        let mut next = self.clone();
+        let message = next.change(command)?;
+        *self = next;
+        Ok(message)
+    }
+
+    fn change(&mut self, command: Command) -> Result<String, String> {
+        let gone = "that feature is no longer in the part";
+        Ok(match command {
+            Command::Describe { name, description } => {
+                self.name = named(&name)?;
+                self.description = description.trim().into();
+                "Change the name or description".into()
+            }
+            Command::AddPart { name, material, color: c, feature } => {
+                density(&material)?;
+                let name = named(&name)?;
+                let message = format!("Add {name}");
+                let part = Part {
+                    id: self.next_id(),
+                    name,
+                    material,
+                    color: color(&c)?,
+                    at: ["0", "0", "0"].map(String::from),
+                    features: vec![feature],
+                };
+                self.check(&part)?;
+                self.parts.push(part);
+                message
+            }
+            Command::RemovePart { part } => {
+                let name = self.part(&part)?.name.clone();
+                self.parts.retain(|p| p.id != part);
+                format!("Delete {name}")
+            }
+            Command::RenamePart { part, name } => {
+                let name = named(&name)?;
+                let old = std::mem::replace(&mut self.part(&part)?.name, name.clone());
+                format!("Rename {old} to {name}")
+            }
+            Command::SetMaterial { part, material } => {
+                density(&material)?;
+                let p = self.part(&part)?;
+                p.material = material;
+                format!("Make {} of {}", p.name, p.material)
+            }
+            Command::SetColor { part, color: c } => {
+                let p = self.part(&part)?;
+                p.color = color(&c)?;
+                format!("Change the color of {}", p.name)
+            }
+            Command::MovePart { part, at } => {
+                for text in &at {
+                    eval(text, &self.variables)?;
+                }
+                let p = self.part(&part)?;
+                p.at = at;
+                format!("Move {}", p.name)
+            }
+            Command::AddFeature { part, feature } => {
+                let label = feature.label().to_lowercase();
+                let p = self.part(&part)?;
+                p.features.push(feature);
+                let p = p.clone();
+                // A new feature has to work. One that stops working later stays, and shows its error.
+                self.check(&p)?;
+                format!("Add a {label} to {}", p.name).replace("a extrude", "an extrude")
+            }
+            Command::SetFeature { part, index, feature } => {
+                let p = self.part(&part)?;
+                *p.features.get_mut(index).ok_or(gone)? = feature;
+                let message = format!("Change the {} of {}", p.features[index].label().to_lowercase(), p.name);
+                let built = p.clone().build(&self.variables);
+                match built.failure {
+                    Some(f) if f.feature == Some(index) => return Err(f.why),
+                    _ => message,
+                }
+            }
+            Command::RemoveFeature { part, index } => {
+                let p = self.part(&part)?;
+                if index == 0 {
+                    return Err("the first feature is the part itself: delete the part instead".into());
+                }
+                if index >= p.features.len() {
+                    return Err(gone.into());
+                }
+                let label = p.features.remove(index).label().to_lowercase();
+                format!("Delete the {label} of {}", p.name)
+            }
+            Command::SetVariable { name, value } => {
+                if !is_name(&name) {
+                    return Err(format!("“{name}” cannot be a variable: use letters, numbers and _"));
+                }
+                self.variables.insert(name.clone(), value.trim().into());
+                eval(&name, &self.variables)?;
+                format!("Set {name} to {}", value.trim())
+            }
+            Command::RemoveVariable { name } => {
+                self.variables.remove(&name).ok_or(format!("there is no variable “{name}”"))?;
+                format!("Delete the variable {name}")
+            }
+        })
+    }
+
+    fn check(&self, part: &Part) -> Result<(), String> {
+        part.build(&self.variables).failure.map_or(Ok(()), |f| Err(f.why))
+    }
+
+    fn next_id(&self) -> String {
+        let last = self.parts.iter().filter_map(|p| p.id.strip_prefix('p')?.parse::<u64>().ok()).max();
+        format!("p{}", last.unwrap_or(0) + 1)
+    }
+}

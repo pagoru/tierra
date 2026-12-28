@@ -1,0 +1,30 @@
+{
+  "name": "tierra",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --config app/client/vite.config.ts",
+    "build": "tsc && vite build --config app/client/vite.config.ts",
+    "tauri": "tauri",
+    "app": "tauri dev",
+    "test": "cargo test --manifest-path app/Cargo.toml -p tierra-cad",
+    "test:window": "xvfb-run -a -s \"-screen 0 1400x900x24\" dbus-run-session node app/e2e/run.mjs",
+    "install-app": "sh app/install-linux.sh"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "~5.9",
+    "vite": "^8.4.6"
+  }
+}

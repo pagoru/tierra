@@ -1,0 +1,33 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Docs stay small
+        run: test -z "$(find docs -name '*.md' -size +4k)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: cargo-${{ hashFiles('app/Cargo.lock') }}
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y $(sed 's/#.*//' app/apt.txt) webkit2gtk-driver xvfb dbus-x11
+      - run: rustup update stable --no-self-update && rustup component add clippy rustfmt
+      - run: npm ci
+      - run: cargo fmt --manifest-path app/Cargo.toml --all --check
+      - run: npx tauri build --debug --no-bundle
+      - run: cargo clippy --manifest-path app/Cargo.toml --all-targets -- -D warnings
+      - run: npm test
+      - run: npm run test:window

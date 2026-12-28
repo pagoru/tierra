@@ -7,13 +7,19 @@
 - **Focus:** a deep CAD side from the start, with many parts and materials.
 - **Printer:** MINI+ on Wi-Fi, stock firmware, PrusaLink first ([printer.md](../printer.md)).
 
+- **First version** (asked for on 2026-12-28): app and geometry as below.
+
+| Topic | Built with | Why |
+| --- | --- | --- |
+| App | Rust + Tauri 2, React | Same as Brisa |
+| Geometry | OpenCascade, through our own thin C++ layer | True solids: fillets, booleans, STEP |
+| Drawing | three.js | Draws the meshes that the geometry side sends |
+| Projects | One git repo each, one commit per change | Versions, branches and undo |
+
 ## Proposed, waiting for approval
 
 | Topic | Proposal | Why |
 | --- | --- | --- |
-| App | Rust + Tauri 2, React | Same as Brisa |
-| Geometry | OpenCascade on the Rust side | True solids: fillets, booleans, STEP |
-| Drawing | three.js | Draws the meshes that the geometry side sends |
 | Slicing | PrusaSlicer, run as a separate program | Proven Mini profiles |
 | Printing | PrusaLink over the local network | Uploads and starts a print in one request |
 
@@ -21,7 +27,6 @@ PrusaLink upload, from its [API spec](https://github.com/prusa3d/Prusa-Link-Web/
 
 ## Open
 
-- Which operating system comes first? (Development is on Linux.)
+- Which Linux distribution and graphics card? The 3D view is only tested without a GPU.
 - Which CAD tools come first?
-- One studio with all parts, or one file per part?
 - Do materials need strength simulation?
