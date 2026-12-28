@@ -1,12 +1,12 @@
 ---
 id: "0015"
 type: feature
-status: open
+status: done
 priority: p1
 area: cad
 summary: Feature scripts in the part history
 assignee: ""
-resolution: ""
+resolution: "PR #12"
 created: 2026-12-28
 ---
 
