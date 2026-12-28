@@ -2,8 +2,9 @@
 
 use crate::command::Command;
 use crate::model::{Built, Document, FORMAT, View};
-use crate::repo::{FILE, Position, Repo, Version};
+use crate::repo::{FILE, Position, Repo, Tag, Version};
 use crate::solid::Solid;
+use crate::steps::{Area, Steps, Trail};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::fs;
@@ -41,9 +42,21 @@ pub struct Snapshot {
     pub position: Position,
     pub versions: Vec<Version>,
     pub branches: Vec<String>,
-    /// What an undo would take away.
-    pub undo: Option<String>,
+    pub tags: Vec<Tag>,
+    pub design: Steps,
+    pub assembly: Steps,
+    pub exports: Vec<Export>,
     pub parts: Vec<View>,
+}
+
+/// A file that was saved for the slicer or another program.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Export {
+    pub file: String,
+    /// The version that it was made from.
+    pub hash: String,
+    pub when: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -76,6 +89,39 @@ fn write(dir: &Path, document: &Document) -> Result<(), String> {
     fs::write(&temporary, text)
         .and_then(|()| fs::rename(&temporary, dir.join(FILE)))
         .map_err(|e| format!("{FILE} could not be saved: {e}"))
+}
+
+/// Oldest first. Files with other names are not Tierra's.
+fn exports(dir: &Path) -> Vec<Export> {
+    let read = |e: fs::DirEntry| {
+        let file = e.file_name().into_string().ok()?;
+        let hash = file.strip_suffix(".stl").or(file.strip_suffix(".step"))?.rsplit_once('-')?.1.to_string();
+        let since = e.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+        let ours = hash.len() >= 7 && hash.chars().all(|c| c.is_ascii_hexdigit());
+        ours.then_some(Export { file, hash, when: since.as_secs() as i64 })
+    };
+    let mut list: Vec<Export> = fs::read_dir(dir.join(EXPORTS)).into_iter().flatten().flatten().filter_map(read).collect();
+    list.sort_by(|a, b| a.when.cmp(&b.when).then(a.file.cmp(&b.file)));
+    list
+}
+
+/// Saves and commits. If git refuses, what is on screen, on disk and in git stay the same.
+fn save(dir: &Path, repo: &Repo, before: &Document, document: &Document, message: &str) -> Result<(), String> {
+    repo.ensure_branch()?;
+    write(dir, document)?;
+    if let Err(why) = repo.commit(message) {
+        write(dir, before)?;
+        return Err(why);
+    }
+    Ok(())
+}
+
+/// `seen` is the version that the window shows.
+fn unchanged(repo: &Repo, seen: &str) -> Result<(), String> {
+    if repo.position()?.hash != seen || repo.dirty()? {
+        return Err("the project was changed outside this window. Open it again to continue".into());
+    }
+    Ok(())
 }
 
 impl Home {
@@ -138,13 +184,17 @@ impl Home {
         let dir = self.dir(id)?;
         let document = read(&dir)?;
         let repo = Repo::new(&dir);
+        let trail = Trail::read(&repo)?;
         Ok(Snapshot {
             id: id.into(),
             path: dir.to_string_lossy().into(),
             position: repo.position()?,
             versions: repo.versions()?,
             branches: repo.branches()?,
-            undo: repo.undo_target()?.map(|t| t.1),
+            tags: repo.tags()?,
+            design: trail.steps(Area::Design, &document),
+            assembly: trail.steps(Area::Assembly, &document),
+            exports: exports(&dir),
             parts: self.views(id, &document),
             document,
         })
@@ -167,30 +217,45 @@ impl Home {
         Ok((document, views))
     }
 
-    /// One change, one commit. `seen` is the version that the window shows.
+    /// One change, one commit.
     pub fn run(&self, id: &str, seen: &str, command: Command) -> Result<Snapshot, String> {
         let dir = self.dir(id)?;
         let repo = Repo::new(&dir);
-        if repo.position()?.hash != seen || repo.dirty()? {
-            return Err("the project was changed outside this window. Open it again to continue".into());
-        }
+        unchanged(&repo, seen)?;
         let before = read(&dir)?;
         let mut document = before.clone();
+        let area = command.area();
         let message = document.run(command)?;
         if document != before {
-            repo.ensure_branch()?;
-            write(&dir, &document)?;
-            if let Err(why) = repo.commit(&message) {
-                // What is on screen, on disk and in git stay the same.
-                write(&dir, &before)?;
-                return Err(why);
-            }
+            save(&dir, &repo, &before, &document, &area.sign(&message))?;
         }
         self.open(id)
     }
 
-    pub fn undo(&self, id: &str) -> Result<Snapshot, String> {
-        Repo::new(&self.dir(id)?).undo()?;
+    /// Takes one area to step `to` of its history, back or forward. The other area stays as it is.
+    pub fn roll(&self, id: &str, seen: &str, area: Area, to: usize) -> Result<Snapshot, String> {
+        let dir = self.dir(id)?;
+        let repo = Repo::new(&dir);
+        unchanged(&repo, seen)?;
+        let before = read(&dir)?;
+        let (document, message) = Trail::read(&repo)?.roll(area, &before, to)?;
+        if document == before {
+            return Err("that step changes nothing now: its part is gone".into());
+        }
+        save(&dir, &repo, &before, &document, &message)?;
+        self.open(id)
+    }
+
+    /// Names the open version, so that it is easy to go back to.
+    pub fn tag(&self, id: &str, seen: &str, name: &str) -> Result<Snapshot, String> {
+        let repo = Repo::new(&self.dir(id)?);
+        unchanged(&repo, seen)?;
+        repo.tag(name)?;
+        self.open(id)
+    }
+
+    pub fn branch_from(&self, id: &str, tag: &str) -> Result<Snapshot, String> {
+        Repo::new(&self.dir(id)?).branch_from(tag)?;
         self.open(id)
     }
 

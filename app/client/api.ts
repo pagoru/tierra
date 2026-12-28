@@ -37,7 +37,15 @@ export type View = {
 
 /** `branch` is null while an older version is open. */
 export type Position = { hash: string; branch: string | null };
-export type Version = { hash: string; parents: string[]; message: string; when: number; branches: string[] };
+export type Version = { hash: string; parents: string[]; message: string; when: number; branches: string[]; tags: string[] };
+export type Tag = { name: string; hash: string };
+export type Export = { file: string; hash: string; when: number };
+
+/** Each has its own history. */
+export type Area = "design" | "assembly";
+export type Step = { hash: string; message: string; when: number };
+/** The first `done` of the list are in the open version. `back` and `forward` are where the buttons go. */
+export type Steps = { list: Step[]; done: number; back: number | null; forward: number | null };
 export type Card = { id: string; name: string; description: string; position: Position | null; when: number; failure: string | null };
 
 export type Snapshot = {
@@ -47,7 +55,10 @@ export type Snapshot = {
   position: Position;
   versions: Version[];
   branches: string[];
-  undo: string | null;
+  tags: Tag[];
+  design: Steps;
+  assembly: Steps;
+  exports: Export[];
   parts: View[];
 };
 
@@ -71,10 +82,12 @@ export const api = {
   create: (name: string, description: string) => invoke<string>("create", { name, description }),
   open: (id: string) => invoke<Snapshot>("open", { id }),
   run: (id: string, seen: string, command: Command) => invoke<Snapshot>("run", { id, seen, command }),
-  undo: (id: string) => invoke<Snapshot>("undo", { id }),
+  roll: (id: string, seen: string, area: Area, to: number) => invoke<Snapshot>("roll", { id, seen, area, to }),
+  tag: (id: string, seen: string, name: string) => invoke<Snapshot>("tag", { id, seen, name }),
   switch: (id: string, branch: string) => invoke<Snapshot>("switch", { id, branch }),
   openVersion: (id: string, hash: string) => invoke<Snapshot>("open_version", { id, hash }),
   branch: (id: string, name: string) => invoke<Snapshot>("branch", { id, name }),
+  branchFrom: (id: string, tag: string) => invoke<Snapshot>("branch_from", { id, tag }),
   export: (id: string, part: string | null, format: "step" | "stl") => invoke<string>("export", { id, part, format }),
   materials: () => invoke<[string, number][]>("materials"),
   evaluate: (variables: Variables, values: Value[]) =>

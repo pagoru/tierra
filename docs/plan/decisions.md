@@ -14,7 +14,7 @@
 | App | Rust + Tauri 2, React | Same as Brisa |
 | Geometry | OpenCascade, through our own thin C++ layer | True solids: fillets, booleans, STEP |
 | Drawing | three.js | Draws the meshes that the geometry side sends |
-| Projects | One git repo each, one commit per change | Versions, branches and undo |
+| Projects | One git repo each, one commit per change | Versions, branches, rollback and forward |
 
 ## Proposed, waiting for approval
 

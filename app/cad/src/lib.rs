@@ -6,4 +6,5 @@ pub mod project;
 pub mod repo;
 pub mod solid;
 mod spawn;
+pub mod steps;
 pub mod value;

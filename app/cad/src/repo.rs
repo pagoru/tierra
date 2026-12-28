@@ -1,12 +1,11 @@
 //! A project's git repo: each change is a commit. Runs the `git` command, like Brisa.
 
+use crate::model::Document;
 use crate::spawn;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 pub const FILE: &str = "tierra.json";
-/// In the message of an undo: the version it went back to, so that the next undo goes further.
-const RESTORES: &str = "Tierra-Restores: ";
 
 pub struct Repo {
     pub dir: PathBuf,
@@ -21,6 +20,24 @@ pub struct Version {
     /// Seconds since 1970.
     pub when: i64,
     pub branches: Vec<String>,
+    pub tags: Vec<String>,
+}
+
+/// A version that someone named: a git tag.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tag {
+    pub name: String,
+    pub hash: String,
+}
+
+/// A commit on the way to the open version.
+#[derive(Clone, Debug)]
+pub struct Commit {
+    pub hash: String,
+    pub when: i64,
+    /// All of it. The first line is what the window shows.
+    pub message: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -90,13 +107,65 @@ impl Repo {
     pub fn position(&self) -> Result<Position, String> {
         Ok(Position {
             hash: self.git(&["rev-parse", "--short=7", "HEAD"])?,
-            branch: self.git(&["symbolic-ref", "-q", "--short", "HEAD"]).ok(),
+            // Not `--short`: that adds `heads/` when a tag has the same name.
+            branch: self.git(&["symbolic-ref", "-q", "HEAD"]).ok().and_then(|r| Some(r.strip_prefix("refs/heads/")?.into())),
         })
     }
 
     pub fn branches(&self) -> Result<Vec<String>, String> {
-        let list = self.git(&["for-each-ref", "--format=%(refname:short)", "refs/heads"])?;
+        let list = self.git(&["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"])?;
         Ok(list.lines().map(String::from).collect())
+    }
+
+    /// Newest first.
+    pub fn tags(&self) -> Result<Vec<Tag>, String> {
+        // The second hash is the commit of a tag that has a message of its own, made outside Tierra.
+        let format = "--format=%(objectname:short=7) %(*objectname:short=7) %(refname:lstrip=2)";
+        let list = self.git(&["for-each-ref", "--sort=-version:refname", "--sort=-creatordate", format, "refs/tags"])?;
+        Ok(list
+            .lines()
+            .filter_map(|line| {
+                let mut f = line.splitn(3, ' ');
+                let (own, target, name) = (f.next()?, f.next()?, f.next()?);
+                Some(Tag { name: name.into(), hash: if target.is_empty() { own } else { target }.into() })
+            })
+            .collect())
+    }
+
+    /// Names the open version.
+    pub fn tag(&self, name: &str) -> Result<(), String> {
+        let name = name.trim();
+        if name.starts_with('-') || self.git(&["check-ref-format", &format!("refs/tags/{name}")]).is_err() {
+            return Err(format!("“{name}” cannot be a version name: use letters, numbers, dots and -"));
+        }
+        if self.tags()?.iter().any(|t| t.name == name) {
+            return Err(format!("there is already a version “{name}”"));
+        }
+        self.git(&["tag", "--no-sign", name, "HEAD"]).map(drop)
+    }
+
+    /// From the first change to the open version.
+    pub fn chain(&self) -> Result<Vec<Commit>, String> {
+        let list =
+            self.git(&["log", "--first-parent", "--abbrev=7", "-n", "2000", "--format=%h%x1f%ct%x1f%B%x1e", "HEAD", "--"])?;
+        let read = |entry: &str| {
+            let mut f = entry.trim_start().splitn(3, '\u{1f}');
+            Some(Commit { hash: f.next()?.into(), when: f.next()?.parse().ok()?, message: f.next()?.trim_end().into() })
+        };
+        Ok(list.split('\u{1e}').rev().filter_map(read).collect())
+    }
+
+    /// The recipe as it was in each of these commits.
+    pub fn documents(&self, hashes: &[&str]) -> Result<Vec<Document>, String> {
+        if hashes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let files: Vec<String> = hashes.iter().map(|h| format!("{h}:{FILE}")).collect();
+        let mut args = vec!["show", "--no-textconv"];
+        args.extend(files.iter().map(String::as_str));
+        let text = self.git(&args)?;
+        let read = serde_json::Deserializer::from_str(&text).into_iter().collect::<Result<Vec<_>, _>>();
+        read.map_err(|e| format!("an older {FILE} has a mistake: {e}"))
     }
 
     /// Newest first, of all branches.
@@ -104,6 +173,7 @@ impl Repo {
         let list = self.git(&[
             "log",
             "--branches",
+            "--tags",
             "HEAD",
             "--topo-order",
             "--abbrev=7",
@@ -116,16 +186,17 @@ impl Repo {
             .lines()
             .filter_map(|line| {
                 let mut f = line.splitn(5, '\u{1f}');
+                let (hash, parents, when, refs) = (f.next()?, f.next()?, f.next()?, f.next()?);
+                let named = |kind: &str| {
+                    let name = |r: &str| Some(r.trim_start_matches("HEAD -> ").strip_prefix(kind)?.to_string());
+                    refs.split(", ").filter_map(name).collect()
+                };
                 Some(Version {
-                    hash: f.next()?.into(),
-                    parents: f.next()?.split_whitespace().map(String::from).collect(),
-                    when: f.next()?.parse().ok()?,
-                    branches: f
-                        .next()?
-                        .split(", ")
-                        .filter_map(|r| r.trim_start_matches("HEAD -> ").strip_prefix("refs/heads/"))
-                        .map(String::from)
-                        .collect(),
+                    hash: hash.into(),
+                    parents: parents.split_whitespace().map(String::from).collect(),
+                    when: when.parse().ok()?,
+                    branches: named("refs/heads/"),
+                    tags: named("tag: refs/tags/"),
                     message: f.next()?.into(),
                 })
             })
@@ -146,7 +217,7 @@ impl Repo {
         if hash.is_empty() || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
             return Err(format!("“{hash}” is not a version"));
         }
-        let tips = self.git(&["for-each-ref", "--format=%(refname:short)", "--points-at", hash, "refs/heads"])?;
+        let tips = self.git(&["for-each-ref", "--format=%(refname:lstrip=2)", "--points-at", hash, "refs/heads"])?;
         let here = self.position()?;
         let tip = tips.lines().find(|b| Some(*b) == here.branch.as_deref()).or(tips.lines().next());
         match tip {
@@ -174,37 +245,25 @@ impl Repo {
         if here.branch.is_some() {
             return Ok(());
         }
+        let name = self.tags()?.into_iter().find(|t| t.hash == here.hash).map_or(here.hash, |t| t.name);
+        self.branch(&self.free(&name)?)
+    }
+
+    /// Starts a branch at a named version, and opens it.
+    pub fn branch_from(&self, tag: &str) -> Result<(), String> {
+        self.clean()?;
+        let tag = self.tags()?.into_iter().find(|t| t.name == tag).ok_or(format!("there is no version “{tag}”"))?;
+        self.git(&["checkout", "-q", "-b", &self.free(&tag.name)?, &tag.hash, "--"]).map(drop)
+    }
+
+    /// A branch name that is not taken.
+    fn free(&self, from: &str) -> Result<String, String> {
         let taken = self.branches()?;
-        let base = format!("from-{}", here.hash);
+        let base = format!("from-{from}");
         let free = std::iter::once(base.clone())
             .chain((2..).map(|n| format!("{base}-{n}")))
             .find(|n| !taken.contains(n))
             .unwrap_or(base);
-        self.branch(&free)
-    }
-
-    /// The version that an undo goes back to, and the message of the change it takes away.
-    pub fn undo_target(&self) -> Result<Option<(String, String)>, String> {
-        let mut at = self.git(&["rev-parse", "HEAD"])?;
-        loop {
-            let body = self.git(&["log", "-1", "--format=%B", &at])?;
-            if let Some(hash) = body.lines().rev().find_map(|l| l.strip_prefix(RESTORES)) {
-                at = hash.trim().into();
-                continue;
-            }
-            let Ok(parent) = self.git(&["rev-parse", "-q", "--verify", &format!("{at}^")]) else {
-                return Ok(None);
-            };
-            return Ok(Some((parent, body.lines().next().unwrap_or_default().into())));
-        }
-    }
-
-    /// Adds a commit that takes the last change away.
-    pub fn undo(&self) -> Result<(), String> {
-        self.clean()?;
-        let (target, message) = self.undo_target()?.ok_or("there is nothing to undo")?;
-        self.ensure_branch()?;
-        self.git(&["checkout", "-q", &target, "--", FILE])?;
-        self.commit(&format!("Undo: {message}\n\n{RESTORES}{target}"))
+        Ok(free)
     }
 }
