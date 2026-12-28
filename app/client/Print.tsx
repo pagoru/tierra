@@ -1,0 +1,30 @@
+import { useState } from "react";
+import { api, type Snapshot } from "./api";
+import { number } from "./ui";
+
+/** Files for the slicer. Slicing and sending to the printer come later. */
+export function Print({ open, onError }: { open: Snapshot; onError: (why: string) => void }) {
+  const [saved, setSaved] = useState("");
+  const save = (part: string | null, format: "step" | "stl") =>
+    void api.export(open.id, part, format).then((path) => (setSaved(path), onError("")), (e) => onError(String(e)));
+  const { parts } = open.document;
+  return (
+    <aside className="side right card">
+      <h2>Export</h2>
+      {parts.map((p) => {
+        const view = open.parts.find((v) => v.id === p.id);
+        return (
+          <div className="item" key={p.id}>
+            <span className="swatch" style={{ background: p.color }} />
+            <span className="grow cut">{p.name}<br /><span className="dim">{p.material}, {number(view?.mass ?? 0)} g solid</span></span>
+            <button disabled={!!view?.failure} onClick={() => save(p.id, "stl")}>STL</button>
+            <button disabled={!!view?.failure} onClick={() => save(p.id, "step")}>STEP</button>
+          </div>
+        );
+      })}
+      {parts.length ? <button className="primary" onClick={() => save(null, "step")}>Export all as STEP</button> : <p className="dim">No parts yet.</p>}
+      {saved && <p className="path" role="status">Saved to {saved}</p>}
+      <p className="dim">Slicing and sending to the MINI+ are not built yet. Open the STL in PrusaSlicer for now.</p>
+    </aside>
+  );
+}

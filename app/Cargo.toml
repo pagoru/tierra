@@ -1,0 +1,21 @@
+[workspace]
+members = ["cad", "core"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
+
+# Installs built on this computer: much faster to build than release.
+[profile.local]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

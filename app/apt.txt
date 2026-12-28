@@ -1,0 +1,10 @@
+# What the app needs to build on Debian and Ubuntu.
+build-essential
+pkg-config
+libwebkit2gtk-4.1-dev
+librsvg2-dev
+libocct-foundation-dev
+libocct-modeling-data-dev
+libocct-modeling-algorithms-dev
+libocct-data-exchange-dev
+libocct-ocaf-dev

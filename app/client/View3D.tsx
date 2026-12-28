@@ -1,0 +1,33 @@
+import { useEffect, useRef, useState } from "react";
+import { Viewport, type Shown, type Side } from "./scene";
+
+const SIDES: [Side, string][] = [["iso", "Iso"], ["top", "Top"], ["front", "Front"], ["right", "Right"]];
+
+export function View3D({ shown, onPick, hint }: { shown: Shown[]; onPick: (part: string | undefined) => void; hint: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const view = useRef<Viewport>(undefined);
+  const pick = useRef(onPick);
+  pick.current = onPick;
+  const [failed, setFailed] = useState("");
+  useEffect(() => {
+    try {
+      view.current = new Viewport(box.current!, (part) => pick.current(part));
+    } catch (e) {
+      setFailed(`The 3D view could not start: ${e instanceof Error ? e.message : e}`);
+    }
+    return () => {
+      view.current?.close();
+      view.current = undefined;
+    };
+  }, []);
+  useEffect(() => view.current?.show(shown), [shown]);
+  return (
+    <div className="view card">
+      <div className="canvas" ref={box} />
+      <div className="over top">
+        {SIDES.map(([side, name]) => <button key={side} onClick={() => view.current?.look(side)}>{name}</button>)}
+      </div>
+      <div className="over bottom">{failed || hint}</div>
+    </div>
+  );
+}

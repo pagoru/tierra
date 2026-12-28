@@ -1,0 +1,108 @@
+/** The header, laid out like Brisa's: logo, project, branch, last change, tabs, undo, window buttons. */
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useState } from "react";
+import type { Card, Snapshot } from "./api";
+import { icons, logo } from "./icons";
+import { Badge, Dropdown } from "./ui";
+
+export const TABS = ["Design", "Assembly", "Print", "History"] as const;
+export type Tab = (typeof TABS)[number];
+
+function WindowControls() {
+  const w = getCurrentWindow();
+  return (
+    <>
+      <button title="Minimize" aria-label="Minimize" onClick={() => w.minimize()}>{icons.minimize}</button>
+      <button title="Maximize" aria-label="Maximize" onClick={() => w.toggleMaximize()}>{icons.maximize}</button>
+      <button title="Close" aria-label="Close" onClick={() => w.close()}>{icons.close}</button>
+    </>
+  );
+}
+
+export function WelcomeBar({ onNew }: { onNew: () => void }) {
+  return (
+    <header className="titlebar" data-tauri-drag-region>
+      {logo}
+      <strong>Tierra</strong>
+      <div className="location" data-tauri-drag-region />
+      <button onClick={onNew}>{icons.plus}New project</button>
+      <WindowControls />
+    </header>
+  );
+}
+
+type Props = {
+  open: Snapshot;
+  projects: Card[];
+  tab: Tab;
+  onTab: (tab: Tab) => void;
+  onHome: () => void;
+  onNew: () => void;
+  onProject: (id: string) => void;
+  onBranch: (name: string) => void;
+  onNewBranch: (name: string) => void;
+  onUndo: () => void;
+};
+
+export function TitleBar({ open, projects, tab, ...on }: Props) {
+  const { position, document, versions } = open;
+  const last = versions.find((v) => v.hash === position.hash);
+  return (
+    <header className="titlebar" data-tauri-drag-region>
+      {logo}
+      <Dropdown title={open.path} label={<><Badge name={document.name} /><strong className="label">{document.name}</strong>{icons.down}</>}>
+        {(close) => (
+          <>
+            <button role="menuitem" onClick={on.onHome}>{icons.folder}All projects</button>
+            <button role="menuitem" onClick={on.onNew}>{icons.plus}New project</button>
+            <div className="separator" />
+            <div className="heading">Projects</div>
+            {projects.map((p) => (
+              <button role="menuitem" key={p.id} className={p.id === open.id ? "on" : ""} onClick={() => (close(), p.id !== open.id && on.onProject(p.id))}>
+                <Badge name={p.name} />
+                <span className="grow">{p.name}</span>
+                <span className="dim">{p.id === open.id ? "current" : p.position?.branch ?? "older version"}</span>
+              </button>
+            ))}
+          </>
+        )}
+      </Dropdown>
+      <Dropdown title="Git branch" label={<>{icons.branch}<span className="label">{position.branch ?? "older version"}</span>{icons.down}</>}>
+        {(close) => (
+          <>
+            <button role="menuitem" onClick={() => (close(), on.onTab("History"))}>Branches and versions</button>
+            <div className="separator" />
+            <div className="heading">Branches</div>
+            {open.branches.map((b) => (
+              <button role="menuitem" key={b} className={b === position.branch ? "on" : ""} onClick={() => (close(), b !== position.branch && on.onBranch(b))}>
+                {icons.branch}
+                <span className="grow">{b}</span>
+                {b === position.branch && <span className="dim">current</span>}
+              </button>
+            ))}
+            <div className="separator" />
+            <NewBranch onCreate={(name) => (close(), on.onNewBranch(name))} />
+          </>
+        )}
+      </Dropdown>
+      <div className="location" data-tauri-drag-region title={last?.message}>
+        {last?.message} <span className="mono">[{position.hash}]</span>
+      </div>
+      <nav role="tablist">
+        {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => on.onTab(t)}>{t}</button>)}
+      </nav>
+      <button title={open.undo ? `Undo: ${open.undo}` : "Nothing to undo"} aria-label="Undo" disabled={!open.undo} onClick={on.onUndo}>{icons.undo}</button>
+      <WindowControls />
+    </header>
+  );
+}
+
+export function NewBranch({ onCreate }: { onCreate: (name: string) => void }) {
+  const [name, setName] = useState("");
+  return (
+    <form className="inline" onSubmit={(e) => (e.preventDefault(), onCreate(name.trim()), setName(""))}>
+      <input aria-label="New branch name" placeholder="new-branch" spellCheck={false} value={name} onChange={(e) => setName(e.target.value)} />
+      <button disabled={!name.trim()}>Create</button>
+    </form>
+  );
+}

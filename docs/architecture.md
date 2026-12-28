@@ -1,0 +1,40 @@
+# Architecture
+
+The window never does geometry. It sends a command and shows the snapshot that comes back.
+
+```
+app/client (React, three.js) -> app/core (Tauri) -> app/cad (Rust) -> OpenCascade, git
+```
+
+## The core, `app/cad`
+
+| File | What it does |
+| --- | --- |
+| `occ/occ.cpp` | The only C++: a thin layer over OpenCascade. Every result is checked to be a valid solid |
+| `solid.rs` | The only Rust that calls it |
+| `value.rs` | Typed sizes: numbers and formulas such as `rod + 0.2`, kept as typed |
+| `model.rs` | The recipe, and how it becomes solids |
+| `command.rs` | Every possible change. Scripts will use the same ones |
+| `repo.rs` | Runs `git` |
+| `project.rs` | The projects folder and exports |
+
+## A project
+
+A folder in `~/Tierra` that is a git repo. `tierra.json` holds the recipe: variables, and parts with their features. Solids are always rebuilt from it. `exports/` is ignored by git.
+
+- **One change, one commit**, with a readable message. A command that fails changes nothing.
+- **Undo** adds a commit that restores the version before. Its message has a `Tierra-Restores` line, so that the next undo goes one step further back.
+- **An older version** is a detached HEAD. A change to it starts the branch `from-<hash>`.
+- **Edits from outside** are never overwritten: Tierra stops until they are committed or discarded.
+
+## Features
+
+- A new or edited feature has to work, or it is refused. If an earlier change breaks a later feature, that feature shows its error and the ones after it are not built.
+- Fillets and chamfers pick edges by where they are (vertical, top, bottom, all). That stays right when earlier features change. Picking single edges needs stable names, which are not built yet.
+- The solid after each feature is kept in memory, so a change to a late feature does not rebuild the early ones.
+
+## Accuracy
+
+`app/cad/tests/solids.rs` compares parts with volumes worked out by hand, to 1 part in a billion, also after a STEP round trip. STL files are within 0.01 mm of the true shape.
+
+Measured in a cloud container, in release mode: a part with 50 features takes 1.4 s to build from nothing, and 0.3 s after a change to its last feature. The target is 0.2 s (issue 0008).

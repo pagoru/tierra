@@ -1,12 +1,14 @@
 # Features
 
-"Mocked" means that it works in the design mock. Nothing is built in the app yet.
+The [mock](https://claude.ai/artifact/L7TujgoRnsaQ9JKnxLCdQ7) shows where this goes.
 
-| Area | Mocked | Planned |
+| Area | Built | Planned |
 | --- | --- | --- |
-| Sketch | Rectangle, circle, cutouts | Lines, arcs, constraints, any face or plane |
-| Features | Extrude, corner fillet, chamfer, shell, hole, copy, mirror | Revolve, sweep, loft, boolean, draft, thread, pattern, sheet metal |
-| Parts | Names, colors, materials, mass, variables | Feature history |
-| Assembly | Fixed example, slider, exploded view | Real mates between any faces |
-| Files | None | Save, STEP import and export |
-| Print | Plates per material, simulated print | Real slicing, PrusaLink |
+| Projects | Git repo each, pictures, versions, branches, undo | Merging branches |
+| Sketch | Rectangle, circle, cutouts, seen from above at any height | Lines, arcs, constraints, any face or plane |
+| Features | Extrude, cut, through hole, fillet, chamfer, shell | Copy, mirror, revolve, sweep, loft, draft, thread, pattern, sheet metal |
+| Parts | Names, colors, materials, mass, variables, feature list, position | Picking single edges and faces |
+| Assembly | None | Mates between any faces, exploded view, assembly line |
+| Files | STEP and STL export | STEP import |
+| Print | None | Plates, slicing, PrusaLink |
+| Scripts | None | Features, assemblies, motion, menus, 3D view panels, My Tierra |

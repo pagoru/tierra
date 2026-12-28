@@ -1,0 +1,158 @@
+/** Uses the real app like a person would, through WebKit's WebDriver. See docs/development.md. */
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync, readdirSync, rmSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+
+const binary = resolve(process.argv[2] ?? "app/target/debug/tierra");
+const shots = process.argv[3] && resolve(process.argv[3]);
+if (shots) mkdirSync(shots, { recursive: true });
+const home = mkdtempSync(join(tmpdir(), "tierra-e2e-"));
+const port = 4460;
+const driver = spawn("WebKitWebDriver", [`--port=${port}`], {
+  env: { ...process.env, TIERRA_HOME: home, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" },
+  stdio: "inherit",
+});
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function call(method, path, body) {
+  const reply = await fetch(`http://127.0.0.1:${port}${path}`, { method, body: body && JSON.stringify(body) });
+  const { value } = await reply.json();
+  if (value?.error) throw new Error(`${path}: ${value.error}: ${value.message}`);
+  return value;
+}
+
+let session;
+const on = (method, path, body) => call(method, `/session/${session}${path}`, body);
+const js = (script, ...args) => on("POST", "/execute/sync", { script, args });
+const KEY = "element-6066-11e4-a52e-4f735466cecf";
+
+async function until(what, check, ms = 15000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > end) {
+      if (shots) await shot("failed");
+      throw new Error(`waited too long for: ${what}\n${await js("return document.body.innerText")}`);
+    }
+    await pause(60);
+  }
+}
+const text = (t) => until(`“${t}”`, () => js("return document.body.innerText.includes(arguments[0])", t));
+const gone = (t) => until(`no “${t}”`, () => js("return !document.body.innerText.includes(arguments[0])", t));
+/** The first enabled element that fits, by CSS selector and text. */
+const find = (css, t = "") =>
+  until(`${css} ${t}`, () => js("return [...document.querySelectorAll(arguments[0])].find((e) => !e.disabled && e.innerText.includes(arguments[1])) ?? null", css, t));
+const click = async (css, t) => on("POST", `/element/${(await find(css, t))[KEY]}/click`, {});
+const type = async (element, value) => {
+  await on("POST", `/element/${element[KEY]}/click`, {});
+  await js("arguments[0].select()", element);
+  await on("POST", `/element/${element[KEY]}/value`, { text: value });
+};
+const field = async (label, value, nth = 0) => {
+  const input = await until(`field ${label}`, () =>
+    js("return [...document.querySelectorAll('.field')].filter((f) => f.firstChild.innerText === arguments[0])[arguments[1]]?.querySelector('input') ?? null", label, nth));
+  await type(input, value + "\uE007");
+};
+const drag = (a, b) =>
+  on("POST", "/actions", {
+    actions: [{
+      type: "pointer", id: "mouse", parameters: { pointerType: "mouse" },
+      actions: [
+        { type: "pointerMove", duration: 0, x: a[0], y: a[1] },
+        { type: "pointerDown", button: 0 },
+        { type: "pointerMove", duration: 80, x: b[0], y: b[1] },
+        { type: "pointerUp", button: 0 },
+      ],
+    }],
+  });
+async function shot(name) {
+  if (!shots) return;
+  await pause(400);
+  writeFileSync(join(shots, `${name}.png`), Buffer.from(await on("GET", "/screenshot"), "base64"));
+}
+const project = () => JSON.parse(readFileSync(join(home, "z-axis", "tierra.json"), "utf8"));
+const git = (...args) => execFileSync("git", ["-C", join(home, "z-axis"), ...args], { encoding: "utf8" }).trim();
+function same(got, want, what) {
+  if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+  console.log(`ok: ${what}`);
+}
+
+try {
+  await pause(500);
+  ({ sessionId: session } = await call("POST", "/session", {
+    capabilities: { alwaysMatch: { "webkitgtk:browserOptions": { binary, args: [] } } },
+  }));
+  await on("POST", "/window/rect", { width: 1400, height: 900 }).catch(() => {});
+  await text("New project");
+  await type(await find(".new input"), "Z axis");
+  await click(".new button.primary");
+  await text("Your parts show up here");
+  same(git("log", "--format=%s"), "Create the project", "a new project is a git repo");
+
+  await click(".side button", "New part");
+  const middle = await js("const b = document.querySelector('.sketch svg').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map(Math.round)");
+  await drag([middle[0] - 200, middle[1] - 120], [middle[0] + 200, middle[1] + 120]);
+  await text("Corner radius");
+  for (const [label, value] of [["Width", "90"], ["Height", "40"], ["Corner radius", "4"], ["Center X", "0"], ["Center Y", "0"], ["Depth", "14"]]) await field(label, value);
+  await shot("sketch");
+  await click("button", "Finish sketch");
+  await text("Mass, solid");
+  for (const x of ["-25", "25"]) {
+    await click(".tools button", "Hole");
+    await field("Diameter", "15.2");
+    await field("Center X", x);
+    await click("button.primary", "Add hole");
+    await gone("Cancel");
+  }
+  // 14 * (90 * 40 - (4 - pi) * 16 - 2 * pi * 7.6^2)
+  await text((14 * (3600 - (4 - Math.PI) * 16 - 2 * Math.PI * 57.76)).toLocaleString("en-US", { maximumFractionDigits: 3 }));
+  same(project().parts[0].features.length, 3, "a drawn plate with two holes has the volume worked out by hand");
+  await click(".tools button", "Fillet");
+  await field("Radius", "50");
+  await click("button.primary", "Add fillet");
+  await until("an error", () => js("return !!document.querySelector('.toast')"));
+  same(project().parts[0].features.length, 3, "a fillet that does not fit is refused");
+  await click(".toast button");
+  await click("button", "Cancel");
+  await field("Name", "Z carriage");
+  await text("Rename Part 1 to Z carriage");
+  await shot("design");
+  const before = project();
+
+  await js("document.querySelector('[aria-label=Undo]').click()");
+  await text("Undo: Rename Part 1");
+  same(project().parts[0].name, "Part 1", "undo takes back the last change");
+
+  await click("[role=tab]", "History");
+  await click(".version:not(.on)", "Rename Part 1 to Z carriage");
+  await find(".titlebar .dropdown button", "older version");
+  same(project(), before, "an older version opens");
+  await shot("history");
+  await click("[role=tab]", "Design");
+  await click(".item button", "Z carriage");
+  await field("Name", "Wide carriage");
+  await until("a branch", () => git("branch", "--show-current").startsWith("from-"));
+  console.log("ok: changing an older version starts a branch");
+
+  await click("[role=tab]", "Print");
+  await click("button", "STL");
+  await text("Saved to");
+  same(readdirSync(join(home, "z-axis", "exports")).length, 1, "a part is saved as STL");
+  same(git("status", "--porcelain"), "", "the repo is clean at the end");
+  await click(".titlebar .dropdown button", "Z axis");
+  await shot("project-menu");
+  await click(".menu button", "All projects");
+  await until("a picture", () => js("return !!document.querySelector('.preview img')"));
+  await shot("welcome");
+  console.log("all passed");
+} catch (e) {
+  console.error(e);
+  process.exitCode = 1;
+} finally {
+  if (session) await on("DELETE", "").catch(() => {});
+  driver.kill();
+  rmSync(home, { recursive: true, force: true });
+}

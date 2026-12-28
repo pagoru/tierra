@@ -1,0 +1,105 @@
+// No console window on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+//! The window. Each command hands over to the CAD core in ../cad.
+
+use std::sync::Mutex;
+use tauri::State;
+use tierra_cad::command::Command;
+use tierra_cad::model::{Document, MATERIALS, View};
+use tierra_cad::project::{Card, Format, Home, Snapshot};
+use tierra_cad::value::{Variables, eval};
+
+/// One at a time: two changes to the same repo must not cross.
+struct App(Mutex<Home>);
+
+type Reply<T> = Result<T, String>;
+
+impl App {
+    fn with<T>(&self, run: impl FnOnce(&Home) -> Reply<T>) -> Reply<T> {
+        run(&self.0.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+}
+
+#[tauri::command(async)]
+fn projects(app: State<App>) -> Reply<Vec<Card>> {
+    app.with(|h| h.projects())
+}
+
+#[tauri::command(async)]
+fn preview(app: State<App>, id: String) -> Reply<(Document, Vec<View>)> {
+    app.with(|h| h.preview(&id))
+}
+
+#[tauri::command(async)]
+fn create(app: State<App>, name: String, description: String) -> Reply<String> {
+    app.with(|h| h.create(&name, &description))
+}
+
+#[tauri::command(async)]
+fn open(app: State<App>, id: String) -> Reply<Snapshot> {
+    app.with(|h| h.open(&id))
+}
+
+#[tauri::command(async)]
+fn run(app: State<App>, id: String, seen: String, command: Command) -> Reply<Snapshot> {
+    app.with(|h| h.run(&id, &seen, command))
+}
+
+#[tauri::command(async)]
+fn undo(app: State<App>, id: String) -> Reply<Snapshot> {
+    app.with(|h| h.undo(&id))
+}
+
+#[tauri::command(async)]
+fn switch(app: State<App>, id: String, branch: String) -> Reply<Snapshot> {
+    app.with(|h| h.switch(&id, &branch))
+}
+
+#[tauri::command(async)]
+fn open_version(app: State<App>, id: String, hash: String) -> Reply<Snapshot> {
+    app.with(|h| h.open_version(&id, &hash))
+}
+
+#[tauri::command(async)]
+fn branch(app: State<App>, id: String, name: String) -> Reply<Snapshot> {
+    app.with(|h| h.branch(&id, &name))
+}
+
+#[tauri::command(async)]
+fn export(app: State<App>, id: String, part: Option<String>, format: Format) -> Reply<String> {
+    app.with(|h| h.export(&id, part.as_deref(), format)).map(|p| p.to_string_lossy().into())
+}
+
+/// The numbers behind typed values, for the sketch on screen.
+#[tauri::command]
+fn evaluate(variables: Variables, values: Vec<String>) -> Vec<Reply<f64>> {
+    values.iter().map(|text| eval(text, &variables)).collect()
+}
+
+#[tauri::command]
+fn materials() -> Vec<(&'static str, f64)> {
+    MATERIALS.to_vec()
+}
+
+fn main() {
+    let home = Home::find().expect("Tierra needs a home folder");
+    tauri::Builder::default()
+        .manage(App(Mutex::new(home)))
+        .invoke_handler(tauri::generate_handler![
+            projects,
+            preview,
+            create,
+            open,
+            run,
+            undo,
+            switch,
+            open_version,
+            branch,
+            export,
+            evaluate,
+            materials
+        ])
+        .run(tauri::generate_context!())
+        .expect("Tierra could not start");
+}
