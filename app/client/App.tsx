@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type Area, type Card, type Command, type Snapshot } from "./api";
+import { api, type Area, type Card, type Command, type ScriptAction, type Snapshot } from "./api";
 import { Assembly } from "./Assembly";
 import { Design } from "./Design";
 import { History } from "./History";
 import { Print } from "./Print";
 import { Search, useDoubleShift, type Item } from "./Search";
+import { Params, ScriptsMenu, type Start } from "./Scripts";
 import { shownOf } from "./scene";
 import { definition, keys } from "./settings/schema";
 import { Settings } from "./settings/Settings";
@@ -27,6 +28,8 @@ export function App() {
   const [preferences, setPreferences] = useState<string>();
   const [searching, setSearching] = useState(false);
   const [goto, setGoto] = useState<{ part: string }>();
+  const [note, setNote] = useState("");
+  const [asking, setAsking] = useState<{ file: string; action: ScriptAction; part?: string }>();
   const latest = useRef<Snapshot>(undefined);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -55,6 +58,26 @@ export function App() {
   const act: Act = useCallback((command) => step((now) => api.run(now!.id, now!.position.hash, command)), [step]);
   const roll = useCallback((area: Area, to: number) => void step((now) => api.roll(now!.id, now!.position.hash, area, to)), [step]);
 
+  const runScript = useCallback(
+    async (file: string, action: ScriptAction, part: string | undefined, values: Record<string, string>) => {
+      const done = await step(async (now) => {
+        const ran = await api.runScript(now!.id, now!.position.hash, { file, path: action.path, values, part: part ?? null });
+        setNote(ran.messages.join(" · "));
+        return ran.snapshot;
+      });
+      if (done) setAsking(undefined);
+      return done;
+    },
+    [step],
+  );
+  const start: Start = useCallback(
+    (file, action, part) => {
+      if (action.params.length) setAsking({ file, action, part });
+      else void runScript(file, action, part, {});
+    },
+    [runScript],
+  );
+
   const enter = (id: string) =>
     void step(() => api.open(id)).then((done) => {
       if (!done) return;
@@ -64,6 +87,8 @@ export function App() {
     });
   const home = (create: boolean) => {
     show(undefined);
+    setAsking(undefined);
+    setNote("");
     setCreating(create);
     setError("");
     void reload();
@@ -144,6 +169,7 @@ export function App() {
             onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
             onSettings={() => setPreferences("appearance")}
             onSearch={() => setSearching(true)}
+            scripts={(close) => <ScriptsMenu open={open} start={start} close={close} onNote={setNote} onError={setError} />}
           />
           {tab !== "History" && (
             <StepBar
@@ -166,7 +192,7 @@ export function App() {
             </div>
           )}
           <main key={open.id}>
-            {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} />}
+             {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onError={setError} />}
             {tab === "Assembly" && <Assembly open={open} act={act} />}
             {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}
             {tab === "History" && (
@@ -196,6 +222,15 @@ export function App() {
       )}
       {preferences && <Settings start={preferences} onClose={() => setPreferences(undefined)} />}
       {searching && <Search items={items()} onClose={() => setSearching(false)} />}
+      {asking && (
+        <Params action={asking.action} onCancel={() => setAsking(undefined)} onRun={(values) => runScript(asking.file, asking.action, asking.part, values)} />
+      )}
+      {note && !error && (
+        <div className="toast note" role="status">
+          <span>{note}</span>
+          <button onClick={() => setNote("")}>Dismiss</button>
+        </div>
+      )}
       {error && (
         <div className="toast" role="alert">
           <span>{error}</span>

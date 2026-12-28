@@ -1,6 +1,6 @@
 /** The header, laid out like Brisa's: logo, project, branch, last change, tabs, window buttons. */
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Card, Snapshot } from "./api";
 import { restart, useUpdateReady } from "./updates";
 import { icons, logo } from "./icons";
@@ -58,6 +58,7 @@ type Props = {
   onNewBranch: (name: string) => void;
   onSearch: () => void;
   onSettings: () => void;
+  scripts: (close: () => void) => ReactNode;
 };
 
 export function TitleBar({ open, projects, tab, ...on }: Props) {
@@ -107,6 +108,7 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
       <nav role="tablist">
         {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => on.onTab(t)}>{t}</button>)}
       </nav>
+      <Dropdown title="Scripts" label={<>Scripts{icons.down}</>}>{on.scripts}</Dropdown>
       <Tools onSearch={on.onSearch} onSettings={on.onSettings} />
       <WindowControls />
     </header>

@@ -180,6 +180,20 @@ try {
   await find(".strip button", "Current: ");
   await shot("print");
   same(readdirSync(join(home, "z-axis", "exports")).length, 1, "a part is saved as STL");
+
+  await click("[role=tab]", "Design");
+  await click("button[title=Scripts]");
+  await click(".menu button", "Add example scripts");
+  await click(".menu button", "Add spacers");
+  await type(await find(".dialog input"), "2");
+  await shot("script-form");
+  await click(".dialog button.primary");
+  await text("Spacer 2");
+  same([project().parts.length, git("log", "-1", "--format=%s")], [3, "Add spacers"], "a script from the menu adds parts in one commit");
+  await js("[...document.querySelectorAll('.item')].find((e) => e.innerText.includes('Spacer 1')).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 160 }))");
+  await find(".menu.context button", "Round vertical edges");
+  await shot("part-menu");
+  await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
   same(git("status", "--porcelain"), "", "the repo is clean at the end");
   await click(".titlebar .dropdown button", "Z axis");
   await shot("project-menu");

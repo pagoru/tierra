@@ -89,6 +89,11 @@ impl Repo {
         self.commit_files(&[FILE, ".gitignore"], message)
     }
 
+    /// The recipe together with the scripts that made the change.
+    pub fn commit_with(&self, message: &str, folder: &str) -> Result<(), String> {
+        self.commit_files(&[FILE, ".gitignore", folder], message)
+    }
+
     /// The same, for a repo that keeps other files.
     pub fn commit_files(&self, files: &[&str], message: &str) -> Result<(), String> {
         self.git(&[&["add", "--"], files].concat())?;

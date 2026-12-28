@@ -3,6 +3,7 @@
 use crate::command::Command;
 use crate::model::{Built, Document, FORMAT, View};
 use crate::repo::{FILE, Position, Repo, Tag, Version};
+use crate::script::{self, Call, Menus};
 use crate::solid::Solid;
 use crate::steps::{Area, Steps, Trail};
 use serde::Serialize;
@@ -47,6 +48,13 @@ pub struct Snapshot {
     pub assembly: Steps,
     pub exports: Vec<Export>,
     pub parts: Vec<View>,
+}
+
+/// A project after a script, with what the script said.
+#[derive(Serialize)]
+pub struct Scripted {
+    pub snapshot: Snapshot,
+    pub messages: Vec<String>,
 }
 
 /// A file that was saved for the slicer or another program.
@@ -107,13 +115,32 @@ fn exports(dir: &Path) -> Vec<Export> {
 
 /// Saves and commits. If git refuses, what is on screen, on disk and in git stay the same.
 fn save(dir: &Path, repo: &Repo, before: &Document, document: &Document, message: &str) -> Result<(), String> {
+    save_by(dir, before, document, repo, |repo| repo.commit(message))
+}
+
+fn save_by(
+    dir: &Path,
+    before: &Document,
+    document: &Document,
+    repo: &Repo,
+    commit: impl FnOnce(&Repo) -> Result<(), String>,
+) -> Result<(), String> {
     repo.ensure_branch()?;
     write(dir, document)?;
-    if let Err(why) = repo.commit(message) {
-        write(dir, before)?;
-        return Err(why);
+    commit(repo).inspect_err(|_| {
+        let _ = write(dir, before);
+    })
+}
+
+/// A script that only moved parts belongs to the assembly's history.
+fn area(before: &Document, after: &Document) -> Area {
+    let mut moved = before.clone();
+    for part in &mut moved.parts {
+        if let Some(now) = after.parts.iter().find(|p| p.id == part.id) {
+            part.at = now.at.clone();
+        }
     }
-    Ok(())
+    if moved == *after { Area::Assembly } else { Area::Design }
 }
 
 /// `seen` is the version that the window shows.
@@ -230,6 +257,31 @@ impl Home {
             save(&dir, &repo, &before, &document, &area.sign(&message))?;
         }
         self.open(id)
+    }
+
+    /// What the project's scripts put in the menus.
+    pub fn scripts(&self, id: &str, part: Option<&str>) -> Result<Menus, String> {
+        let dir = self.dir(id)?;
+        Ok(script::list(&dir, &read(&dir)?, part))
+    }
+
+    /// Adds the example scripts, and returns their folder. They are committed with the first change they make.
+    pub fn start_scripts(&self, id: &str) -> Result<PathBuf, String> {
+        script::start(&self.dir(id)?)
+    }
+
+    /// A script action is one commit, however many changes it makes. It holds the scripts too.
+    pub fn run_script(&self, id: &str, seen: &str, call: &Call) -> Result<Scripted, String> {
+        let dir = self.dir(id)?;
+        let repo = Repo::new(&dir);
+        unchanged(&repo, seen)?;
+        let before = read(&dir)?;
+        let ran = script::run(&dir, &before, call)?;
+        if ran.document != before {
+            let message = area(&before, &ran.document).sign(&ran.name);
+            save_by(&dir, &before, &ran.document, &repo, |repo| repo.commit_with(&message, script::FOLDER))?;
+        }
+        Ok(Scripted { snapshot: self.open(id)?, messages: ran.messages })
     }
 
     /// Takes one area to step `to` of its history, back or forward. The other area stays as it is.

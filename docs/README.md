@@ -9,6 +9,7 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [printer.md](printer.md) | Printer plan and firmware options |
 | [klipper.md](klipper.md) | Klipper notes and integration |
 | [architecture.md](architecture.md) | How the app is built, projects on disk, accuracy |
+| [scripts.md](scripts.md) | TypeScript actions and menus |
 | [history.md](history.md) | Rollback, forward and named versions |
 | [development.md](development.md) | Run, test, code layout |
 | [agents.md](agents.md) | Rules for agents |

@@ -76,7 +76,16 @@ export type Command =
   | { do: "setVariable"; name: string; value: Value }
   | { do: "removeVariable"; name: string };
 
+export type ScriptParam = { name: string; type: "length" | "count" | "text" | "choice"; start: string; options: string[] };
+export type ScriptAction = { kind: "action"; name: string; where: "bar" | "part"; params: ScriptParam[]; enabled: boolean; path: number[] };
+export type Entry = { kind: "separator" } | { kind: "menu"; name: string; where: "bar" | "part"; items: Entry[] } | ScriptAction;
+export type Menus = { menus: { file: string; entry: Entry }[]; errors: { file: string; why: string }[] };
+export type Call = { file: string; path: number[]; values: Record<string, string>; part: string | null };
+
 export const api = {
+  scripts: (id: string, part: string | null) => invoke<Menus>("scripts", { id, part }),
+  startScripts: (id: string) => invoke<string>("start_scripts", { id }),
+  runScript: (id: string, seen: string, call: Call) => invoke<{ snapshot: Snapshot; messages: string[] }>("run_script", { id, seen, call }),
   projects: () => invoke<Card[]>("projects"),
   preview: (id: string) => invoke<[Document, View[]]>("preview", { id }),
   create: (name: string, description: string) => invoke<string>("create", { name, description }),
