@@ -1,7 +1,7 @@
 /** The 3D view. It only draws the meshes that the CAD core sends: no geometry is worked out here. */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { Document, View } from "./api";
+import type { Document, View, Motion } from "./api";
 
 export type Shown = { view: View; color: string; on?: boolean };
 export type Side = "iso" | "top" | "front" | "right";
@@ -23,7 +23,9 @@ export const shownOf = (document: Document, views: View[], hidden?: Set<string>,
 function model({ view, color, on }: Shown) {
   const mesh = view.mesh!;
   const group = new THREE.Group();
+  group.name = view.id;
   group.position.set(...view.at);
+  group.userData.rest = view.at;
   const faces = new THREE.BufferGeometry();
   faces.setAttribute("position", new THREE.Float32BufferAttribute(mesh.points, 3));
   faces.setAttribute("normal", new THREE.Float32BufferAttribute(mesh.normals, 3));
@@ -81,6 +83,7 @@ export class Viewport {
   private controls: OrbitControls;
   private waiting = 0;
   private framed = false;
+  private playing = 0;
   /** Lines that script views draw, such as sizes. */
   private marks = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#ffc66d", depthTest: false }));
   onDraw?: () => void;
@@ -159,6 +162,27 @@ export class Viewport {
     this.draw();
   }
 
+  /** Plays a movement once, and stays on its last frame until something else is shown. */
+  play({ seconds, frames }: Motion) {
+    const start = performance.now();
+    const step = (now: number) => {
+      const done = Math.min(1, (now - start) / (seconds * 1000));
+      this.pose(frames[Math.round(done * (frames.length - 1))]);
+      this.playing = done < 1 ? requestAnimationFrame(step) : 0;
+    };
+    this.playing = requestAnimationFrame(step);
+  }
+
+  stop() {
+    cancelAnimationFrame(this.playing);
+    this.pose({});
+  }
+
+  private pose(frame: Motion["frames"][number]) {
+    for (const g of this.parts.children) g.position.set(...(frame[g.name] ?? (g.userData.rest as [number, number, number])));
+    this.draw();
+  }
+
   look(side: Side) {
     const { clientWidth: w, clientHeight: h } = this.box;
     if (w && h) this.stage.camera.aspect = w / h;
@@ -169,6 +193,7 @@ export class Viewport {
 
   close() {
     cancelAnimationFrame(this.waiting);
+    cancelAnimationFrame(this.playing);
     this.resize.disconnect();
     this.controls.dispose();
     dispose(this.parts);

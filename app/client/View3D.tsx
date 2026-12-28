@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import type { Motion } from "./api";
 import { Overlay } from "./Overlay";
 import { Viewport, type Shown, type Side } from "./scene";
 
 const SIDES: [Side, string][] = [["iso", "Iso"], ["top", "Top"], ["front", "Front"], ["right", "Right"]];
 
-export function View3D({ shown, onPick, hint }: { shown: Shown[]; onPick: (part: string | undefined) => void; hint: string }) {
+type Props = { shown: Shown[]; onPick: (part: string | undefined) => void; hint: string; motion?: Motion };
+
+export function View3D({ shown, onPick, hint, motion }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<Viewport>(undefined);
   const pick = useRef(onPick);
@@ -24,6 +27,11 @@ export function View3D({ shown, onPick, hint }: { shown: Shown[]; onPick: (part:
     };
   }, []);
   useEffect(() => view.current?.show(shown), [shown]);
+  useEffect(() => {
+    if (!motion) return;
+    view.current?.play(motion);
+    return () => view.current?.stop();
+  }, [motion, shown]);
   return (
     <div className="view card">
       <div className="canvas" ref={box} />

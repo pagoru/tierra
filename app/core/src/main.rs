@@ -9,7 +9,7 @@ use tauri::State;
 use tierra_cad::command::Command;
 use tierra_cad::model::{Document, MATERIALS, View};
 use tierra_cad::project::{Card, Format, Happening, Home, Scripted, Snapshot};
-use tierra_cad::script::{Call, Event, Menus, Sources, Views};
+use tierra_cad::script::{Call, Event, Menus, Motion, Sources, Views};
 use tierra_cad::settings::{Settings, Stored};
 use tierra_cad::steps::Area;
 use tierra_cad::update::{Latest, Updates};
@@ -62,6 +62,11 @@ fn script_feature(
     values: BTreeMap<String, String>,
 ) -> Reply<Snapshot> {
     app.with(|h| h.script_feature(&id, &seen, &part, index, &file, &values))
+}
+
+#[tauri::command(async)]
+fn script_motion(app: State<App>, id: String, file: String) -> Reply<Motion> {
+    app.with(|h| h.script_motion(&id, &file))
 }
 
 #[tauri::command(async)]
@@ -204,6 +209,7 @@ fn main() {
             open,
             run,
             scripts,
+            script_motion,
             script_feature,
             start_scripts,
             run_script,

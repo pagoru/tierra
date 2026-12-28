@@ -35,8 +35,8 @@ fn the_examples_add_menus_and_one_run_is_one_commit() {
     home.start_scripts(&id).unwrap();
     let listed = home.scripts(&id, None).unwrap();
     assert!(listed.errors.is_empty(), "{:?}", listed.errors);
-    assert_eq!(listed.menus.len(), 4);
-    let Entry::Menu { items, .. } = &listed.menus[1].entry else { panic!() };
+    assert_eq!(listed.menus.len(), 5);
+    let Entry::Menu { items, .. } = &listed.menus[2].entry else { panic!() };
     let Entry::Action { params, .. } = &items[0] else { panic!() };
     assert_eq!(params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["total", "outer", "hole", "height", "material"]);
 
@@ -222,4 +222,32 @@ export default feature({ name: "Row", params: { n: count(2) }, build({ part, var
     assert!(e.parts[0].volume != d.parts[0].volume || e.document != d.document);
     let f = home.run(&id, &e.position.hash, Command::RemoveVariable { name: "step".into() }).unwrap();
     assert!(f.parts[0].failure.as_ref().is_some_and(|x| x.why.contains("step")), "{:?}", f.parts[0].failure);
+}
+
+#[test]
+fn copies_roll_with_the_assembly_and_a_motion_gives_frames() {
+    let Place(home, _) = &place("motion");
+    let id = home.create("P", "").unwrap();
+    home.start_scripts(&id).unwrap();
+    let a = home.open(&id).unwrap();
+    let ring = r#"import { action } from "tierra";
+export default action({ name: "Row", run({ parts }) {
+  for (const old of parts[0].copies) old.remove();
+  for (let i = 1; i <= 3; i++) parts[0].copy(i * 20);
+} });"#;
+    let b = home.write_script(&id, &a.position.hash, "row.ts", Some(ring)).unwrap();
+    let c = home.run_script(&id, &b.position.hash, &call("my-tools.ts", &[0], &[("total", "2")], None)).unwrap().snapshot;
+    let d = home.run_script(&id, &c.position.hash, &call("row.ts", &[], &[], None)).unwrap().snapshot;
+    assert_eq!((d.copies.len(), d.copies[2].at[0], d.assembly.done), (3, 60.0, 1));
+    let again = home.run_script(&id, &d.position.hash, &call("row.ts", &[], &[], None)).unwrap().snapshot;
+    assert_eq!(again.copies.len(), 3);
+    let back = home.roll(&id, &again.position.hash, Area::Assembly, 0).unwrap();
+    assert!(back.copies.is_empty() && back.parts.len() == 2);
+    let forward = home.roll(&id, &back.position.hash, Area::Assembly, 1).unwrap();
+    assert_eq!(forward.copies.len(), 3);
+    let motion = home.script_motion(&id, "lift.ts").unwrap();
+    assert_eq!((motion.frames.len(), motion.frames[0].len()), (61, 5));
+    let second = &forward.document.parts[1].id;
+    assert!((motion.frames[30][second][2] - 10.0).abs() < 1e-9);
+    assert_eq!(home.open(&id).unwrap().position.hash, forward.position.hash);
 }

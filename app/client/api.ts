@@ -22,7 +22,7 @@ export type Feature =
 
 export type Part = { id: string; name: string; material: string; color: string; at: Triple; features: Feature[] };
 export type Variables = Record<string, Value>;
-export type Document = { name: string; description: string; variables: Variables; parts: Part[] };
+export type Document = { name: string; description: string; variables: Variables; parts: Part[]; copies?: { id: string; of: string; at: Triple }[] };
 
 export type Mesh = { points: number[]; normals: number[]; triangles: number[]; lines: number[] };
 export type Failure = { feature: number | null; why: string };
@@ -61,6 +61,7 @@ export type Snapshot = {
   assembly: Steps;
   exports: Export[];
   parts: View[];
+  copies: { id: string; of: string; at: [number, number, number] }[];
 };
 
 export type Command =
@@ -71,6 +72,9 @@ export type Command =
   | { do: "setMaterial"; part: string; material: string }
   | { do: "setColor"; part: string; color: string }
   | { do: "movePart"; part: string; at: Triple }
+  | { do: "addCopy"; part: string; at: Triple }
+  | { do: "moveCopy"; copy: string; at: Triple }
+  | { do: "removeCopy"; copy: string }
   | { do: "addFeature"; part: string; feature: Feature }
   | { do: "setFeature"; part: string; index: number; feature: Feature }
   | { do: "removeFeature"; part: string; index: number }
@@ -79,7 +83,7 @@ export type Command =
 
 export type ScriptParam = { name: string; type: "length" | "count" | "text" | "choice"; start: string; options: string[] };
 export type ScriptAction = { kind: "action"; name: string; where: "bar" | "part"; params: ScriptParam[]; enabled: boolean; path: number[] };
-export type Entry = { kind: "separator" } | { kind: "feature"; name: string; params: ScriptParam[] } | { kind: "view"; name: string } | { kind: "menu"; name: string; where: "bar" | "part"; items: Entry[] } | ScriptAction;
+export type Entry = { kind: "separator" } | { kind: "motion"; name: string } | { kind: "feature"; name: string; params: ScriptParam[] } | { kind: "view"; name: string } | { kind: "menu"; name: string; where: "bar" | "part"; items: Entry[] } | ScriptAction;
 export type Menus = { menus: { file: string; entry: Entry }[]; errors: { file: string; why: string }[] };
 export type Call = { file: string; path: number[]; values: Record<string, string>; part: string | null };
 
@@ -100,7 +104,10 @@ export type ScriptView = { file: string; name: string; state: unknown; items: Dr
 export type Views = { views: ScriptView[]; errors: { file: string; why: string }[] };
 export type ViewEvent = { file: string; path: number[]; value: string; values: Record<string, string>; part: string | null; state: unknown };
 
+export type Motion = { seconds: number; frames: Record<string, [number, number, number]>[] };
+
 export const api = {
+  scriptMotion: (id: string, file: string) => invoke<Motion>("script_motion", { id, file }),
   scriptFeature: (id: string, seen: string, part: string, index: number | null, file: string, values: Record<string, string>) =>
     invoke<Snapshot>("script_feature", { id, seen, part, index, file, values }),
   scriptViews: (id: string, tab: string, part: string | null, states: Record<string, unknown>) => invoke<Views>("script_views", { id, tab, part, states }),

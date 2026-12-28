@@ -7,6 +7,10 @@ const make = (kind, rest) => Object.freeze({ ...rest, kind, [MADE]: true });
 const is = (value, kind) => !!value && value[MADE] === true && value.kind === kind;
 
 export const separator = make("separator", {});
+export const motion = (def) => {
+  if (!def || typeof def.name !== "string" || typeof def.frame !== "function") throw new Error("motion() needs a name and frame()");
+  return make("motion", { seconds: 2, ...def });
+};
 export const feature = (def) => {
   if (!def || typeof def.name !== "string" || typeof def.build !== "function") throw new Error("feature() needs a name and build()");
   return make("feature", def);
@@ -62,6 +66,20 @@ const steps = (add) => ({
   cut: (def) => add(extrude(def, true)),
 });
 
+function copy(part, id) {
+  const self = {
+    id,
+    get at() {
+      const found = state().parts.find((p) => p.id === part)?.copies.find((c) => c.id === id);
+      if (!found) throw new Error("that copy was removed");
+      return found.at;
+    },
+    move: (x, y = 0, z = 0) => (change({ do: "moveCopy", copy: id, at: [x, y, z].map(typed) }), Object.freeze(self)),
+    remove: () => change({ do: "removeCopy", copy: id }),
+  };
+  return Object.freeze(self);
+}
+
 function handle(id) {
   const now = () => {
     const found = state().parts.find((p) => p.id === id);
@@ -75,6 +93,12 @@ function handle(id) {
     get color() { return now().color; },
     get size() { return now().size; },
     get volume() { return now().volume; },
+    get at() { return now().at; },
+    get copies() { return now().copies.map((c) => copy(id, c.id)); },
+    copy(x = 0, y = 0, z = 0) {
+      change({ do: "addCopy", part: id, at: [x, y, z].map(typed) });
+      return copy(id, now().copies.at(-1).id);
+    },
     get box() {
       const [min, max] = now().box;
       const middle = (i) => (min[i] + max[i]) / 2;
@@ -131,6 +155,7 @@ function context(selected) {
 function describe(entry, selected, path) {
   if (is(entry, "separator")) return { kind: "separator" };
   if (is(entry, "view")) return { kind: "view", name: entry.name };
+  if (is(entry, "motion")) return { kind: "motion", name: entry.name };
   if (is(entry, "feature")) return { kind: "feature", name: entry.name, params: describeParams(entry) };
   if (is(entry, "menu")) {
     return { kind: "menu", name: entry.name, where: entry.where, items: entry.items.map((e, i) => describe(e, selected, [...path, i])) };
@@ -154,7 +179,7 @@ function describeAction(entry, selected, path) {
 
 /** What a file puts in the menus, or null when it is only a helper. */
 export function __list(entry, selected) {
-  if (!["action", "menu", "view", "feature"].some((kind) => is(entry, kind))) return "null";
+  if (!["action", "menu", "view", "feature", "motion"].some((kind) => is(entry, kind))) return "null";
   return JSON.stringify(describe(entry, selected, []));
 }
 
@@ -201,6 +226,25 @@ export function __build(entry, values) {
   const done = entry.build(ctx, paramsOf(entry, values));
   if (done && typeof done.then === "function") throw new Error("build() cannot be async");
   return JSON.stringify({ name: entry.name, made });
+}
+
+/** Every frame of a movement, 30 in a second. */
+export function __motion(entry) {
+  if (!is(entry, "motion")) throw new Error("that script is no longer a motion()");
+  const seconds = Number(entry.seconds);
+  if (!(seconds > 0 && seconds <= 30)) throw new Error("a motion lasts from 0 to 30 seconds");
+  const count = Math.max(2, Math.round(seconds * 30) + 1);
+  const ctx = context("");
+  const frames = [];
+  for (let i = 0; i < count; i++) {
+    const moved = entry.frame((i / (count - 1)) * seconds, ctx);
+    if (!Array.isArray(moved)) throw new Error("frame() returns a list of [part or copy, [x, y, z]]");
+    frames.push(Object.fromEntries(moved.map(([thing, at]) => {
+      if (!thing?.id || !at || at.length !== 3 || !at.every(Number.isFinite)) throw new Error("frame() returns a list of [part or copy, [x, y, z]]");
+      return [thing.id, at];
+    })));
+  }
+  return JSON.stringify({ seconds, frames });
 }
 
 function point(at) {

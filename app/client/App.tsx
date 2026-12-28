@@ -250,7 +250,7 @@ export function App() {
               {tab === "Code" && (
                 <Code open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
               )}
-              {tab === "Assembly" && <Assembly open={open} act={act} />}
+              {tab === "Assembly" && <Assembly open={open} act={act} onError={setError} />}
               {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}
               {tab === "History" && (
                 <Viewing open={open}>

@@ -1,6 +1,6 @@
 //! QuickJS and the TypeScript compiler behind it.
 
-use super::{Call, Entry, Event, Happened, Ran, Shown, change};
+use super::{Call, Entry, Event, Happened, Motion, Ran, Shown, change};
 use crate::model::{Document, Feature};
 use crate::value::eval;
 use oxc::allocator::Allocator;
@@ -169,6 +169,9 @@ fn state(document: &Document) -> String {
             let b = solid.and_then(|s| s.bounds().ok()).unwrap_or([0.0; 6]);
             serde_json::json!({ "id": p.id, "name": p.name, "material": p.material, "color": p.color,
                 "size": [b[3] - b[0], b[4] - b[1], b[5] - b[2]], "volume": volume,
+                "at": at,
+                "copies": document.copies.iter().filter(|c| c.of == p.id).map(|c| serde_json::json!({ "id": c.id,
+                    "at": c.at.each_ref().map(|t| eval(t, &document.variables).unwrap_or(0.0)) })).collect::<Vec<_>>(),
                 "box": [[b[0] + at[0], b[1] + at[1], b[2] + at[2]], [b[3] + at[0], b[4] + at[1], b[5] + at[2]]] })
         })
         .collect();
@@ -318,4 +321,9 @@ pub fn feature(
     let json = call(dir, file, &session(document), |_, build, entry| build.call::<_, String>((entry, values)), "__build")?;
     let out: Out = serde_json::from_str(&json).map_err(|e| format!("{file}: what it made is not valid: {e}"))?;
     Ok((out.name, out.made))
+}
+
+pub fn motion(dir: &Path, file: &str, document: &Document) -> Result<Motion, String> {
+    let json = call(dir, file, &session(document), |_, frames, entry| frames.call::<_, String>((entry,)), "__motion")?;
+    serde_json::from_str(&json).map_err(|e| format!("{file}: the movement is not valid: {e}"))
 }

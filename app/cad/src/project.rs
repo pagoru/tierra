@@ -3,9 +3,10 @@
 use crate::command::Command;
 use crate::model::{Built, Document, FORMAT, View};
 use crate::repo::{FILE, Position, Repo, Tag, Version};
-use crate::script::{self, Call, Event, Menus, Places, Sources, Views};
+use crate::script::{self, Call, Event, Menus, Motion, Places, Sources, Views};
 use crate::solid::Solid;
 use crate::steps::{Area, Steps, Trail};
+use crate::value::{Variables, eval};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -50,6 +51,15 @@ pub struct Snapshot {
     pub assembly: Steps,
     pub exports: Vec<Export>,
     pub parts: Vec<View>,
+    pub copies: Vec<Stands>,
+}
+
+/// Where a copy of a part is, in mm.
+#[derive(Serialize)]
+pub struct Stands {
+    pub id: String,
+    pub of: String,
+    pub at: [f64; 3],
 }
 
 /// A project after a script, with what the script said.
@@ -150,7 +160,13 @@ fn area(before: &Document, after: &Document) -> Area {
             part.at = now.at.clone();
         }
     }
+    moved.copies = after.copies.clone();
+    moved.copies.retain(|c| moved.parts.iter().any(|p| p.id == c.of));
     if moved == *after { Area::Assembly } else { Area::Design }
+}
+
+fn numbers(at: &[String; 3], v: &Variables) -> Option<[f64; 3]> {
+    Some([eval(&at[0], v).ok()?, eval(&at[1], v).ok()?, eval(&at[2], v).ok()?])
 }
 
 /// `seen` is the version that the window shows.
@@ -197,6 +213,7 @@ impl Home {
             description: String::new(),
             variables: Default::default(),
             parts: vec![],
+            copies: Vec::new(),
         };
         document.run(Command::Describe { name: name.into(), description: description.into() })?;
         fs::create_dir_all(&self.folder).map_err(|e| format!("{} could not be made: {e}", self.folder.display()))?;
@@ -233,6 +250,11 @@ impl Home {
             assembly: trail.steps(Area::Assembly, &document),
             exports: exports(&dir),
             parts: self.views(id, &document),
+            copies: document
+                .copies
+                .iter()
+                .filter_map(|c| Some(Stands { id: c.id.clone(), of: c.of.clone(), at: numbers(&c.at, &document.variables)? }))
+                .collect(),
             document,
         })
     }
@@ -334,6 +356,12 @@ impl Home {
         }
         let what = if text.is_some() { "Save" } else { "Delete" };
         repo.commit_files(&[&path], &format!("{what} tool {name}"))
+    }
+
+    /// The frames of a `motion()` script. Nothing is changed.
+    pub fn script_motion(&self, id: &str, file: &str) -> Result<Motion, String> {
+        let dir = self.dir(id)?;
+        script::motion(self.places(&dir), &read(&dir)?, file)
     }
 
     /// Saves or deletes a script, as a commit of its own.

@@ -1,6 +1,6 @@
 //! Every change to a project. The window sends these, and scripts will use the same ones.
 
-use crate::model::{Document, Feature, Part, density};
+use crate::model::{Copied, Document, Feature, Part, density};
 use crate::steps::Area;
 use crate::value::{eval, is_name};
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,9 @@ pub enum Command {
     SetMaterial { part: String, material: String },
     SetColor { part: String, color: String },
     MovePart { part: String, at: [String; 3] },
+    AddCopy { part: String, at: [String; 3] },
+    MoveCopy { copy: String, at: [String; 3] },
+    RemoveCopy { copy: String },
     AddFeature { part: String, feature: Feature },
     SetFeature { part: String, index: usize, feature: Feature },
     RemoveFeature { part: String, index: usize },
@@ -25,7 +28,10 @@ pub enum Command {
 impl Command {
     /// The tab whose history it belongs to.
     pub fn area(&self) -> Area {
-        if matches!(self, Self::MovePart { .. }) { Area::Assembly } else { Area::Design }
+        match self {
+            Self::MovePart { .. } | Self::AddCopy { .. } | Self::MoveCopy { .. } | Self::RemoveCopy { .. } => Area::Assembly,
+            _ => Area::Design,
+        }
     }
 }
 
@@ -54,6 +60,7 @@ impl Document {
 
     fn change(&mut self, command: Command) -> Result<String, String> {
         let gone = "that feature is no longer in the part";
+        let lost = "that copy is no longer in the assembly";
         Ok(match command {
             Command::Describe { name, description } => {
                 self.name = named(&name)?;
@@ -79,6 +86,7 @@ impl Document {
             Command::RemovePart { part } => {
                 let name = self.part(&part)?.name.clone();
                 self.parts.retain(|p| p.id != part);
+                self.copies.retain(|c| c.of != part);
                 format!("Delete {name}")
             }
             Command::RenamePart { part, name } => {
@@ -104,6 +112,32 @@ impl Document {
                 let p = self.part(&part)?;
                 p.at = at;
                 format!("Move {}", p.name)
+            }
+            Command::AddCopy { part, at } => {
+                for text in &at {
+                    eval(text, &self.variables)?;
+                }
+                let name = self.part(&part)?.name.clone();
+                if self.copies.len() >= 1000 {
+                    return Err("an assembly can have 1000 copies at most".into());
+                }
+                let last = self.copies.iter().filter_map(|c| c.id.strip_prefix('c')?.parse::<u64>().ok()).max();
+                self.copies.push(Copied { id: format!("c{}", last.unwrap_or(0) + 1), of: part, at });
+                format!("Copy {name}")
+            }
+            Command::MoveCopy { copy, at } => {
+                for text in &at {
+                    eval(text, &self.variables)?;
+                }
+                let c = self.copies.iter_mut().find(|c| c.id == copy).ok_or(lost)?;
+                c.at = at;
+                let of = c.of.clone();
+                format!("Move a copy of {}", self.part(&of)?.name)
+            }
+            Command::RemoveCopy { copy } => {
+                let of = self.copies.iter().find(|c| c.id == copy).ok_or(lost)?.of.clone();
+                self.copies.retain(|c| c.id != copy);
+                format!("Delete a copy of {}", self.part(&of)?.name)
             }
             Command::AddFeature { part, feature } => {
                 let label = feature.label().to_lowercase();

@@ -52,6 +52,12 @@ Scripts in `tools/` of the settings folder (`~/.config/tierra`) show in every pr
 
 `feature({ name, params, build })` is a step of a part. `build({ part, value, variables }, params)` calls `part.hole()`, `fillet()`, `chamfer()`, `shell()`, `extrude()` and `cut()`. The part keeps what was made, and it runs again when the script is saved or a variable changes. Add it with the part's Features buttons. See `bolt-circle.ts`.
 
+## Assembly and motions
+
+`part.copy(x, y, z)` puts more of a part in the assembly, and `part.copies` lists them, each with `move()` and `remove()`. Copies follow the part's shape and are steps of the assembly history.
+
+`motion({ name, seconds, frame(t, context) })` returns `[part or copy, [x, y, z]]` pairs for second `t`. Play it in the Assembly tab; nothing is saved. See `lift.ts`.
+
 ## Views
 
 `view({ name, tabs, state, show })` draws on the 3D view of Design and Assembly. `show` reads the project and `state` and returns:
