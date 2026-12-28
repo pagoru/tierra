@@ -122,6 +122,54 @@ fn types(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The scripts and the types that an editor needs.
+#[derive(Debug, Serialize)]
+pub struct Sources {
+    pub files: Vec<Source>,
+    pub types: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Source {
+    pub name: String,
+    pub text: String,
+}
+
+/// A name the editor may save: a plain `.ts` file directly in the folder.
+fn plain(name: &str) -> Result<(), String> {
+    let stem = name.strip_suffix(".ts").unwrap_or_default();
+    let ok = !stem.is_empty()
+        && !name.ends_with(".d.ts")
+        && name.len() <= 80
+        && stem.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    if ok { Ok(()) } else { Err(format!("“{name}” cannot be a script name: use letters, numbers, - and _, ending in .ts")) }
+}
+
+pub fn sources(project: &Path) -> Sources {
+    let files = folder(project).map_or_else(Vec::new, |dir| {
+        files(&dir)
+            .into_iter()
+            .filter_map(|name| Some(Source { text: fs::read_to_string(dir.join(&name)).ok()?, name }))
+            .collect()
+    });
+    Sources { files, types: TYPES }
+}
+
+/// Saves a script, or deletes it when there is no text.
+pub fn write(project: &Path, name: &str, text: Option<&str>) -> Result<(), String> {
+    plain(name)?;
+    let made = project.join(FOLDER);
+    if fs::symlink_metadata(&made).is_err() {
+        fs::create_dir(&made).map_err(|e| format!("{FOLDER} could not be made: {e}"))?;
+    }
+    let dir = folder(project).ok_or(format!("{FOLDER} is not a folder"))?;
+    types(&dir)?;
+    match text {
+        Some(text) => put(&dir, name, text),
+        None => fs::remove_file(dir.join(name)).map_err(|e| format!("{FOLDER}/{name} could not be deleted: {e}")),
+    }
+}
+
 /// Adds the example scripts that are not there yet, and returns the folder.
 pub fn start(project: &Path) -> Result<std::path::PathBuf, String> {
     let dir = project.join(FOLDER);

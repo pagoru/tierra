@@ -5,7 +5,7 @@ import type { Card, Snapshot } from "./api";
 import { icons, logo } from "./icons";
 import { Badge, Dropdown } from "./ui";
 
-export const TABS = ["Design", "Assembly", "Print"] as const;
+export const TABS = ["Design", "Assembly", "Print", "Code"] as const;
 /** "History" is the whole git line. It opens from the branch menu. */
 export type Tab = (typeof TABS)[number] | "History";
 

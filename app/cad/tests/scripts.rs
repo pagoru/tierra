@@ -101,3 +101,20 @@ fn a_script_is_shut_in() {
     assert!(one("import fs from \"node:fs\";\nexport default fs;\n").contains("node:fs"));
     assert!(one("const = ;").contains("a.ts:1"));
 }
+
+#[test]
+fn saving_a_script_is_a_commit_outside_the_design_history() {
+    let Place(home, _) = &place("save");
+    let id = home.create("P", "").unwrap();
+    let a = home.open(&id).unwrap();
+    for name in ["../a.ts", "a.js", "tierra.d.ts", ".ts"] {
+        assert!(home.write_script(&id, &a.position.hash, name, Some("")).is_err(), "{name}");
+    }
+    let b = home.write_script(&id, &a.position.hash, "a.ts", Some("export default 1;\n")).unwrap();
+    assert_eq!((b.versions.len(), b.versions[0].message.as_str()), (2, "Save script a.ts"));
+    assert_eq!(b.design.done, 0);
+    assert_eq!(home.script_sources(&id).unwrap().files[0].text, "export default 1;\n");
+    let c = home.write_script(&id, &b.position.hash, "a.ts", None).unwrap();
+    assert!(home.script_sources(&id).unwrap().files.is_empty());
+    assert_eq!(c.versions[0].message, "Delete script a.ts");
+}
