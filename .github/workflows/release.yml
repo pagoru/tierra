@@ -1,0 +1,59 @@
+# Builds Tierra for Linux. A v* tag, or a manual run with a tag, publishes it as a GitHub release.
+# See docs/releases.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release this branch as this version, such as v0.2.0. Empty only builds.
+        required: false
+  # Changes to the release itself are built, never published.
+  pull_request:
+    paths: [".github/workflows/release.yml", "app/release/**"]
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the tag
+        if: env.TAG != ''
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]'
+        shell: bash
+      - uses: ./.github/actions/setup
+      - name: Build
+        run: sh app/release/package.sh release "${TAG:-v0.0.0}" dist-release/tierra-linux-x64.tar.gz
+      - name: Install it and use it
+        run: sh app/release/test.sh dist-release/tierra-linux-x64.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tierra-linux
+          path: dist-release/
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && (inputs.tag != '' && inputs.tag != null || github.ref_type == 'tag')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes

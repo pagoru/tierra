@@ -1,32 +1,50 @@
 # Releases
 
-Planned: the workflows arrive with the app skeleton (issue 0001). Two channels, built by GitHub Actions.
+GitHub Actions builds Tierra for Linux x64. Two channels, like Brisa's:
 
 | Channel | Trigger | Workflow | Result |
 | --- | --- | --- | --- |
-| canary | every push to `master` (not docs-only) | `canary.yml` | prerelease `canary`, replaced each time, with `canary-commit.txt` |
-| stable | tag `v*` | `release.yml` | GitHub release with installers and generated notes |
+| stable | tag `v*` | `release.yml` | GitHub release with generated notes |
+| canary | every push to `master` (not docs-only) | `canary.yml` | prerelease `canary`, replaced each time |
+
+Both make `tierra-linux-x64.tar.gz`: an AppImage with OpenCascade inside, `install.sh`, and the `tierra` command. Before publishing, `app/release/test.sh` installs it into an empty home folder and uses the app.
 
 ## Make a stable release
 
-Set the same version everywhere it is stored, merge, then:
-
 ```sh
-git tag v1.1.0 origin/master && git push origin v1.1.0
+git tag v0.2.0 origin/master && git push origin v0.2.0
 ```
 
-Or run **Actions > Release > Run workflow** with a tag. Without a tag the run only builds and keeps files 7 days. Files are published together after all builds pass.
+Or run **Actions > Release > Run workflow** with a tag. The tag becomes the app's version. Without a tag the run only builds, and keeps the files for 7 days. A pull request that changes the release does the same.
+
+## Install
+
+Unpack the file in an empty folder and run `sh install.sh`. Nothing needs root:
+
+| Path | Contents |
+| --- | --- |
+| `~/.local/share/tierra/` | The app, its icon and its version |
+| `~/.local/bin/tierra` | The command |
+| `~/.local/share/applications/tierra.desktop` | The menu entry |
+
+Projects are in `~/Tierra`, and no install or update touches them. To uninstall, delete the three above.
+
+## Updates
+
+`tierra` (also from the menu) opens the app at once and gets a newer version in the background, for the next start. The repository is private, so this needs [`gh`](https://cli.github.com), signed in. Without it Tierra works, but stays as it is.
+
+- `tierra --update` updates now, and says what it did.
+- `tierra --no-update` skips it once.
+- `echo canary > ~/.config/tierra/channel` follows `master`. Delete the file to go back to stable.
+- The log is `~/.cache/tierra/update.log`.
+- One built with `npm run install-app` never updates itself.
 
 ## CI
 
-- `check.yml`: typecheck and build on every PR and push to `master`.
-- Changes to `release.yml` run a build-only dry run on the PR.
-- Canary uses `concurrency` with `cancel-in-progress`, so only the newest commit builds.
-
-## Update channel (apps)
-
-An app setting `update.channel` is `stable` or `canary`. Stable follows the highest `v*` release. Canary follows the `canary` prerelease and compares `canary-commit.txt` with `master` before downloading.
+`check.yml` runs every check on each PR and push to `master`. All workflows share `.github/actions/setup`.
 
 ## Limits
 
-Unsigned builds show OS warnings. Private repos have limited Actions minutes, and macOS counts ten times.
+- Linux x64 with glibc 2.39 or newer: Ubuntu 24.04, Debian 13, Fedora 40, or a current Arch. Only tested on Ubuntu 24.04.
+- No `.deb`: the OpenCascade packages have other names on each version of Debian and Ubuntu.
+- Not signed. Private repositories have limited Actions minutes.

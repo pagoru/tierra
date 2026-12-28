@@ -5,4 +5,5 @@ pub mod model;
 pub mod project;
 pub mod repo;
 pub mod solid;
+mod spawn;
 pub mod value;

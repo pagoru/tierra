@@ -20,7 +20,7 @@ OpenCascade in another place: set `OCCT_ROOT` to the folder that has `include/op
 | `npm test` | Tests the CAD core, without a window |
 | `npm run test:window` | Uses the built app like a person would |
 
-An installed Tierra uses the system's OpenCascade. After a system update that changes its version, install Tierra again.
+A Tierra built here does not update itself: see [releases.md](releases.md).
 
 `TIERRA_HOME` sets the projects folder. It is `~/Tierra` otherwise. Use another one while developing.
 
@@ -41,6 +41,7 @@ CI (`.github/workflows/check.yml`) runs the same ones:
 | `app/core/` | The Tauri window. Only passes calls to the core |
 | `app/client/` | React. Draws what the core sends |
 | `app/e2e/` | The window test |
+| `app/release/` | Packs, installs and updates the Linux app |
 | `docs/` | Docs |
 
 Keep this table current as the code grows.
