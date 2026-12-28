@@ -1,0 +1,78 @@
+// Written by Tierra. Your changes here are lost.
+declare module "tierra" {
+  /** A number, or a formula such as "rod + 0.2" that the part keeps. */
+  export type Size = number | string;
+  export type Edges = "vertical" | "top" | "bottom" | "all";
+  export type Material = "PLA" | "PETG" | "TPU" | "ABS" | "ASA" | "Aluminum" | "Steel";
+  export type Shape =
+    | { kind: "rect"; x: Size; y: Size; w: Size; h: Size; r?: Size; inside?: boolean }
+    | { kind: "circle"; x: Size; y: Size; d: Size; inside?: boolean };
+  type Look = { material?: Material; color?: string; at?: [Size, Size, Size] };
+  type Place = { x?: Size; y?: Size; z?: Size };
+
+  export interface Part {
+    readonly id: string;
+    readonly name: string;
+    readonly material: Material;
+    readonly color: string;
+    /** mm */
+    readonly size: [number, number, number];
+    /** mm³ */
+    readonly volume: number;
+    hole(def: { x?: Size; y?: Size; diameter: Size }): Part;
+    fillet(def: { edges?: Edges; radius: Size }): Part;
+    chamfer(def: { edges?: Edges; size: Size }): Part;
+    shell(def: { open?: "top" | "bottom"; thickness: Size }): Part;
+    extrude(def: { shapes: Shape[]; from?: Size; depth: Size }): Part;
+    cut(def: { shapes: Shape[]; from?: Size; depth: Size }): Part;
+    move(x: Size, y?: Size, z?: Size): Part;
+    set(def: { name?: string; material?: Material; color?: string }): Part;
+    remove(): void;
+  }
+
+  export interface Studio {
+    /** `size` is width (X), depth (Y) and height (Z). x and y are the center, z the bottom. */
+    box(name: string, def: Look & Place & { size: [Size, Size, Size]; radius?: Size }): Part;
+    cylinder(name: string, def: Look & Place & { diameter: Size; height: Size }): Part;
+    extrude(name: string, def: Look & { shapes: Shape[]; from?: Size; depth: Size }): Part;
+  }
+
+  export interface Context {
+    studio: Studio;
+    parts: Part[];
+    /** The part that was right-clicked. */
+    part?: Part;
+    selection: { parts(): Part[] };
+    variables: { get(name: string): number; set(name: string, value: Size): void };
+    /** The number behind a formula. */
+    value(formula: Size): number;
+    ui: { message(text: string): void };
+  }
+
+  interface Param<T> {
+    readonly value?: T;
+  }
+  export function length(start: Size): Param<string>;
+  export function count(start: number): Param<number>;
+  export function text(start: string): Param<string>;
+  export function choice<const T extends string>(options: readonly T[]): Param<T>;
+
+  type Values<P> = { [K in keyof P]: P[K] extends Param<infer T> ? T : never };
+  export interface Action {
+    readonly kind: "action";
+  }
+  export interface Menu {
+    readonly kind: "menu";
+  }
+  export const separator: { readonly kind: "separator" };
+
+  export function action<P extends Record<string, Param<unknown>>>(def: {
+    name: string;
+    /** Where an action on its own shows: the top bar, or on right-click of a part. */
+    where?: "bar" | "part";
+    params?: P;
+    enabled?: (context: Context) => boolean;
+    run(context: Context, params: Values<P>): void;
+  }): Action;
+  export function menu(def: { name: string; where?: "bar" | "part"; items: (Action | Menu | typeof separator)[] }): Menu;
+}

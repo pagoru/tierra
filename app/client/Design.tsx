@@ -1,8 +1,9 @@
 /** Parts, their features, and everything that can be changed about them. */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Act } from "./App";
 import { api, type Edges, type Extrude, type Feature, type Part, type Snapshot, type View } from "./api";
 import { icons } from "./icons";
+import { PartMenu, type At, type Start } from "./Scripts";
 import { shownOf } from "./scene";
 import { Sketch } from "./Sketch";
 import { Choice, Field, number } from "./ui";
@@ -33,11 +34,15 @@ function summary(f: Feature) {
 /** The sketch that is open: of a new part, a new feature, or feature `index` of a part. */
 type Sketching = { part?: Part; index?: number };
 
-export function Design({ open, act, onSketching }: { open: Snapshot; act: Act; onSketching: (on: boolean) => void }) {
+type Props = { open: Snapshot; act: Act; onSketching: (on: boolean) => void; start: Start; onError: (why: string) => void };
+
+export function Design({ open, act, onSketching, start: run, onError }: Props) {
   const { document } = open;
   const [picked, setPicked] = useState<string>();
   const [hidden, setHidden] = useState(new Set<string>());
   const [sketching, setSketching] = useState<Sketching>();
+  const [menu, setMenu] = useState<At>();
+  const closeMenu = useCallback(() => setMenu(undefined), []);
   const shown = useMemo(() => shownOf(document, open.parts, hidden, picked), [document, open.parts, hidden, picked]);
   const part = document.parts.find((p) => p.id === picked);
   const view = open.parts.find((v) => v.id === picked);
@@ -92,7 +97,15 @@ export function Design({ open, act, onSketching }: { open: Snapshot; act: Act; o
           const failed = open.parts.find((v) => v.id === p.id)?.failure;
           const off = hidden.has(p.id);
           return (
-            <div key={p.id} className={p.id === picked ? "item on" : "item"}>
+            <div
+              key={p.id}
+              className={p.id === picked ? "item on" : "item"}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setPicked(p.id);
+                setMenu({ x: e.clientX, y: e.clientY, part: p.id });
+              }}
+            >
               <button className="grow" title={failed?.why} onClick={() => setPicked(p.id)}>
                 <span className="swatch" style={{ background: p.color }} />
                 <span className="cut">{p.name}</span>
@@ -115,6 +128,7 @@ export function Design({ open, act, onSketching }: { open: Snapshot; act: Act; o
         {!count && <p className="dim">No parts yet. Start one with a sketch.</p>}
         <VariableList variables={document.variables} act={act} />
       </aside>
+      {menu && <PartMenu key={`${menu.part} ${menu.x} ${menu.y}`} id={open.id} at={menu} start={run} close={closeMenu} onError={onError} />}
       <View3D shown={shown} onPick={setPicked} hint={count ? "Click a part to select it. Drag to orbit, right-drag to pan." : "Your parts show up here."} />
       <aside className="side right card">
         {part && view
