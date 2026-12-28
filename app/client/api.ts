@@ -84,6 +84,7 @@ export type Call = { file: string; path: number[]; values: Record<string, string
 
 export type Sources = { files: { name: string; text: string }[]; types: string };
 
+<<<<<<< HEAD
 export type Point = [number, number, number];
 export type ViewItem =
   | ScriptAction
@@ -103,6 +104,9 @@ export const api = {
   scriptViews: (id: string, tab: string, part: string | null, states: Record<string, unknown>) => invoke<Views>("script_views", { id, tab, part, states }),
   viewEvent: (id: string, seen: string, event: ViewEvent) =>
     invoke<{ snapshot: Snapshot | null; state: unknown; messages: string[] }>("view_event", { id, seen, event }),
+=======
+export const api = {
+>>>>>>> origin/master
   scriptSources: (id: string) => invoke<Sources>("script_sources", { id }),
   writeScript: (id: string, seen: string, name: string, text: string | null) => invoke<Snapshot>("write_script", { id, seen, name, text }),
   scripts: (id: string, part: string | null) => invoke<Menus>("scripts", { id, part }),

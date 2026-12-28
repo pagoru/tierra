@@ -239,6 +239,7 @@ export function App() {
               {open.branches.includes("main") && <button onClick={() => void step((now) => api.switch(now!.id, "main"))}>Back to main</button>}
             </div>
           )}
+<<<<<<< HEAD
           <ViewsContext.Provider value={views}>
             <main key={open.id}>
               {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onError={setError} />}
@@ -258,6 +259,25 @@ export function App() {
               )}
             </main>
           </ViewsContext.Provider>
+=======
+          <main key={open.id}>
+            {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onError={setError} />}
+            {tab === "Code" && (
+              <Code open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
+            )}
+            {tab === "Assembly" && <Assembly open={open} act={act} />}
+            {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}
+            {tab === "History" && (
+              <Viewing open={open}>
+                <History
+                  open={open}
+                  onVersion={openChange}
+                  onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
+                />
+              </Viewing>
+            )}
+          </main>
+>>>>>>> origin/master
         </>
       ) : (
         <>

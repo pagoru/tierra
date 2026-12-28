@@ -8,8 +8,13 @@ use std::sync::Mutex;
 use tauri::State;
 use tierra_cad::command::Command;
 use tierra_cad::model::{Document, MATERIALS, View};
+<<<<<<< HEAD
 use tierra_cad::project::{Card, Format, Happening, Home, Scripted, Snapshot};
 use tierra_cad::script::{Call, Event, Menus, Sources, Views};
+=======
+use tierra_cad::project::{Card, Format, Home, Scripted, Snapshot};
+use tierra_cad::script::{Call, Menus, Sources};
+>>>>>>> origin/master
 use tierra_cad::settings::{Settings, Stored};
 use tierra_cad::steps::Area;
 use tierra_cad::update::{Latest, Updates};
@@ -62,6 +67,7 @@ fn start_scripts(app: State<App>, id: String) -> Reply<String> {
 }
 
 #[tauri::command(async)]
+<<<<<<< HEAD
 fn script_views(
     app: State<App>,
     id: String,
@@ -78,6 +84,8 @@ fn view_event(app: State<App>, id: String, seen: String, event: Event) -> Reply<
 }
 
 #[tauri::command(async)]
+=======
+>>>>>>> origin/master
 fn script_sources(app: State<App>, id: String) -> Reply<Sources> {
     app.with(|h| h.script_sources(&id))
 }
@@ -193,8 +201,11 @@ fn main() {
             scripts,
             start_scripts,
             run_script,
+<<<<<<< HEAD
             script_views,
             view_event,
+=======
+>>>>>>> origin/master
             script_sources,
             write_script,
             roll,

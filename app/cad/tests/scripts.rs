@@ -118,6 +118,7 @@ fn saving_a_script_is_a_commit_outside_the_design_history() {
     assert!(home.script_sources(&id).unwrap().files.is_empty());
     assert_eq!(c.versions[0].message, "Delete script a.ts");
 }
+<<<<<<< HEAD
 
 #[test]
 fn a_view_shows_on_the_3d_view_and_its_controls_work() {
@@ -151,3 +152,5 @@ fn a_view_shows_on_the_3d_view_and_its_controls_work() {
     let counted = home.view_event(&id, &b.position.hash, &event(&[0, 1], "")).unwrap();
     assert_eq!(counted.messages, ["2 parts"]);
 }
+=======
+>>>>>>> origin/master
