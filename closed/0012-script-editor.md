@@ -1,12 +1,12 @@
 ---
 id: "0012"
 type: feature
-status: in-progress
+status: done
 priority: p1
 area: app
 summary: Edit scripts inside Tierra, with types and errors
 assignee: "claude"
-resolution: ""
+resolution: "PR #9"
 created: 2026-12-28
 ---
 
