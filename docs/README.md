@@ -6,6 +6,8 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | --- | --- |
 | [info.md](info.md) | Project overview |
 | [plan/](plan/README.md) | Decisions and features |
+| [printer.md](printer.md) | Printer plan and firmware options |
+| [klipper.md](klipper.md) | Klipper notes and integration |
 | [development.md](development.md) | Run, test, code layout |
 | [agents.md](agents.md) | Rules for agents |
 | [issues.md](issues.md) | The `issues` branch |
