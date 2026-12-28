@@ -1,0 +1,19 @@
+# Docs index
+
+Start here. Every doc lives under `/docs` and is linked from an index.
+
+| Doc | What it covers |
+| --- | --- |
+| [info.md](info.md) | Project overview |
+| [plan/](plan/README.md) | Decisions and features |
+| [development.md](development.md) | Run, test, code layout |
+| [agents.md](agents.md) | Rules for agents |
+| [issues.md](issues.md) | The `issues` branch |
+| [pull-requests.md](pull-requests.md) | Branches, PRs, commits |
+| [git-hygiene.md](git-hygiene.md) | Safe git habits |
+| [releases.md](releases.md) | Canary and stable releases, CI |
+| [docs-guidelines.md](docs-guidelines.md) | How to write and organize docs |
+
+## Adding a folder
+
+When a topic needs several docs, create a subfolder with its own `README.md` index and link it above.
