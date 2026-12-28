@@ -7,4 +7,5 @@ pub mod repo;
 pub mod settings;
 pub mod solid;
 mod spawn;
+pub mod update;
 pub mod value;

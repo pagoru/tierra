@@ -41,7 +41,7 @@ export function UpdatePanel({ channel }: { channel: string }) {
             {latest.changes.map((c) => (
               <div className={c.new ? "option modified" : "option"} key={c.subject}>
                 <span>{c.subject}</span>
-                <span className="dim">{c.new && "new · "}{new Date(c.when * 1000).toLocaleDateString("en-US")}</span>
+                <span className="dim">{c.new && "new · "}{new Date(c.when).toLocaleDateString("en-US")}</span>
               </div>
             ))}
           </div>

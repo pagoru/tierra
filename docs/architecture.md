@@ -18,6 +18,8 @@ app/client (React, three.js) -> app/core (Tauri) -> app/cad (Rust) -> OpenCascad
 | `repo.rs` | Runs `git` |
 | `spawn.rs` | Starts other programs without the AppImage's own libraries |
 | `project.rs` | The projects folder and exports |
+| `settings.rs` | The person's [settings](settings.md) |
+| `update.rs` | What is installed, what is newer |
 
 ## A project
 

@@ -9,6 +9,7 @@ use tierra_cad::command::Command;
 use tierra_cad::model::{Document, MATERIALS, View};
 use tierra_cad::project::{Card, Format, Home, Snapshot};
 use tierra_cad::settings::{Settings, Stored};
+use tierra_cad::update::{Latest, Updates};
 use tierra_cad::value::{Variables, eval};
 
 /// One at a time: two changes to the same repo must not cross.
@@ -83,6 +84,34 @@ fn set_setting(settings: State<Mutex<Settings>>, key: String, value: Option<serd
     settings.lock().unwrap_or_else(|e| e.into_inner()).set(&key, value)
 }
 
+#[tauri::command]
+fn update_installed(updates: State<Updates>) -> String {
+    updates.installed()
+}
+
+/// Whether a newer version replaced this one while it was running.
+#[tauri::command]
+fn update_ready(updates: State<Updates>) -> bool {
+    updates.ready()
+}
+
+#[tauri::command(async)]
+fn update_check(updates: State<Updates>, channel: String) -> Reply<Latest> {
+    updates.check(&channel)
+}
+
+#[tauri::command(async)]
+fn update_start(updates: State<Updates>, channel: String) -> Reply<()> {
+    updates.start(&channel)
+}
+
+#[tauri::command]
+fn update_restart(app: tauri::AppHandle, updates: State<Updates>) -> Reply<()> {
+    updates.reopen()?;
+    app.exit(0);
+    Ok(())
+}
+
 /// The numbers behind typed values, for the sketch on screen.
 #[tauri::command]
 fn evaluate(variables: Variables, values: Vec<String>) -> Vec<Reply<f64>> {
@@ -100,6 +129,7 @@ fn main() {
     tauri::Builder::default()
         .manage(App(Mutex::new(home)))
         .manage(Mutex::new(preferences))
+        .manage(Updates::find())
         .invoke_handler(tauri::generate_handler![
             projects,
             preview,
@@ -114,7 +144,12 @@ fn main() {
             evaluate,
             materials,
             settings,
-            set_setting
+            set_setting,
+            update_installed,
+            update_ready,
+            update_check,
+            update_start,
+            update_restart
         ])
         .run(tauri::generate_context!())
         .expect("Tierra could not start");

@@ -14,6 +14,11 @@
 }
 .settings > .close { position: absolute; top: 8px; right: 8px; justify-content: center; width: 28px; padding: 0; }
 .settings nav { display: flex; flex: none; flex-direction: column; gap: 2px; width: 200px; padding: 10px; }
+.settings .query { display: flex; flex: none; align-items: center; gap: 8px; margin-bottom: 4px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--input); color: var(--dim); }
+.settings .query:focus-within { border-color: var(--accent); }
+.settings .query svg { flex: none; }
+.settings .query input { flex: 1; width: 0; padding: 0; border: 0; outline: none; background: none; color: var(--text); }
+.settings .none { margin-top: 48px; text-align: center; }
 .settings h4 { margin: 6px 10px 4px; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
 .settings nav button { flex: none; padding: 4px 10px; }
 .settings nav button.on { background: var(--selection); color: var(--strong); }
@@ -46,4 +51,4 @@
 .sample span { flex: 3; border-radius: calc(var(--radius) / 2); background: var(--island); }
 .sample span:first-child { flex: 1; }
 .settings h3 { margin: 18px 0 8px; color: var(--dim); font-size: 13px; }
-.settings .page > .group + .group { margin-top: 16px; }
+.settings .page section > .group + .group { margin-top: 16px; }

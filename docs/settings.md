@@ -1,0 +1,30 @@
+# Settings
+
+Open them with the gear, Ctrl+, or the search. Changes apply at once, and each can be reset.
+
+## The file
+
+`~/.config/tierra/settings.json` (`$XDG_CONFIG_HOME/tierra`, or `TIERRA_SETTINGS`). The folder is a git repo: each change is a commit. A file with a mistake is reported and never overwritten.
+
+| Key | Values (default first) |
+| --- | --- |
+| `appearance.theme` | `darcula`, `dark`, `light` |
+| `appearance.cornerRadius` | `8` (0 to 14) |
+| `appearance.glow` | `true` |
+| `parts.material` | `PLA`, or another material |
+| `update.auto` | `true` |
+| `update.channel` | `stable`, `canary` |
+
+Add one in `app/client/settings/schema.ts`: the dialog and both searches follow.
+
+## Themes
+
+Brisa's Islands Darcula, Dark and Light with a green accent, in `app/client/theme.css`. Take colors from there, never from a component.
+
+## Window
+
+As in Brisa: the window is transparent, and the page rounds its corners (the card radius plus the gap) and draws a 1 px border that takes the glow's color. It is square when maximized or full screen (`app/client/roundedWindow.ts`). Without a compositor the corners show black.
+
+## Search
+
+The magnifier or Shift twice finds projects, the open project's parts, actions and settings (`app/client/Search.tsx`). The settings dialog has a search of its own.

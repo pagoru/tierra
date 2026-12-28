@@ -9,6 +9,17 @@ import { UpdatePanel } from "./UpdatePanel";
 export function Settings({ start, onClose }: { start?: string; onClose: () => void }) {
   const state = useSettings();
   const [page, setPage] = useState<string>(start ?? pages[0].id);
+  const [query, setQuery] = useState("");
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const searching = words.length > 0;
+  /** A setting fits when each word is in its name, description or key, or in the name of its page. */
+  const found = (id: string) =>
+    keys.filter((key) => {
+      const { label, description } = definition(key);
+      const text = `${label} ${description} ${key} ${pages.find((p) => p.id === id)!.label}`.toLowerCase();
+      return key.startsWith(`${id}.`) && words.every((word) => text.includes(word));
+    });
+  const shown = pages.filter(({ id }) => (searching ? found(id).length > 0 : id === page));
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     void reload();
@@ -22,9 +33,22 @@ export function Settings({ start, onClose }: { start?: string; onClose: () => vo
       <div className="settings" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} ref={dialog}>
         <button className="close" title="Close (Esc)" aria-label="Close" onClick={onClose}>{icons.close}</button>
         <nav>
+          <label className="query">
+            {icons.search}
+            <input
+              placeholder="Search settings"
+              aria-label="Search settings"
+              spellCheck={false}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && query && (setQuery(""), e.stopPropagation())}
+            />
+          </label>
           <h4>Tierra</h4>
           {pages.map(({ id, label }) => (
-            <button key={id} className={id === page ? "on" : ""} onClick={() => setPage(id)}>{label}</button>
+            <button key={id} className={!searching && id === page ? "on" : ""} disabled={searching && !found(id).length} onClick={() => (setQuery(""), setPage(id))}>
+              {label}
+            </button>
           ))}
           <p className="file">
             {state.path}
@@ -32,12 +56,17 @@ export function Settings({ start, onClose }: { start?: string; onClose: () => vo
           </p>
         </nav>
         <div className="page">
-          <h2>{pages.find((p) => p.id === page)!.label}</h2>
           {state.error && <p className="bad">{state.error}</p>}
-          {page === "update" && <UpdatePanel channel={state.used["update.channel"]} />}
-          <div className="group">
-            {keys.filter((key) => key.startsWith(`${page}.`)).map((key) => <Row key={key} name={key} state={state} />)}
-          </div>
+          {!shown.length && <p className="dim none">No settings match “{query}”</p>}
+          {shown.map(({ id, label }) => (
+            <section key={id}>
+              <h2>{label}</h2>
+              {!searching && id === "update" && <UpdatePanel channel={state.used["update.channel"]} />}
+              <div className="group">
+                {found(id).map((key) => <Row key={key} name={key} state={state} />)}
+              </div>
+            </section>
+          ))}
         </div>
       </div>
     </div>
