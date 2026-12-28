@@ -34,9 +34,11 @@ function summary(f: Feature) {
 /** The sketch that is open: of a new part, a new feature, or feature `index` of a part. */
 type Sketching = { part?: Part; index?: number };
 
-export function Design({ open, act }: { open: Snapshot; act: Act }) {
+export function Design({ open, act, goto }: { open: Snapshot; act: Act; goto?: { part: string } }) {
   const { document } = open;
   const [picked, setPicked] = useState<string>();
+  // Chosen in the search.
+  useEffect(() => void (goto && setPicked(goto.part)), [goto]);
   const [hidden, setHidden] = useState(new Set<string>());
   const [sketching, setSketching] = useState<Sketching>();
   const shown = useMemo(() => shownOf(document, open.parts, hidden, picked), [document, open.parts, hidden, picked]);

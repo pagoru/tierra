@@ -2,6 +2,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useState } from "react";
 import type { Card, Snapshot } from "./api";
+import { restart, useUpdateReady } from "./updates";
 import { icons, logo } from "./icons";
 import { Badge, Dropdown } from "./ui";
 
@@ -19,18 +20,26 @@ function WindowControls() {
   );
 }
 
-function Gear({ onClick }: { onClick: () => void }) {
-  return <button title="Settings (Ctrl+,)" aria-label="Settings" onClick={onClick}>{icons.settings}</button>;
+/** What both title bars end with, before the window buttons. */
+function Tools({ onSearch, onSettings }: { onSearch: () => void; onSettings: () => void }) {
+  const updated = useUpdateReady();
+  return (
+    <>
+      {updated && <button className="updated" title="A new version is installed" onClick={() => void restart()}>Updated, restart to apply</button>}
+      <button title="Search (Shift Shift)" aria-label="Search" onClick={onSearch}>{icons.search}</button>
+      <button title="Settings (Ctrl+,)" aria-label="Settings" onClick={onSettings}>{icons.settings}</button>
+    </>
+  );
 }
 
-export function WelcomeBar({ onNew, onSettings }: { onNew: () => void; onSettings: () => void }) {
+export function WelcomeBar({ onNew, ...tools }: { onNew: () => void; onSearch: () => void; onSettings: () => void }) {
   return (
     <header className="titlebar" data-tauri-drag-region>
       {logo}
       <strong>Tierra</strong>
       <div className="location" data-tauri-drag-region />
       <button onClick={onNew}>{icons.plus}New project</button>
-      <Gear onClick={onSettings} />
+      <Tools {...tools} />
       <WindowControls />
     </header>
   );
@@ -47,6 +56,7 @@ type Props = {
   onBranch: (name: string) => void;
   onNewBranch: (name: string) => void;
   onUndo: () => void;
+  onSearch: () => void;
   onSettings: () => void;
 };
 
@@ -98,7 +108,7 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
         {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => on.onTab(t)}>{t}</button>)}
       </nav>
       <button title={open.undo ? `Undo: ${open.undo}` : "Nothing to undo"} aria-label="Undo" disabled={!open.undo} onClick={on.onUndo}>{icons.undo}</button>
-      <Gear onClick={on.onSettings} />
+      <Tools onSearch={on.onSearch} onSettings={on.onSettings} />
       <WindowControls />
     </header>
   );

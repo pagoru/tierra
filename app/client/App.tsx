@@ -3,9 +3,12 @@ import { api, type Card, type Command, type Snapshot } from "./api";
 import { Design } from "./Design";
 import { History } from "./History";
 import { Print } from "./Print";
+import { Search, useDoubleShift, type Item } from "./Search";
 import { shownOf } from "./scene";
+import { definition, keys } from "./settings/schema";
 import { Settings } from "./settings/Settings";
-import { TitleBar, WelcomeBar, type Tab } from "./TitleBar";
+import { update } from "./settings/store";
+import { TABS, TitleBar, WelcomeBar, type Tab } from "./TitleBar";
 import { View3D } from "./View3D";
 import { Welcome } from "./Welcome";
 
@@ -17,7 +20,10 @@ export function App() {
   const [creating, setCreating] = useState(false);
   const [tab, setTab] = useState<Tab>("Design");
   const [error, setError] = useState("");
-  const [preferences, setPreferences] = useState(false);
+  /** The settings page that is open, if any. */
+  const [preferences, setPreferences] = useState<string>();
+  const [searching, setSearching] = useState(false);
+  const [goto, setGoto] = useState<{ part: string }>();
   const latest = useRef<Snapshot>(undefined);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -78,12 +84,32 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === ",") {
         e.preventDefault();
-        setPreferences(true);
+        setPreferences("appearance");
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
+
+  useDoubleShift(() => !preferences && setSearching(true));
+
+  /** All that the search finds, made when it opens. */
+  const items = (): Item[] => [
+    ...projects.map((p) => ({ kind: "Projects", name: p.name, detail: p.description, run: () => enter(p.id) })),
+    ...(open?.document.parts ?? []).map((p) => ({ kind: "Parts", name: p.name, detail: p.material, run: () => (setTab("Design"), setGoto({ part: p.id })) })),
+    { kind: "Actions", name: "New project", run: () => home(true) },
+    ...(open
+      ? [
+          { kind: "Actions", name: "All projects", run: () => home(false) },
+          ...TABS.map((t) => ({ kind: "Actions", name: `Go to ${t}`, run: () => setTab(t) })),
+          ...(open.undo ? [{ kind: "Actions", name: "Undo", detail: open.undo, run: undo }] : []),
+        ]
+      : []),
+    ...Object.entries({ darcula: "Islands Darcula", dark: "Islands Dark", light: "Islands Light" }).map(([id, name]) => (
+      { kind: "Actions", name: `Theme: ${name}`, run: () => update("appearance.theme", id) })),
+    { kind: "Actions", name: "Check for updates", run: () => setPreferences("update") },
+    ...keys.map((k) => ({ kind: "Settings", name: definition(k).label, detail: definition(k).description, run: () => setPreferences(k.split(".")[0]) })),
+  ];
 
   return (
     <div className="app">
@@ -100,10 +126,11 @@ export function App() {
             onBranch={(name) => void step((now) => api.switch(now!.id, name))}
             onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
             onUndo={undo}
-            onSettings={() => setPreferences(true)}
+            onSettings={() => setPreferences("appearance")}
+            onSearch={() => setSearching(true)}
           />
           <main key={open.id}>
-            {tab === "Design" && <Design open={open} act={act} />}
+            {tab === "Design" && <Design open={open} act={act} goto={goto} />}
             {tab === "Assembly" && (
               <Viewing open={open}>
                 <aside className="side right card">
@@ -126,7 +153,7 @@ export function App() {
         </>
       ) : (
         <>
-          <WelcomeBar onNew={() => setCreating(true)} onSettings={() => setPreferences(true)} />
+          <WelcomeBar onNew={() => setCreating(true)} onSettings={() => setPreferences("appearance")} onSearch={() => setSearching(true)} />
           <main>
             <Welcome
               projects={projects}
@@ -138,7 +165,8 @@ export function App() {
           </main>
         </>
       )}
-      {preferences && <Settings onClose={() => setPreferences(false)} />}
+      {preferences && <Settings start={preferences} onClose={() => setPreferences(undefined)} />}
+      {searching && <Search items={items()} onClose={() => setSearching(false)} />}
       {error && (
         <div className="toast" role="alert">
           <span>{error}</span>

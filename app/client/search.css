@@ -1,0 +1,9 @@
+.search-backdrop { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: #0004; }
+.search { display: flex; flex-direction: column; gap: 6px; width: min(640px, 92vw); max-height: 60vh; padding: 8px; border: 1px solid var(--edge); border-radius: calc(var(--radius) + 4px); background: var(--raised); box-shadow: 0 16px 48px #0008; }
+.search label { display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--input); }
+.search label input { flex: 1; height: 34px; padding: 0; border: 0; outline: none; background: none; }
+.search .found { display: flex; flex-direction: column; overflow: auto; }
+.search .found button { flex: none; gap: 10px; }
+.search .found button.on { background: var(--selection); }
+.search .found p { padding: 8px; }
+.titlebar button.updated { background: var(--button); color: #fff; }

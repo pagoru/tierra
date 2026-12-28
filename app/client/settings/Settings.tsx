@@ -4,10 +4,11 @@ import { api } from "../api";
 import { icons } from "../icons";
 import { definition, keys, pages, type Key } from "./schema";
 import { reload, update, useSettings, type State } from "./store";
+import { UpdatePanel } from "./UpdatePanel";
 
-export function Settings({ onClose }: { onClose: () => void }) {
+export function Settings({ start, onClose }: { start?: string; onClose: () => void }) {
   const state = useSettings();
-  const [page, setPage] = useState<string>(pages[0].id);
+  const [page, setPage] = useState<string>(start ?? pages[0].id);
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     void reload();
@@ -33,6 +34,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
         <div className="page">
           <h2>{pages.find((p) => p.id === page)!.label}</h2>
           {state.error && <p className="bad">{state.error}</p>}
+          {page === "update" && <UpdatePanel channel={state.used["update.channel"]} />}
           <div className="group">
             {keys.filter((key) => key.startsWith(`${page}.`)).map((key) => <Row key={key} name={key} state={state} />)}
           </div>
@@ -86,6 +88,12 @@ function Control({ name, value }: { name: Key; value: string | number | boolean 
             </button>
           ))}
         </div>
+      );
+    case "choice":
+      return (
+        <select aria-label={it.label} value={String(value)} onChange={(e) => update(name, e.target.value)}>
+          {Object.entries(it.options).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
       );
     case "material":
       return (

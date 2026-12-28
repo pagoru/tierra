@@ -45,3 +45,5 @@
 .sample { display: flex; gap: 4px; height: 56px; padding: 4px; border-radius: var(--radius); background: var(--window); }
 .sample span { flex: 3; border-radius: calc(var(--radius) / 2); background: var(--island); }
 .sample span:first-child { flex: 1; }
+.settings h3 { margin: 18px 0 8px; color: var(--dim); font-size: 13px; }
+.settings .page > .group + .group { margin-top: 16px; }

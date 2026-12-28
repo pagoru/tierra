@@ -5,6 +5,7 @@ import { loadSettings } from "./settings/store";
 import "./theme.css";
 import "./app.css";
 import "./settings/settings.css";
+import "./search.css";
 
 watchRoundedWindow();
 
