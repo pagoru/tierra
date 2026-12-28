@@ -15,6 +15,7 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [git-hygiene.md](git-hygiene.md) | Safe git habits |
 | [releases.md](releases.md) | Canary and stable releases, CI |
 | [docs-guidelines.md](docs-guidelines.md) | How to write and organize docs |
+| [logo.md](logo.md) | Logo files and rules |
 
 ## Adding a folder
 
