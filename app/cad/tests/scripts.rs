@@ -33,7 +33,7 @@ fn the_examples_add_menus_and_one_run_is_one_commit() {
     home.start_scripts(&id).unwrap();
     let listed = home.scripts(&id, None).unwrap();
     assert!(listed.errors.is_empty(), "{:?}", listed.errors);
-    assert_eq!(listed.menus.len(), 2);
+    assert_eq!(listed.menus.len(), 3);
     let Entry::Menu { items, .. } = &listed.menus[0].entry else { panic!() };
     let Entry::Action { params, .. } = &items[0] else { panic!() };
     assert_eq!(params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["total", "outer", "hole", "height", "material"]);
@@ -117,4 +117,37 @@ fn saving_a_script_is_a_commit_outside_the_design_history() {
     let c = home.write_script(&id, &b.position.hash, "a.ts", None).unwrap();
     assert!(home.script_sources(&id).unwrap().files.is_empty());
     assert_eq!(c.versions[0].message, "Delete script a.ts");
+}
+
+#[test]
+fn a_view_shows_on_the_3d_view_and_its_controls_work() {
+    let Place(home, _) = &place("view");
+    let id = home.create("P", "").unwrap();
+    home.start_scripts(&id).unwrap();
+    let a = home.open(&id).unwrap();
+    let b = home.run_script(&id, &a.position.hash, &call("my-tools.ts", &[0], &[("total", "2")], None)).unwrap().snapshot;
+    let part = b.parts[1].id.clone();
+    let shown = home.script_views(&id, "design", Some(&part), &Default::default()).unwrap();
+    assert!(shown.errors.is_empty(), "{:?}", shown.errors);
+    let items = shown.views[0].items.as_array().unwrap();
+    // The panel and the width of the picked spacer.
+    assert_eq!((items.len(), items[1]["text"].as_str()), (2, Some("10 mm")));
+    assert!(home.script_views(&id, "print", None, &Default::default()).unwrap().views.is_empty());
+
+    let event = |path: &[usize], value: &str| tierra_cad::script::Event {
+        file: "sizes.ts".into(),
+        path: path.to_vec(),
+        value: value.into(),
+        values: Default::default(),
+        part: None,
+        state: serde_json::Value::Null,
+    };
+    let on = home.view_event(&id, &b.position.hash, &event(&[0, 0], "true")).unwrap();
+    assert!(on.snapshot.is_none());
+    assert_eq!(on.state["names"], true);
+    let states = HashMap::from([("sizes.ts".to_string(), on.state)]);
+    let named = home.script_views(&id, "design", None, &states).unwrap();
+    assert_eq!(named.views[0].items.as_array().unwrap().len(), 3);
+    let counted = home.view_event(&id, &b.position.hash, &event(&[0, 1], "")).unwrap();
+    assert_eq!(counted.messages, ["2 parts"]);
 }

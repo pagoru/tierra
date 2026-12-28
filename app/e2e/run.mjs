@@ -211,6 +211,16 @@ try {
   console.log("ok: the editor shows a type error");
   await shot("code-error");
   await click(".code button", "Discard");
+
+  await click("[role=tab]", "Design");
+  await click(".item button", "Spacer 1");
+  await text("10 mm");
+  await click(".panel label", "Names");
+  await until("a name on the part", () => js("return [...document.querySelectorAll('.anchored')].some((e) => e.innerText === 'Spacer 2')"));
+  await click(".panel button", "Count the parts");
+  await text("3 parts");
+  console.log("ok: a script view draws sizes and names, and its buttons work");
+  await shot("script-view");
   same(git("status", "--porcelain"), "", "the repo is clean at the end");
   await click(".titlebar .dropdown button", "Z axis");
   await shot("project-menu");

@@ -19,6 +19,8 @@ declare module "tierra" {
     readonly size: [number, number, number];
     /** mm³ */
     readonly volume: number;
+    /** Where it stands, in mm. */
+    readonly box: { min: Point; max: Point; center: Point; top: Point };
     hole(def: { x?: Size; y?: Size; diameter: Size }): Part;
     fillet(def: { edges?: Edges; radius: Size }): Part;
     chamfer(def: { edges?: Edges; size: Size }): Part;
@@ -29,6 +31,8 @@ declare module "tierra" {
     set(def: { name?: string; material?: Material; color?: string }): Part;
     remove(): void;
   }
+
+  export type Point = [number, number, number];
 
   export interface Studio {
     /** `size` is width (X), depth (Y) and height (Z). x and y are the center, z the bottom. */
@@ -75,4 +79,26 @@ declare module "tierra" {
     run(context: Context, params: Values<P>): void;
   }): Action;
   export function menu(def: { name: string; where?: "bar" | "part"; items: (Action | Menu | typeof separator)[] }): Menu;
+
+  export type Tab = "design" | "assembly" | "print";
+  export interface Item {
+    readonly kind: "panel" | "label" | "dimension" | "pin";
+  }
+  export interface Control {
+    readonly kind: "slider" | "toggle";
+  }
+  export function view<S extends object>(def: {
+    name: string;
+    /** Design and Assembly by default. */
+    tabs?: Tab[];
+    /** Kept while the app is open. Change it in onChange. */
+    state?: S;
+    show(context: Context & { state: S }): Item[];
+  }): { readonly kind: "view" };
+  export function panel(def: { title?: string; corner?: "top-left" | "top-right" | "bottom-left" | "bottom-right"; items: (Action | Control | string)[] }): Item;
+  export function label(def: { at: Point | Part; text: string }): Item;
+  export function dimension(def: { from: Point | Part; to: Point | Part; text?: string }): Item;
+  export function pin(def: { at: Point | Part; action: Action }): Item;
+  export function slider(def: { label: string; min: number; max: number; value: number; onChange(value: number, project: Context): void }): Control;
+  export function toggle(def: { label: string; value: boolean; onChange(on: boolean, project: Context): void }): Control;
 }

@@ -43,3 +43,13 @@ Parameters are `length`, `count`, `text` and `choice`; a form asks for them befo
 ## Not built yet
 
 Tools shared by all projects, panels and buttons on the 3D view, and feature, assembly and motion scripts.
+
+## Views
+
+`view({ name, tabs, state, show })` draws on the 3D view of Design and Assembly. `show` reads the project and `state` and returns:
+
+- `panel({ title, corner, items })`: text, actions, `slider()` and `toggle()`
+- `label({ at, text })`, `dimension({ from, to, text })`, `pin({ at, action })`. `at` is a point or a part.
+
+`onChange` may change `state` (kept while the app is open) or the project (one commit). The Scripts menu turns a view on and off. See `sizes.ts`.
+

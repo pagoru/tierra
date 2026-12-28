@@ -3,7 +3,7 @@
 use crate::command::Command;
 use crate::model::{Built, Document, FORMAT, View};
 use crate::repo::{FILE, Position, Repo, Tag, Version};
-use crate::script::{self, Call, Menus, Sources};
+use crate::script::{self, Call, Event, Menus, Sources, Views};
 use crate::solid::Solid;
 use crate::steps::{Area, Steps, Trail};
 use serde::Serialize;
@@ -54,6 +54,14 @@ pub struct Snapshot {
 #[derive(Serialize)]
 pub struct Scripted {
     pub snapshot: Snapshot,
+    pub messages: Vec<String>,
+}
+
+/// A project after something in a script's view. No snapshot: the project did not change.
+#[derive(Serialize)]
+pub struct Happening {
+    pub snapshot: Option<Snapshot>,
+    pub state: serde_json::Value,
     pub messages: Vec<String>,
 }
 
@@ -263,6 +271,34 @@ impl Home {
     pub fn scripts(&self, id: &str, part: Option<&str>) -> Result<Menus, String> {
         let dir = self.dir(id)?;
         Ok(script::list(&dir, &read(&dir)?, part))
+    }
+
+    /// What the scripts draw on the 3D view of `tab`.
+    pub fn script_views(
+        &self,
+        id: &str,
+        tab: &str,
+        part: Option<&str>,
+        states: &HashMap<String, serde_json::Value>,
+    ) -> Result<Views, String> {
+        let dir = self.dir(id)?;
+        Ok(script::views(&dir, &read(&dir)?, tab, part, states))
+    }
+
+    pub fn view_event(&self, id: &str, seen: &str, event: &Event) -> Result<Happening, String> {
+        let dir = self.dir(id)?;
+        let repo = Repo::new(&dir);
+        unchanged(&repo, seen)?;
+        let before = read(&dir)?;
+        let done = script::event(&dir, &before, event)?;
+        let after = done.ran.document;
+        let mut snapshot = None;
+        if after != before {
+            let message = area(&before, &after).sign(&done.ran.name);
+            save_by(&dir, &before, &after, &repo, |repo| repo.commit_with(&message, script::FOLDER))?;
+            snapshot = Some(self.open(id)?);
+        }
+        Ok(Happening { snapshot, state: done.state, messages: done.ran.messages })
     }
 
     pub fn script_sources(&self, id: &str) -> Result<Sources, String> {

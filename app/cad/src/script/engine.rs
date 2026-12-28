@@ -1,6 +1,6 @@
 //! QuickJS and the TypeScript compiler behind it.
 
-use super::{Call, Entry, Ran, change};
+use super::{Call, Entry, Event, Happened, Ran, Shown, change};
 use crate::model::Document;
 use crate::value::eval;
 use oxc::allocator::Allocator;
@@ -150,6 +150,8 @@ struct Session {
     document: Document,
     changes: usize,
     messages: Vec<String>,
+    /// What the script read last, until it changes something.
+    state: Option<String>,
 }
 
 type Shared = Rc<RefCell<Session>>;
@@ -162,10 +164,12 @@ fn state(document: &Document) -> String {
         .map(|p| {
             let built = p.build(&document.variables);
             let solid = built.solid();
+            let at = p.place(&document.variables).unwrap_or_default();
             let volume = solid.and_then(|s| s.volume().ok()).unwrap_or(0.0);
             let b = solid.and_then(|s| s.bounds().ok()).unwrap_or([0.0; 6]);
             serde_json::json!({ "id": p.id, "name": p.name, "material": p.material, "color": p.color,
-                "size": [b[3] - b[0], b[4] - b[1], b[5] - b[2]], "volume": volume })
+                "size": [b[3] - b[0], b[4] - b[1], b[5] - b[2]], "volume": volume,
+                "box": [[b[0] + at[0], b[1] + at[1], b[2] + at[2]], [b[3] + at[0], b[4] + at[1], b[5] + at[2]]] })
         })
         .collect();
     serde_json::json!({ "parts": parts }).to_string()
@@ -174,7 +178,15 @@ fn state(document: &Document) -> String {
 fn host<'js>(ctx: &Ctx<'js>, session: &Shared) -> rquickjs::Result<Object<'js>> {
     let host = Object::new(ctx.clone())?;
     let s = session.clone();
-    host.set("state", Function::new(ctx.clone(), move || state(&s.borrow().document))?)?;
+    host.set(
+        "state",
+        Function::new(ctx.clone(), move || {
+            let mut s = s.borrow_mut();
+            let now = s.state.take().unwrap_or_else(|| state(&s.document));
+            s.state = Some(now.clone());
+            now
+        })?,
+    )?;
     let s = session.clone();
     host.set(
         "change",
@@ -184,6 +196,7 @@ fn host<'js>(ctx: &Ctx<'js>, session: &Shared) -> rquickjs::Result<Object<'js>> 
             if s.changes > CHANGES {
                 return Err(Exception::throw_message(&ctx, "a script can make 500 changes at most"));
             }
+            s.state = None;
             change(&mut s.document, &command).map_err(|why| Exception::throw_message(&ctx, &why))
         })?,
     )?;
@@ -240,7 +253,7 @@ fn call<R>(
 }
 
 fn session(document: &Document) -> Shared {
-    Rc::new(RefCell::new(Session { document: document.clone(), changes: 0, messages: Vec::new() }))
+    Rc::new(RefCell::new(Session { document: document.clone(), changes: 0, messages: Vec::new(), state: None }))
 }
 
 pub fn list(dir: &Path, file: &str, document: &Document, part: Option<&str>) -> Result<Option<Entry>, String> {
@@ -257,4 +270,41 @@ pub fn run(dir: &Path, document: &Document, c: &Call) -> Result<Ran, String> {
         call(dir, &c.file, &session, |_, run, entry| run.call::<_, String>((entry, c.path.clone(), values, part)), "__run")?;
     let session = session.borrow();
     Ok(Ran { document: session.document.clone(), name, messages: session.messages.clone() })
+}
+
+pub fn show(
+    dir: &Path,
+    file: &str,
+    document: &Document,
+    tab: &str,
+    part: Option<&str>,
+    state: Option<&serde_json::Value>,
+) -> Result<Option<Shown>, String> {
+    let state = state.map(ToString::to_string).unwrap_or_default();
+    let (tab, part) = (tab.to_string(), part.unwrap_or_default().to_string());
+    let json = call(dir, file, &session(document), |_, show, entry| show.call::<_, String>((entry, tab, part, state)), "__show")?;
+    serde_json::from_str(&json).map_err(|e| format!("{file}: the view is not valid: {e}"))
+}
+
+pub fn event(dir: &Path, document: &Document, e: &Event) -> Result<Happened, String> {
+    #[derive(serde::Deserialize)]
+    struct Out {
+        name: String,
+        state: serde_json::Value,
+    }
+    let session = session(document);
+    let values = serde_json::to_string(&e.values).map_err(|e| e.to_string())?;
+    let state = if e.state.is_null() { String::new() } else { e.state.to_string() };
+    let (path, value, part) = (e.path.clone(), e.value.clone(), e.part.clone().unwrap_or_default());
+    let json = call(
+        dir,
+        &e.file,
+        &session,
+        |_, run, entry| run.call::<_, String>((entry, part, state, path, value, values)),
+        "__event",
+    )?;
+    let out: Out = serde_json::from_str(&json).map_err(|x| format!("{}: {x}", e.file))?;
+    let session = session.borrow();
+    let ran = Ran { document: session.document.clone(), name: out.name, messages: session.messages.clone() };
+    Ok(Happened { ran, state: out.state })
 }

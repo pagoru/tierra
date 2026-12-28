@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Overlay } from "./Overlay";
 import { Viewport, type Shown, type Side } from "./scene";
 
 const SIDES: [Side, string][] = [["iso", "Iso"], ["top", "Top"], ["front", "Front"], ["right", "Right"]];
@@ -9,9 +10,11 @@ export function View3D({ shown, onPick, hint }: { shown: Shown[]; onPick: (part:
   const pick = useRef(onPick);
   pick.current = onPick;
   const [failed, setFailed] = useState("");
+  const [, setStarted] = useState(false);
   useEffect(() => {
     try {
       view.current = new Viewport(box.current!, (part) => pick.current(part));
+      setStarted(true);
     } catch (e) {
       setFailed(`The 3D view could not start: ${e instanceof Error ? e.message : e}`);
     }
@@ -24,6 +27,7 @@ export function View3D({ shown, onPick, hint }: { shown: Shown[]; onPick: (part:
   return (
     <div className="view card">
       <div className="canvas" ref={box} />
+      <Overlay viewport={view.current} part={shown.find((s) => s.on)?.view.id ?? null} />
       <div className="over top">
         {SIDES.map(([side, name]) => <button key={side} onClick={() => view.current?.look(side)}>{name}</button>)}
       </div>

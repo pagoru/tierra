@@ -78,13 +78,31 @@ export type Command =
 
 export type ScriptParam = { name: string; type: "length" | "count" | "text" | "choice"; start: string; options: string[] };
 export type ScriptAction = { kind: "action"; name: string; where: "bar" | "part"; params: ScriptParam[]; enabled: boolean; path: number[] };
-export type Entry = { kind: "separator" } | { kind: "menu"; name: string; where: "bar" | "part"; items: Entry[] } | ScriptAction;
+export type Entry = { kind: "separator" } | { kind: "view"; name: string } | { kind: "menu"; name: string; where: "bar" | "part"; items: Entry[] } | ScriptAction;
 export type Menus = { menus: { file: string; entry: Entry }[]; errors: { file: string; why: string }[] };
 export type Call = { file: string; path: number[]; values: Record<string, string>; part: string | null };
 
 export type Sources = { files: { name: string; text: string }[]; types: string };
 
+export type Point = [number, number, number];
+export type ViewItem =
+  | ScriptAction
+  | { kind: "text"; text: string }
+  | { kind: "slider"; label: string; min: number; max: number; value: number; path: number[] }
+  | { kind: "toggle"; label: string; value: boolean; path: number[] };
+export type Drawn =
+  | { kind: "panel"; title: string; corner: string; items: ViewItem[] }
+  | { kind: "label"; at: Point; text: string }
+  | { kind: "pin"; at: Point; action: ScriptAction }
+  | { kind: "dimension"; from: Point; to: Point; text: string };
+export type ScriptView = { file: string; name: string; state: unknown; items: Drawn[] };
+export type Views = { views: ScriptView[]; errors: { file: string; why: string }[] };
+export type ViewEvent = { file: string; path: number[]; value: string; values: Record<string, string>; part: string | null; state: unknown };
+
 export const api = {
+  scriptViews: (id: string, tab: string, part: string | null, states: Record<string, unknown>) => invoke<Views>("script_views", { id, tab, part, states }),
+  viewEvent: (id: string, seen: string, event: ViewEvent) =>
+    invoke<{ snapshot: Snapshot | null; state: unknown; messages: string[] }>("view_event", { id, seen, event }),
   scriptSources: (id: string) => invoke<Sources>("script_sources", { id }),
   writeScript: (id: string, seen: string, name: string, text: string | null) => invoke<Snapshot>("write_script", { id, seen, name, text }),
   scripts: (id: string, part: string | null) => invoke<Menus>("scripts", { id, part }),
