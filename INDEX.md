@@ -19,4 +19,4 @@ Next id: 0017
 | 0013 | feature | done | p1 | cad | Tools shared by all projects, from the settings repo |
 | 0014 | feature | done | p1 | cad | Script panels, labels and buttons on the 3D view |
 | 0015 | feature | done | p1 | cad | Feature scripts in the part history |
-| 0016 | feature | open | p1 | cad | Assembly and motion scripts |
+| 0016 | feature | done | p1 | cad | Assembly and motion scripts |

@@ -1,12 +1,12 @@
 ---
 id: "0016"
 type: feature
-status: open
+status: done
 priority: p1
 area: cad
 summary: Assembly and motion scripts
 assignee: ""
-resolution: ""
+resolution: "PR #13"
 created: 2026-12-28
 ---
 
