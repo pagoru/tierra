@@ -19,7 +19,7 @@ export function Badge({ name }: { name: string }) {
 }
 
 /** A button with a list under it. Closes on Escape, on a click outside and after a choice. */
-export function Dropdown({ label, title, children }: { label: ReactNode; title: string; children: (close: () => void) => ReactNode }) {
+export function Dropdown({ label, title, right, children }: { label: ReactNode; title: string; right?: boolean; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -38,7 +38,7 @@ export function Dropdown({ label, title, children }: { label: ReactNode; title: 
       <button className={open ? "open" : ""} title={title} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         {label}
       </button>
-      {open && <div className="menu" role="menu">{children(() => setOpen(false))}</div>}
+      {open && <div className={right ? "menu right" : "menu"} role="menu">{children(() => setOpen(false))}</div>}
     </div>
   );
 }

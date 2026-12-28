@@ -4,6 +4,7 @@ use serde_json::json;
 use std::path::PathBuf;
 use tierra_cad::command::Command;
 use tierra_cad::project::{Format, Home, Snapshot};
+use tierra_cad::steps::Area::{self, Assembly, Design};
 
 struct Place(Home, PathBuf);
 
@@ -32,13 +33,28 @@ fn run(home: &Home, at: &Snapshot, c: Command) -> Result<Snapshot, String> {
     home.run(&at.id, &at.position.hash, c)
 }
 
+/// What the rollback button does.
+fn back(home: &Home, at: &Snapshot, area: Area) -> Result<Snapshot, String> {
+    let steps = if area == Design { &at.design } else { &at.assembly };
+    home.roll(&at.id, &at.position.hash, area, steps.back.ok_or("nothing to roll back")?)
+}
+
+fn forward(home: &Home, at: &Snapshot, area: Area) -> Result<Snapshot, String> {
+    let steps = if area == Design { &at.design } else { &at.assembly };
+    home.roll(&at.id, &at.position.hash, area, steps.forward.ok_or("nothing to go forward to")?)
+}
+
+fn to(part: &str, x: &str) -> Command {
+    command(json!({ "do": "movePart", "part": part, "at": [x, "0", "0"] }))
+}
+
 #[test]
-fn a_change_is_a_commit_and_undo_goes_back_step_by_step() {
+fn a_change_is_a_commit_and_rollback_goes_back_step_by_step() {
     let Place(home, _) = &place("undo");
     let id = home.create("Z axis", "").unwrap();
     assert_eq!(id, "z-axis");
     let a = home.open(&id).unwrap();
-    assert_eq!((a.versions.len(), a.position.branch.as_deref(), a.undo.as_deref()), (1, Some("main"), None));
+    assert_eq!((a.versions.len(), a.position.branch.as_deref(), a.design.back), (1, Some("main"), None));
     let b = run(home, &a, command(json!({ "do": "setVariable", "name": "width", "value": "95" }))).unwrap();
     let c = run(home, &b, plate("Carriage", "width")).unwrap();
     assert_eq!(c.versions[0].message, "Add Carriage");
@@ -49,17 +65,115 @@ fn a_change_is_a_commit_and_undo_goes_back_step_by_step() {
     let d = run(home, &c, command(json!({ "do": "setVariable", "name": "width", "value": "100" }))).unwrap();
     assert!((d.parts[0].volume - 20000.0).abs() < 1e-6);
 
-    let e = home.undo(&id).unwrap();
-    assert_eq!(e.document, c.document);
-    let f = home.undo(&id).unwrap();
-    assert_eq!(f.document, b.document);
-    // A change after undoing: the next undo takes that change away.
-    let g = run(home, &f, plate("Foot", "10")).unwrap();
-    let h = home.undo(&id).unwrap();
-    assert_eq!((h.document, h.versions.len()), (f.document, g.versions.len() + 1));
-    let i = home.undo(&id).unwrap();
-    assert_eq!((i.document, i.undo), (a.document, None));
-    assert!(home.undo(&id).is_err());
+    let e = back(home, &d, Design).unwrap();
+    assert_eq!((&e.document, e.versions[0].message.as_str()), (&c.document, "Roll back: Set width to 100"));
+    let f = back(home, &e, Design).unwrap();
+    assert_eq!((&f.document, f.design.done, f.design.list.len()), (&b.document, 1, 3));
+    let g = forward(home, &forward(home, &f, Design).unwrap(), Design).unwrap();
+    assert_eq!((&g.document, g.design.forward), (&d.document, None));
+    // Any step, in one commit.
+    let h = home.roll(&id, &g.position.hash, Design, 0).unwrap();
+    assert_eq!((&h.document, h.versions[0].message.as_str()), (&a.document, "Roll back 3 design changes"));
+    assert!(back(home, &h, Design).is_err());
+    assert_eq!(home.roll(&id, &h.position.hash, Design, 3).unwrap().document, d.document);
+    let h = home.open(&id).unwrap();
+    assert!(home.roll(&id, &h.position.hash, Design, 4).is_err());
+    assert!(home.roll(&id, &a.position.hash, Design, 1).is_err(), "the window shows another version");
+    // A change after rolling back: there is no way forward, and the next rollback takes that change away.
+    let i = back(home, &h, Design).unwrap();
+    let j = run(home, &i, plate("Foot", "10")).unwrap();
+    assert_eq!((j.design.forward, j.design.list.len()), (None, 3));
+    assert_eq!(back(home, &j, Design).unwrap().document, i.document);
+}
+
+#[test]
+fn design_and_assembly_roll_on_their_own() {
+    let Place(home, _) = &place("areas");
+    let id = home.create("Z axis", "").unwrap();
+    let a = run(home, &home.open(&id).unwrap(), plate("One", "10")).unwrap();
+    let b = run(home, &a, to("p1", "5")).unwrap();
+    let c = run(home, &b, plate("Two", "10")).unwrap();
+    let d = run(home, &c, to("p2", "7")).unwrap();
+    assert_eq!((d.design.list.len(), d.assembly.list.len()), (2, 2));
+    let x = |s: &Snapshot| s.document.parts.iter().map(|p| p.at[0].clone()).collect::<Vec<_>>();
+
+    let e = home.roll(&id, &d.position.hash, Assembly, 0).unwrap();
+    assert_eq!((x(&e), e.design.done, e.design.back), (vec!["0".into(), "0".into()], 2, Some(1)));
+    let f = home.roll(&id, &e.position.hash, Assembly, 2).unwrap();
+    assert_eq!(f.document, d.document);
+
+    // The part is gone, so its move has no effect: the button passes over it.
+    let g = back(home, &f, Design).unwrap();
+    assert_eq!((x(&g), g.assembly.done, g.assembly.back), (vec!["5".into()], 2, Some(0)));
+    assert!(home.roll(&id, &g.position.hash, Assembly, 1).is_err());
+    // It comes back where the assembly had it.
+    assert_eq!(forward(home, &g, Design).unwrap().document, d.document);
+
+    // The same after a part is deleted.
+    let h = run(home, &home.open(&id).unwrap(), command(json!({ "do": "removePart", "part": "p1" }))).unwrap();
+    assert_eq!(x(&h), ["7"]);
+    assert_eq!(back(home, &h, Design).unwrap().document, d.document);
+}
+
+#[test]
+fn a_version_has_a_name_and_a_branch_can_start_from_it() {
+    let Place(home, dir) = &place("tags");
+    let id = home.create("Clip", "").unwrap();
+    let a = run(home, &home.open(&id).unwrap(), plate("One", "10")).unwrap();
+    let b = home.tag(&id, &a.position.hash, "v1.0").unwrap();
+    assert_eq!((b.tags[0].name.as_str(), &b.tags[0].hash, &b.versions[0].tags), ("v1.0", &a.position.hash, &vec!["v1.0".into()]));
+    for bad in ["v1.0", "", "-d", "a b", "a..b"] {
+        assert!(home.tag(&id, &a.position.hash, bad).is_err(), "{bad}");
+    }
+    let c = run(home, &b, plate("Two", "10")).unwrap();
+    assert!(home.tag(&id, &a.position.hash, "old").is_err());
+    let d = home.branch_from(&id, "v1.0").unwrap();
+    assert_eq!((d.position.branch.as_deref(), &d.document), (Some("from-v1.0"), &a.document));
+    assert_eq!(home.branch_from(&id, "v1.0").unwrap().position.branch.as_deref(), Some("from-v1.0-2"));
+    assert!(home.branch_from(&id, "v2").is_err());
+    // A change to an open version leaves the version alone.
+    run(home, &d, plate("Three", "10")).unwrap();
+    run(home, &home.switch(&id, "from-v1.0").unwrap(), plate("Four", "10")).unwrap();
+    let old = home.open_version(&id, &a.position.hash).unwrap();
+    assert_eq!((old.position.branch.clone(), old.design.done), (None, 1));
+    let e = run(home, &old, plate("Five", "10")).unwrap();
+    assert_eq!(e.position.branch.as_deref(), Some("from-v1.0-3"));
+    assert_eq!(e.tags[0].hash, a.position.hash);
+    // A version and a branch may share a name, and tags made with git count too.
+    let git = |args: &[&str]| {
+        let who = ["-c", "user.name=T", "-c", "user.email=t@localhost"];
+        assert!(std::process::Command::new("git").arg("-C").arg(dir.join(&id)).args(who).args(args).status().unwrap().success());
+    };
+    git(&["tag", "-a", "main", "-m", "Mine", &c.position.hash]);
+    let f = home.switch(&id, "main").unwrap();
+    assert_eq!((f.position.branch.as_deref(), &f.document), (Some("main"), &c.document));
+    assert!(f.branches.contains(&"main".into()) && f.tags.iter().any(|t| t.name == "main" && t.hash == c.position.hash));
+}
+
+#[test]
+fn projects_from_tierra_0_1_keep_their_history() {
+    let Place(home, dir) = &place("old");
+    let id = home.create("Old", "").unwrap();
+    let mut at = home.open(&id).unwrap();
+    let git = |args: &[&str]| {
+        let who = ["-c", "user.name=T", "-c", "user.email=t@localhost"];
+        let out = std::process::Command::new("git").arg("-C").arg(dir.join(&id)).args(who).args(args).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    for (change, message) in [(plate("One", "10"), "Add One"), (to("p1", "5"), "Move One"), (plate("Two", "10"), "Add Two")] {
+        run(home, &at, change).unwrap();
+        git(&["commit", "-q", "--amend", "-m", message]);
+        at = home.open(&id).unwrap();
+    }
+    assert_eq!((at.design.list.len(), at.assembly.list.len()), (2, 1));
+    // Its undo restored the whole project.
+    let target = git(&["rev-parse", "HEAD^"]);
+    git(&["checkout", "-q", &target, "--", "tierra.json"]);
+    git(&["commit", "-q", "-m", &format!("Undo: Add Two\n\nTierra-Restores: {target}")]);
+    let undone = home.open(&id).unwrap();
+    assert_eq!((undone.design.list.len(), undone.assembly.list.len(), undone.design.forward), (1, 1, None));
+    assert_eq!(back(home, &undone, Design).unwrap().document.parts.len(), 0);
 }
 
 #[test]
@@ -102,7 +216,7 @@ fn nothing_changes_when_a_command_fails() {
     let text = std::fs::read_to_string(&file).unwrap().replace("One", "Mine");
     std::fs::write(&file, &text).unwrap();
     assert!(run(home, &a, plate("Two", "10")).is_err());
-    assert!(home.undo(&id).is_err());
+    assert!(home.roll(&id, &a.position.hash, Design, 0).is_err());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
 }
 
@@ -127,7 +241,9 @@ fn projects_are_listed_exported_and_kept_apart() {
         assert!(path.metadata().unwrap().len() > 500, "{path:?}");
     }
     // Exports are not versions.
-    assert_eq!(home.open(&one).unwrap().position.hash, a.position.hash);
+    let b = home.open(&one).unwrap();
+    assert_eq!(b.position.hash, a.position.hash);
+    assert_eq!((b.exports.len(), &b.exports[0].hash), (3, &a.position.hash));
     assert!(run(home, &a, plate("Next", "10")).is_ok());
 }
 

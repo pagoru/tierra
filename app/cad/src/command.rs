@@ -1,6 +1,7 @@
 //! Every change to a project. The window sends these, and scripts will use the same ones.
 
 use crate::model::{Document, Feature, Part, density};
+use crate::steps::Area;
 use crate::value::{eval, is_name};
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +20,13 @@ pub enum Command {
     RemoveFeature { part: String, index: usize },
     SetVariable { name: String, value: String },
     RemoveVariable { name: String },
+}
+
+impl Command {
+    /// The tab whose history it belongs to.
+    pub fn area(&self) -> Area {
+        if matches!(self, Self::MovePart { .. }) { Area::Assembly } else { Area::Design }
+    }
 }
 
 fn named(name: &str) -> Result<String, String> {

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type Card, type Command, type ScriptAction, type Snapshot } from "./api";
+import { api, type Area, type Card, type Command, type ScriptAction, type Snapshot } from "./api";
+import { Assembly } from "./Assembly";
 import { Design } from "./Design";
 import { History } from "./History";
 import { Print } from "./Print";
 import { Params, ScriptsMenu, type Start } from "./Scripts";
 import { shownOf } from "./scene";
+import { StepBar } from "./StepBar";
 import { TitleBar, WelcomeBar, type Tab } from "./TitleBar";
 import { View3D } from "./View3D";
 import { Welcome } from "./Welcome";
@@ -16,6 +18,7 @@ export function App() {
   const [open, setOpen] = useState<Snapshot>();
   const [creating, setCreating] = useState(false);
   const [tab, setTab] = useState<Tab>("Design");
+  const [sketching, setSketching] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState<{ file: string; action: ScriptAction; part?: string }>();
@@ -45,7 +48,7 @@ export function App() {
     return next;
   }, []);
   const act: Act = useCallback((command) => step((now) => api.run(now!.id, now!.position.hash, command)), [step]);
-  const undo = useCallback(() => void step((now) => api.undo(now!.id)), [step]);
+  const roll = useCallback((area: Area, to: number) => void step((now) => api.roll(now!.id, now!.position.hash, area, to)), [step]);
 
   const runScript = useCallback(
     async (file: string, action: ScriptAction, part: string | undefined, values: Record<string, string>) => {
@@ -83,19 +86,28 @@ export function App() {
     void reload();
   };
 
-  const opened = !!open;
+  const area = open && !sketching && (tab === "Design" ? "design" : tab === "Assembly" ? "assembly" : undefined);
   useEffect(() => {
-    if (!opened) return;
+    if (!area) return;
     const key = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !typing && latest.current?.undo) {
-        e.preventDefault();
-        undo();
-      }
+      const pressed = e.key.toLowerCase();
+      if (typing || !(e.ctrlKey || e.metaKey) || (pressed !== "z" && pressed !== "y")) return;
+      e.preventDefault();
+      const way = pressed === "y" || e.shiftKey ? "forward" : "back";
+      if (latest.current?.[area][way] == null) return;
+      // Read again when its turn comes, so that keys pressed quickly each take one step.
+      void step(async (now) => {
+        const to = now![area][way];
+        return to === null ? now! : api.roll(now!.id, now!.position.hash, area, to);
+      });
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [opened, undo]);
+  }, [area, step]);
+
+  const here = open?.tags.find((t) => t.hash === open.position.hash);
+  const openChange = (hash: string) => void step((now) => api.openVersion(now!.id, hash));
 
   return (
     <div className="app">
@@ -111,25 +123,37 @@ export function App() {
             onProject={enter}
             onBranch={(name) => void step((now) => api.switch(now!.id, name))}
             onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
-            onUndo={undo}
             scripts={(close) => <ScriptsMenu open={open} start={start} close={close} onNote={setNote} onError={setError} />}
           />
+          {tab !== "History" && (
+            <StepBar
+              key={`steps of ${open.id}`}
+              open={open}
+              tab={tab}
+              busy={sketching}
+              onRoll={roll}
+              onChange={openChange}
+              onTag={(name) => step((now) => api.tag(now!.id, now!.position.hash, name))}
+              onBranchFrom={(tag) => void step((now) => api.branchFrom(now!.id, tag))}
+            />
+          )}
+          {!open.position.branch && (
+            <div className="notice card">
+              <span className="grow">
+                {here ? `You opened version ${here.name}. It never changes: if you edit something, a new branch starts from it.` : "You went back to an earlier change. If you edit something, a new branch starts here, so nothing is lost."}
+              </span>
+              {open.branches.includes("main") && <button onClick={() => void step((now) => api.switch(now!.id, "main"))}>Back to main</button>}
+            </div>
+          )}
           <main key={open.id}>
-            {tab === "Design" && <Design open={open} act={act} start={start} onError={setError} />}
-            {tab === "Assembly" && (
-              <Viewing open={open}>
-                <aside className="side right card">
-                  <h2>Assembly</h2>
-                  <p className="dim">Not built yet. Mates, exploded view and the assembly line come after the part tools. For now each part has a position in the Design tab.</p>
-                </aside>
-              </Viewing>
-            )}
-            {tab === "Print" && <Viewing open={open}><Print open={open} onError={setError} /></Viewing>}
+            {tab === "Design" && <Design open={open} act={act} onSketching={setSketching} start={start} onError={setError} />}
+            {tab === "Assembly" && <Assembly open={open} act={act} />}
+            {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}
             {tab === "History" && (
               <Viewing open={open}>
                 <History
                   open={open}
-                  onVersion={(hash) => void step((now) => api.openVersion(now!.id, hash))}
+                  onVersion={openChange}
                   onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
                 />
               </Viewing>

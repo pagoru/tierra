@@ -55,7 +55,7 @@ export function Welcome({ projects, creating, onCreating, onOpen, onCreate }: Pr
             <span className="row"><Badge name={p.name} /><strong className="cut">{p.name}</strong></span>
             <span className={p.failure ? "bad" : "dim"}>{p.failure ?? (p.description || "No description yet.")}</span>
             <span className="row dim">
-              <span className="branch">{p.position?.branch ?? "older version"}</span>
+              <span className="branch">{p.position?.branch ?? "older change"}</span>
               <span className="mono grow">{p.position?.hash}</span>
               {when(p.when)}
             </span>

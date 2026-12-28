@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use tierra_cad::project::Home;
 use tierra_cad::script::{Call, Entry};
+use tierra_cad::steps::Area;
 
 struct Place(Home, PathBuf);
 
@@ -51,8 +52,8 @@ fn the_examples_add_menus_and_one_run_is_one_commit() {
     // A cylinder has no vertical edges to round, so this is refused and nothing changes.
     assert!(c.contains("round-edges.ts:10"), "{c}");
     assert_eq!(home.open(&id).unwrap().versions.len(), 2);
-    let undone = home.undo(&id).unwrap();
-    assert!(undone.parts.is_empty());
+    let back = home.roll(&id, &b.position.hash, Area::Design, 0).unwrap();
+    assert!(back.parts.is_empty());
 }
 
 trait Why {

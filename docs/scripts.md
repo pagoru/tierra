@@ -32,7 +32,7 @@ Parameters are `length`, `count`, `text` and `choice`; a form asks for them befo
 ## Rules
 
 - A script changes the project only through the commands that the window uses, on a copy. If anything fails, nothing changes, and the error names the line.
-- One run is one commit, named after the action, with the scripts in it. Undo restores the recipe, not the scripts.
+- One run is one commit, named after the action, with the scripts in it. It goes into the Assembly history if it only moved parts, and into Design otherwise. Rolling back restores the recipe, not the scripts.
 - No files, network or clock. `Math.random` always gives the same numbers. Limits: 10 s of script time, 64 MB, 500 changes.
 - A script can import `tierra` and other files in `scripts/`.
 

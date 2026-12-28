@@ -73,6 +73,7 @@ async function shot(name) {
   await pause(400);
   writeFileSync(join(shots, `${name}.png`), Buffer.from(await on("GET", "/screenshot"), "base64"));
 }
+const bars = () => js("return [...document.querySelectorAll('.steps')].map((e) => e.getAttribute('aria-label'))");
 const project = () => JSON.parse(readFileSync(join(home, "z-axis", "tierra.json"), "utf8"));
 const git = (...args) => execFileSync("git", ["-C", join(home, "z-axis"), ...args], { encoding: "utf8" }).trim();
 function same(got, want, what) {
@@ -122,24 +123,61 @@ try {
   await shot("design");
   const before = project();
 
-  await js("document.querySelector('[aria-label=Undo]').click()");
-  await text("Undo: Rename Part 1");
-  same(project().parts[0].name, "Part 1", "undo takes back the last change");
+  const press = (name) => click(`.steps [aria-label="${name}"]`);
+  await press("Roll back");
+  await text("Roll back: Rename Part 1");
+  same(project().parts[0].name, "Part 1", "rollback takes back the last change");
+  await press("Go forward");
+  await text("Go forward: Rename Part 1");
+  same(project(), before, "forward brings it back");
 
-  await click("[role=tab]", "History");
+  await click("[role=tab]", "Assembly");
+  await text("0 of 0");
+  await click(".item button", "Z carriage");
+  await field("X", "12");
+  await text("Assembly changes 1 of 1");
+  await click("[role=tab]", "Design");
+  await click(".strip button", "Start");
+  await text("design changes [");
+  same(project().parts, [], "a click on a step goes there");
+  await click(".strip button", "Rename Part 1");
+  await text("Go forward 4 design changes");
+  same(project().parts[0].at, ["12", "0", "0"], "the assembly keeps its own changes");
+  await click("[role=tab]", "Assembly");
+  await press("Roll back");
+  await text("Roll back: Move Z carriage");
+  same(project(), before, "the assembly rolls back on its own");
+  await shot("assembly");
+  await click("[role=tab]", "Design");
+
+  await click(".steps .dropdown > button", "Versions");
+  await type(await find('[aria-label="Version name"]'), "v1.0");
+  await click(".steps .menu button", "Create version");
+  await until("a tag", () => git("tag") === "v1.0");
+  await shot("versions");
+  await click(".steps .menu button", "Start a branch");
+  await find(".titlebar .dropdown button", "from-v1.0");
+  same(git("rev-parse", "from-v1.0"), git("rev-parse", "v1.0"), "a branch starts from a version");
+
+  await click(".titlebar .dropdown button", "from-v1.0");
+  await click(".menu button", "All changes and branches");
+  same(await bars(), [], "the whole git line has no bar");
   await click(".version:not(.on)", "Rename Part 1 to Z carriage");
-  await find(".titlebar .dropdown button", "older version");
-  same(project(), before, "an older version opens");
+  await find(".titlebar .dropdown button", "older change");
+  same(project(), before, "an older change opens");
   await shot("history");
   await click("[role=tab]", "Design");
   await click(".item button", "Z carriage");
   await field("Name", "Wide carriage");
   await until("a branch", () => git("branch", "--show-current").startsWith("from-"));
-  console.log("ok: changing an older version starts a branch");
+  console.log("ok: editing an older change starts a branch");
 
   await click("[role=tab]", "Print");
+  same(await bars(), ["Print history"], "Print has a history of its own");
   await click("button", "STL");
   await text("Saved to");
+  await find(".strip button", "Current: ");
+  await shot("print");
   same(readdirSync(join(home, "z-axis", "exports")).length, 1, "a part is saved as STL");
 
   await click("[role=tab]", "Design");

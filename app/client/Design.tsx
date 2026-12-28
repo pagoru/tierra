@@ -34,9 +34,9 @@ function summary(f: Feature) {
 /** The sketch that is open: of a new part, a new feature, or feature `index` of a part. */
 type Sketching = { part?: Part; index?: number };
 
-type Props = { open: Snapshot; act: Act; start: Start; onError: (why: string) => void };
+type Props = { open: Snapshot; act: Act; onSketching: (on: boolean) => void; start: Start; onError: (why: string) => void };
 
-export function Design({ open, act, start: run, onError }: Props) {
+export function Design({ open, act, onSketching, start: run, onError }: Props) {
   const { document } = open;
   const [picked, setPicked] = useState<string>();
   const [hidden, setHidden] = useState(new Set<string>());
@@ -55,9 +55,14 @@ export function Design({ open, act, start: run, onError }: Props) {
     if (count === before + 1) setPicked(document.parts[count - 1].id);
   }
 
-  // Undo, another branch or another version can take away what the sketch belongs to.
+  // Another branch or an older change can take away what the sketch belongs to.
   const { hash } = open.position;
   useEffect(() => setSketching(undefined), [hash]);
+  const busy = !!sketching;
+  useEffect(() => {
+    onSketching(busy);
+    return () => onSketching(false);
+  }, [busy, onSketching]);
 
   if (sketching) {
     const { part: of, index } = sketching;
@@ -186,11 +191,6 @@ function Inspector({ part, view, act, onSketch }: { part: Part; view: View; act:
   const [materials, setMaterials] = useState<[string, number][]>([]);
   useEffect(() => void api.materials().then(setMaterials), []);
   const id = part.id;
-  const move = (axis: number, value: string) => {
-    const at = [...part.at] as Part["at"];
-    at[axis] = value;
-    void act({ do: "movePart", part: id, at });
-  };
   return (
     <>
       <Field wide label="Name" value={part.name} onCommit={(name) => void act({ do: "renamePart", part: id, name })} />
@@ -234,9 +234,6 @@ function Inspector({ part, view, act, onSketch }: { part: Part; view: View; act:
           </div>
         </>
       )}
-
-      <h2 className="next">Position</h2>
-      {["X", "Y", "Z"].map((axis, i) => <Field key={axis} label={axis} unit="mm" value={part.at[i]} onCommit={(v) => move(i, v)} />)}
 
       <h2 className="next">Measured</h2>
       <Fact name="Size" value={view.size.map((n) => number(n, 3)).join(" × ") + " mm"} />
