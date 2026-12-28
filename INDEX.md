@@ -16,7 +16,7 @@ Next id: 0017
 | 0010 | feature | done | p1 | cad | Run TypeScript actions from script menus |
 | 0011 | feature | done | p1 | app | Give each tab its own history, with rollback, forward and versions |
 | 0012 | feature | done | p1 | app | Edit scripts inside Tierra, with types and errors |
-| 0013 | feature | open | p1 | cad | Tools shared by all projects, from the settings repo |
+| 0013 | feature | done | p1 | cad | Tools shared by all projects, from the settings repo |
 | 0014 | feature | done | p1 | cad | Script panels, labels and buttons on the 3D view |
 | 0015 | feature | open | p1 | cad | Feature scripts in the part history |
 | 0016 | feature | open | p1 | cad | Assembly and motion scripts |

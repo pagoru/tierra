@@ -1,12 +1,12 @@
 ---
 id: "0013"
 type: feature
-status: open
+status: done
 priority: p1
 area: cad
 summary: Tools shared by all projects, from the settings repo
 assignee: ""
-resolution: ""
+resolution: "PR #11"
 created: 2026-12-28
 ---
 
