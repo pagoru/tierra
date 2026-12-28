@@ -9,6 +9,15 @@ Issues are Markdown files on the orphan branch `issues`, not GitHub Issues. The 
 3. Fill the front matter and sections. One issue per problem.
 4. Add a row to `INDEX.md`, bump `Next id`, commit directly to `issues`.
 
+## From the app
+
+The bug button in the header (or **Report a problem or an idea** in the search) lists the issues and files new ones. **Point at it** records the spot that you click. The version, system, tab and project are added.
+
+- It uses Tierra's repository, with your git sign-in or `gh`'s. A private one needs access.
+- A new issue gets its number when it is sent. Without a connection it waits and is sent the next time the list is read.
+- Status changes and edits are done with git, as below.
+- `TIERRA_ISSUES_REMOTE` names another repository, `TIERRA_ISSUES` another folder for the local copy (`~/.local/share/tierra-issues`).
+
 ## How agents work an issue
 
 Always start here, even for work a person asked for directly.

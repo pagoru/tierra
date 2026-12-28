@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use tauri::State;
 use tierra_cad::command::Command;
+use tierra_cad::issues::{Board, Draft, Filed, Issues};
 use tierra_cad::model::{Document, MATERIALS, View};
 use tierra_cad::project::{Card, Format, Happening, Home, Scripted, Snapshot};
 use tierra_cad::script::{Call, Event, Menus, Motion, Sources, Views};
@@ -156,6 +157,23 @@ fn set_setting(settings: State<Mutex<Settings>>, key: String, value: Option<serd
     settings.lock().unwrap_or_else(|e| e.into_inner()).set(&key, value)
 }
 
+#[tauri::command(async)]
+fn issues_board(issues: State<Mutex<Issues>>, fetch: bool) -> Reply<Board> {
+    issues.lock().unwrap_or_else(|e| e.into_inner()).board(fetch)
+}
+
+#[tauri::command(async)]
+fn issues_create(issues: State<Mutex<Issues>>, updates: State<Updates>, draft: Draft) -> Reply<Filed> {
+    let (version, system) = (updates.installed(), tierra_cad::issues::system());
+    issues.lock().unwrap_or_else(|e| e.into_inner()).create(&draft, &version, &system)
+}
+
+/// What an issue says about this computer, to show before it is filed.
+#[tauri::command]
+fn issues_environment(updates: State<Updates>) -> String {
+    format!("Tierra {} · {}", updates.installed(), tierra_cad::issues::system())
+}
+
 #[tauri::command]
 fn update_installed(updates: State<Updates>) -> String {
     updates.installed()
@@ -202,6 +220,7 @@ fn main() {
         .manage(App(Mutex::new(home)))
         .manage(Mutex::new(preferences))
         .manage(Updates::find())
+        .manage(Mutex::new(Issues::find().expect("Tierra needs a home folder")))
         .invoke_handler(tauri::generate_handler![
             projects,
             preview,
@@ -228,6 +247,9 @@ fn main() {
             materials,
             settings,
             set_setting,
+            issues_board,
+            issues_create,
+            issues_environment,
             update_installed,
             update_ready,
             update_check,

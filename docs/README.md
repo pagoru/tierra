@@ -13,7 +13,7 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [history.md](history.md) | Rollback, forward and named versions |
 | [development.md](development.md) | Run, test, code layout |
 | [agents.md](agents.md) | Rules for agents |
-| [issues.md](issues.md) | The `issues` branch |
+| [issues.md](issues.md) | The `issues` branch, and filing from the app |
 | [pull-requests.md](pull-requests.md) | Branches, PRs, commits |
 | [git-hygiene.md](git-hygiene.md) | Safe git habits |
 | [settings.md](settings.md) | Settings, themes, search and the window frame |
