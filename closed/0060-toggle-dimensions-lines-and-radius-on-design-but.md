@@ -1,12 +1,12 @@
 ---
 id: "0060"
 type: feature
-status: open
+status: done
 priority: p2
 area: cad
 summary: toggle dimensions lines and radius on design button
 assignee: ""
-resolution: ""
+resolution: "PR #46"
 created: 2026-12-29
 ---
 
