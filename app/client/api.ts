@@ -38,7 +38,26 @@ export type FaceAt = { normal: Point; offset: number; at: Point };
 export type FaceRef = { part: string; normal: Point; offset: number; at: Point; face?: number };
 /** `regions` are points inside the picked ones; none is every outline. */
 export type Profile = { kind: "sketch"; sketch: string; regions?: [number, number][] } | { kind: "face"; face: FaceRef };
-export type ProfileExtrude = { kind: "profileExtrude"; profiles: Profile[]; op: Op; depth: Value; reverse?: boolean; through?: boolean };
+export type PointRef = { part: string; at: Point };
+export type Axis = { kind: "world"; axis: "x" | "y" | "z" } | { kind: "line"; sketch: string; entity: number } | { kind: "edge"; part: string; at: Point };
+export type Until = { kind: "next"; parts?: string[] } | { kind: "face"; face: FaceRef } | { kind: "part"; part: string } | { kind: "vertex"; vertex: PointRef };
+export type Thin = { wall: "one" | "two" | "mid"; t1: Value; t2?: Value; flip?: boolean };
+export type MadeBody = { thin?: Thin; surface?: boolean };
+export type ProfileExtrude = MadeBody & {
+  kind: "profileExtrude"; profiles: Profile[]; op: Op; depth: Value; reverse?: boolean; through?: boolean;
+  until?: Until; endOffset?: Value; direction?: Axis; startOffset?: Value; symmetric?: boolean;
+  second?: { through?: boolean; depth?: Value }; draft?: { angle: Value; outward?: boolean };
+};
+export type Path = { kind: "sketch"; sketch: string } | { kind: "edges"; part: string; points: Point[] };
+export type Control = { kind: "none" | "keep" } | { kind: "faces"; face: FaceRef } | { kind: "direction"; axis: Axis };
+export type Condition = { leave: "normal" | "tangent" | "along"; magnitude: Value; axis?: Axis };
+export type Revolve = MadeBody & { kind: "revolve"; profiles: Profile[]; op: Op; axis: Axis; angle?: Value; until?: Until; endOffset?: Value; reverse: boolean; symmetric: boolean; second?: Value };
+export type Sweep = MadeBody & { kind: "sweep"; profiles: Profile[]; op: Op; path: Path; control?: Control; twist?: { by: "turns" | "angle" | "pitch"; value: Value }; endScale?: Value; reverse: boolean; full: boolean };
+export type Loft = MadeBody & { kind: "loft"; profiles: Profile[]; op: Op; start?: Condition; end?: Condition; turn?: Value; path?: Path };
+export type Thicken = { kind: "thicken"; faces: FaceRef[]; surfaces: string[]; op: Op; t1: Value; t2?: Value; mid: boolean; reverse: boolean };
+export type EnclosePlane = { kind: "world"; plane: Plane } | { kind: "sketch"; sketch: string };
+export type Enclose = { kind: "enclose"; planes: EnclosePlane[]; faces: FaceRef[]; parts: string[]; op: Op };
+export type Rib = { kind: "rib"; sketch: string; op: Op; parts: string[]; thickness: Value; normal: boolean; reverse: boolean; draft?: Value; extend: boolean };
 
 export type PlaneRef = { kind: "top" | "front" | "right" } | { kind: "face"; normal: Point; offset: number; reference?: string };
 export type AxisRef = { kind: "x" | "y" | "z" } | { kind: "line"; at: Point; dir: Point; reference?: string };
@@ -79,6 +98,12 @@ export type Feature =
   | { kind: "boolean"; op: Combine; tools: { part: string; at: Triple; features?: Feature[] }[]; clearance?: Value }
   | { kind: "split"; plane: PlaneRef; back: boolean }
   | ProfileExtrude
+  | Revolve
+  | Sweep
+  | Loft
+  | Thicken
+  | Enclose
+  | Rib
   | { kind: "join"; part: string; at: Triple; features: Feature[] }
   | Extrude
   | SketchExtrude
@@ -128,6 +153,8 @@ export type View = {
   size: [number, number, number];
   at: [number, number, number];
   failure: Failure | null;
+  /** It has no inside. */
+  surface?: boolean;
 };
 
 /** Weights in grams. `scale` is spool and filament together, when last weighed. */
@@ -203,7 +230,7 @@ export type Command =
   | { do: "addFeature"; part: string; feature: Feature }
   | { do: "setFeature"; part: string; index: number; feature: Feature }
   | { do: "removeFeature"; part: string; index: number }
-  | { do: "extrude"; profiles: Profile[]; op: Op; scope: string[]; depth: Value; reverse: boolean; through: boolean; name: string; material: string; color: string }
+  | { do: "make"; feature: Feature; scope: string[]; name: string; material: string; color: string }
   | { do: "addSketch"; sketch: Sketch }
   | { do: "setSketch"; sketch: Sketch }
   | { do: "removeSketch"; sketch: string }

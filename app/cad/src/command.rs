@@ -1,9 +1,8 @@
 //! Every change to a project. The window sends these, and scripts will use the same ones.
 
 use crate::body::{self, Body};
-use crate::model::{
-    Body as Tooled, Built, Combine, Composite, Copied, Document, FORMAT, Failure, Feature, Op, Part, Profile, density,
-};
+use crate::make::Until;
+use crate::model::{Body as Tooled, Built, Combine, Composite, Copied, Document, FORMAT, Failure, Feature, Op, Part, density};
 use crate::place::{Layout, Move, PlaneRef};
 use crate::reference::{Definition, Reference, follow, used};
 use crate::sketch::Sketch;
@@ -72,18 +71,13 @@ pub enum Command {
         part: String,
         index: usize,
     },
-    /// One extrude: a new part, or a step of each part in `scope`. Adding to several merges them.
-    Extrude {
-        profiles: Vec<Profile>,
-        op: Op,
+    /// A feature that makes a shape from picks: a new part, or a step of each part in `scope`. Adding
+    /// to several merges them.
+    Make {
+        feature: Box<Feature>,
         #[serde(default)]
         scope: Vec<String>,
-        depth: String,
-        #[serde(default)]
-        reverse: bool,
-        #[serde(default)]
-        through: bool,
-        /// What the part is called, and made of, when `op` is `new`.
+        /// What the part is called, and made of, when the feature's `op` is `new`.
         name: String,
         material: String,
         color: String,
@@ -268,7 +262,7 @@ impl Document {
                     | Feature::Derived { .. }
             )
         };
-        // Unsuppressing everything lets older versions open it again.
+        // Unsuppressing everything, or deleting what is new, lets older versions open it again.
         if next.format >= 4 {
             next.format = 1;
         }
@@ -291,6 +285,9 @@ impl Document {
             next.format = next.format.max(7);
         }
         if next.parts.iter().any(|p| p.features.iter().any(Feature::fabrication)) {
+            next.format = next.format.max(8);
+        }
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::newest)) {
             next.format = FORMAT;
         }
         *self = next;
@@ -394,7 +391,7 @@ impl Document {
                 let p = p.clone();
                 // A new feature has to work. One that stops working later stays, and shows its error.
                 self.check(&p, cache)?;
-                format!("Add a {label} to {}", p.name).replace("a extrude", "an extrude")
+                format!("Add a {label} to {}", p.name).replace("a extrude", "an extrude").replace("a enclose", "an enclose")
             }
             Command::SetFeature { part, index, feature } => {
                 let p = self.part(&part)?;
@@ -429,11 +426,10 @@ impl Document {
                 p.suppressed = std::mem::take(&mut p.suppressed).into_iter().filter(|i| *i != index).map(up).collect();
                 format!("Delete the {label} of {}", p.name)
             }
-            Command::Extrude { profiles, op, scope, depth, reverse, through, name, material, color: c } => {
-                if profiles.is_empty() {
-                    return Err("pick a region or a face".into());
-                }
-                let feature = Feature::ProfileExtrude { profiles, op, depth, reverse, through };
+            Command::Make { mut feature, scope, name, material, color: c } => {
+                let op = feature.op().ok_or("that feature does not make a shape")?;
+                self.fill_next(&mut feature);
+                let feature = *feature;
                 if op == Op::New {
                     return self.change(Command::AddPart { name, material, color: c, feature }, cache);
                 }
@@ -467,11 +463,7 @@ impl Document {
                     self.check(&p, cache)?;
                     names.push(p.name);
                 }
-                let what = match op {
-                    Op::Remove => "Cut",
-                    Op::Intersect => "Intersect",
-                    _ => "Extrude",
-                };
+                let what = feature.label();
                 format!("{what} {}", names.join(", "))
             }
             Command::Pattern { parts, of, layout, separate } => {
@@ -753,6 +745,14 @@ impl Document {
             }
             Command::RemoveBody { body } => {
                 let i = self.bodies.iter().position(|b| b.id == body).ok_or("that body is no longer in the project")?;
+                let takes = |p: &&Part| {
+                    let mut needs = Vec::new();
+                    p.features.iter().for_each(|f| f.needs(&p.id, &mut needs));
+                    needs.contains(&body)
+                };
+                if let Some(user) = self.parts.iter().find(takes) {
+                    return Err(format!("{} is made from it: delete that first", user.name));
+                }
                 if let Some(user) = self.bodies.iter().find(|b| b.picks.iter().flatten().any(|s| s.of == body)) {
                     return Err(format!("{} is made from it: delete that first", user.name));
                 }
@@ -812,7 +812,7 @@ impl Document {
     /// Renames it where it is defined and in every typed value that uses it.
     fn rename_variable(&mut self, from: &str, to: &str) -> Result<(), String> {
         /// The fields that hold a number or a formula, and the lists and maps of them.
-        const TYPED: [&str; 22] = [
+        const TYPED: [&str; 31] = [
             "length",
             "wall",
             "k",
@@ -828,12 +828,21 @@ impl Document {
             "radius",
             "size",
             "thickness",
-            "distance",
             "angle",
+            "t1",
+            "t2",
+            "endOffset",
+            "startOffset",
+            "second",
+            "value",
+            "endScale",
+            "magnitude",
+            "turn",
+            "draft",
+            "distance",
             "count",
             "spacing",
             "clearance",
-            "turn",
             "offset",
         ];
         fn walk(value: &mut Json, typed: bool, from: &str, to: &str) {
@@ -861,6 +870,18 @@ impl Document {
         }
         *self = serde_json::from_value(json).map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    /// "Up to next" runs into the parts that are there when it is made.
+    fn fill_next(&self, feature: &mut Feature) {
+        let until = match feature {
+            Feature::ProfileExtrude { extras, .. } => extras.until.as_mut(),
+            Feature::Revolve(r) => r.until.as_mut(),
+            _ => None,
+        };
+        if let Some(Until::Next { parts }) = until {
+            *parts = self.parts.iter().filter(|p| !p.features.is_empty()).map(|p| p.id.clone()).collect();
+        }
     }
 
     /// A part that others are pulled from has to stay.

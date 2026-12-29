@@ -32,7 +32,7 @@ fn build(features: Vec<Value>) -> Result<f64, String> {
     .unwrap();
     let part = Part { features, ..part };
     let sketches = [sketch()];
-    let scope = Scope { variables: &Variables::new(), sketches: &sketches, parts: &[] };
+    let scope = Scope { variables: &Variables::new(), sketches: &sketches, parts: &[], bodies: &[] };
     part.finished(scope)?.volume()
 }
 

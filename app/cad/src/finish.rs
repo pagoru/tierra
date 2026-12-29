@@ -116,7 +116,7 @@ pub fn drill(part: &Solid, hole: &Hole, start: [f64; 3], normal: [f64; 3]) -> Re
         }
     }
     let against = normal.map(|c| -c);
-    let (down, up) = (Solid::revolve(&profile, start, against)?, Solid::revolve(&profile, start, normal)?);
+    let (down, up) = (Solid::spin(&profile, start, against)?, Solid::spin(&profile, start, normal)?);
     // The lip over the start reaches into the part on the wrong side too, so the larger share wins.
     let (below, above) = (shared(part, &down), shared(part, &up));
     let (mut tool, way) = if above > below * 2.0 { (up, normal) } else { (down, against) };
@@ -189,20 +189,17 @@ pub fn thread(part: &Solid, face: &FaceAt, t: &Thread) -> Result<Solid, String> 
     // What is around the thread: a tube less the rod, running a turn past the free end.
     let from = add(start, out, skip);
     let around = long - skip + p;
-    let die = Solid::revolve(&[[0.0, 0.0], [outside, 0.0], [outside, around], [0.0, around]], from, out)?
+    let die = Solid::spin(&[[0.0, 0.0], [outside, 0.0], [outside, around], [0.0, around]], from, out)?
         .cut(&Solid::screw(from, out, minor, major, p, around)?)?;
     let mut threaded = part.cut(&die)?;
     if t.undercut {
         threaded =
-            threaded.cut(&Solid::revolve(&[[minor - 0.2, 0.0], [outside, 0.0], [outside, p], [minor - 0.2, p]], start, out)?)?;
+            threaded.cut(&Solid::spin(&[[minor - 0.2, 0.0], [outside, 0.0], [outside, p], [minor - 0.2, p]], start, out)?)?;
     }
     if t.chamfer {
         let wide = outside - minor;
-        threaded = threaded.cut(&Solid::revolve(
-            &[[minor, long + 0.01], [outside, long - wide], [outside, long + 0.01]],
-            start,
-            out,
-        )?)?;
+        threaded =
+            threaded.cut(&Solid::spin(&[[minor, long + 0.01], [outside, long - wide], [outside, long + 0.01]], start, out)?)?;
     }
     Ok(threaded)
 }

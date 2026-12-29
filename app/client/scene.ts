@@ -80,7 +80,7 @@ function model({ view, color, on, ghost, sheet }: Shown, style: Style = "edges")
   faces.setIndex(mesh.triangles);
   const body = new THREE.Mesh(
     faces,
-    new THREE.MeshStandardMaterial({ color, roughness: 0.75, emissive: on ? "#1c6238" : "#000000", polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent: style === "translucent", opacity: style === "translucent" ? 0.45 : 1, depthWrite: style !== "translucent", side: sheet ? THREE.DoubleSide : THREE.FrontSide }),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.75, emissive: on ? "#1c6238" : "#000000", polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent: style === "translucent", opacity: style === "translucent" ? 0.45 : 1, depthWrite: style !== "translucent", side: sheet || view.surface ? THREE.DoubleSide : THREE.FrontSide }),
   );
   body.userData.part = view.id;
   const edges = new THREE.BufferGeometry();

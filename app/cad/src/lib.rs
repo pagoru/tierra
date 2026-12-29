@@ -6,6 +6,7 @@ pub mod filament;
 pub mod finish;
 pub mod github;
 pub mod issues;
+pub mod make;
 pub mod model;
 pub mod place;
 pub mod printer;

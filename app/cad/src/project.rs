@@ -480,9 +480,7 @@ impl Home {
     pub fn try_out(&self, id: &str, command: Command) -> Result<Preview, String> {
         let before = read(&self.dir(id)?)?;
         let hits = match &command {
-            Command::Extrude { profiles, op, depth, reverse, through, .. } if *op != crate::model::Op::New => {
-                touched(&before, profiles, *op, depth, *reverse, *through)
-            }
+            Command::Make { feature, .. } if feature.op() != Some(crate::model::Op::New) => touched(&before, feature),
             _ => Vec::new(),
         };
         let mut document = before.clone();
@@ -830,8 +828,10 @@ impl Home {
             if format != Format::Step {
                 return Err("STL holds one part at a time".into());
             }
-            let solids =
+            let mut solids =
                 document.parts.iter().map(|p| p.finished(&document)?.moved(p.place(v)?)).collect::<Result<Vec<_>, _>>()?;
+            // Surfaces have no inside, so they are not exported.
+            solids.retain(Solid::is_solid);
             if solids.is_empty() {
                 return Err("the project has no parts yet".into());
             }
@@ -852,6 +852,9 @@ impl Home {
         let part = document.parts.iter().find(|p| p.id == part).ok_or("that part is no longer in the project")?;
         let flat = matches!(format, Format::FlatStep | Format::FlatStl);
         let solid = if flat { part.flat(&document)? } else { part.finished(&document)? };
+        if !solid.is_solid() {
+            return Err(format!("{} is a surface: thicken it to export it", part.name));
+        }
         // The id keeps two parts with the same name apart.
         let name = format!("{}-{}{}-{version}", slug(&part.name), part.id, if flat { "-flat" } else { "" });
         match format {

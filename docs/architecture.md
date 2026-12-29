@@ -17,6 +17,7 @@ On close, the window kills WebKit's web process: left to exit by itself, it can 
 | `value.rs` | Typed sizes: numbers and formulas such as `rod + 0.2`, kept as typed |
 | `model.rs` | The recipe, and how it becomes solids |
 | `sketch.rs` | [Sketches](sketches.md) |
+| `make.rs` | [Extrude, revolve, sweep and the rest](solids.md) |
 | `body.rs` | [Curves and surfaces](surfaces.md) |
 | `command.rs` | Every possible change. Scripts will use the same ones |
 | `repo.rs` | Runs `git` |

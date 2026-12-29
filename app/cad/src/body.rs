@@ -340,7 +340,8 @@ pub fn build(document: &Document) -> Vec<(String, Result<Solid, String>)> {
 /// What the window draws of them.
 pub fn views(document: &Document) -> Vec<View> {
     let view = |(id, shape): (String, Result<Solid, String>)| {
-        let mut view = View { id, mesh: None, volume: 0.0, mass: 0.0, size: [0.0; 3], at: [0.0; 3], failure: None };
+        let mut view =
+            View { id, mesh: None, volume: 0.0, mass: 0.0, size: [0.0; 3], at: [0.0; 3], failure: None, surface: true };
         let drawn = shape.and_then(|s| {
             let b = s.bounds()?;
             view.size = [b[3] - b[0], b[4] - b[1], b[5] - b[2]];

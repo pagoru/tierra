@@ -1,5 +1,6 @@
 /** The tools over the model, after the Part Studio toolbar of Onshape. What is not built names its issue. */
 import { useState } from "react";
+import { KINDS, type Kind } from "./make";
 import { CURVES, FRAMES, SHEET, SURFACES, TOOLS } from "./construct";
 import type { Tool } from "./Modify";
 import { SHAPE_NAMES, type ShapeTool } from "./Shapes";
@@ -14,10 +15,16 @@ const EXTRUDE = "M3 11l5 2.5 5-2.5-5-2.5zM8 8V1.5M5.5 4L8 1.5 10.5 4";
 
 /** An icon, its issue and the tools under it. `null` is a line between groups. */
 const TODO: ([string, string, string[]] | null)[] = [
-  ["M8 2v12M11 4c2 2 2 6 0 8", "0032", ["Revolve"]],
-  ["M3 13c0-6 4-10 10-10M3 13h.01M13 3h.01", "0033", ["Sweep", "Loft"]],
-  ["M3 5l5-2 5 2-5 2zM3 8l5 2 5-2", "0034", ["Thicken", "Enclose", "Rib"]],
-  null,
+];
+
+const MAKE: [Kind, string][] = [
+  ["extrude", EXTRUDE],
+  ["revolve", "M8 2v12M11 4c2 2 2 6 0 8"],
+  ["sweep", "M3 13c0-6 4-10 10-10M3 13h.01M13 3h.01"],
+  ["loft", "M4 3h8M2 13h12M4 3L2 13M12 3l2 10"],
+  ["thicken", "M2 6c4-4 8 4 12 0M2 10c4-4 8 4 12 0M2 6v4M14 6v4"],
+  ["enclose", "M2 5l6-3 6 3v6l-6 3-6-3zM2 5l6 3 6-3M8 8v6"],
+  ["rib", "M3 2v12h11M3 6l8 8"],
 ];
 
 const MENUS: [string, string, readonly string[]][] = [
@@ -55,9 +62,9 @@ const SHAPES: [string, ShapeTool[]][] = [
   ["M3 4l5 8M8 4L3 12M10 6h4M10 10h4", ["variable", "derived", "composite"]],
 ];
 
-type Props = { onShape: (tool: ShapeTool) => void; shape?: ShapeTool; onSketch: () => void; onExtrude: () => void; onModify: (tool: Tool) => void; onConstruct: (tool: string) => void; constructing?: string; placing: boolean; extruding: boolean; modifying?: Tool };
+type Props = { onShape: (tool: ShapeTool) => void; shape?: ShapeTool; onSketch: () => void; onMake: (kind: Kind) => void; onModify: (tool: Tool) => void; onConstruct: (tool: string) => void; constructing?: string; placing: boolean; making?: Kind; modifying?: Tool };
 
-export function DesignTools({ onShape, shape, onSketch, onExtrude, onModify, onConstruct, constructing, placing, extruding, modifying }: Props) {
+export function DesignTools({ onShape, shape, onSketch, onMake, onModify, onConstruct, constructing, placing, making, modifying }: Props) {
   const [open, setOpen] = useState<number>();
   const [note, setNote] = useState("");
   const todo = (name: string, issue: string) => {
@@ -70,7 +77,10 @@ export function DesignTools({ onShape, shape, onSketch, onExtrude, onModify, onC
     <div className="toolbar card" role="toolbar" aria-label="Design tools">
       <div className="tool"><button title="Sketch (Shift+S)" aria-pressed={placing} onClick={onSketch}>{glyph(SKETCH)} Sketch</button></div>
       <span className="sep" />
-      <div className="tool"><button title="Extrude (Shift+E)" aria-label="Extrude" aria-pressed={extruding} onClick={onExtrude}>{glyph(EXTRUDE)}</button></div>
+      {MAKE.map(([kind, icon]) => {
+        const key = kind === "extrude" ? " (Shift+E)" : kind === "revolve" ? " (Shift+W)" : "";
+        return <div className="tool" key={kind}><button title={KINDS[kind] + key} aria-label={KINDS[kind]} aria-pressed={making === kind} onClick={() => onMake(kind)}>{glyph(icon)}</button></div>;
+      })}
       <span className="sep" />
       {MODIFY.map((group, i) => {
         // The one in use stands for its group.
