@@ -154,3 +154,40 @@ fn edits_closes_and_reopens() {
     assert!(text_of(&back.path).contains("resolution: \"\""));
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn keeps_pasted_pictures_as_files() {
+    let root = empty("pictures");
+    let remote = remote(&root);
+    let issues = Issues::at(root.join("data"), remote.to_string_lossy().into());
+    let picture = |data: &str| format!("![](data:image/png;base64,{data})");
+    let pictured = Draft { description: format!("Look\n\n{}\n\n{}", picture("b25l"), picture("dHdv")), ..draft("Seen") };
+    let filed = issues.create(&pictured, "v1", "Linux").unwrap();
+    let files = || git(&remote, &["ls-tree", "-r", "--name-only", "issues", "images"]);
+    assert_eq!(files(), "images/0005-1.png\nimages/0005-2.png");
+    assert_eq!(git(&remote, &["show", "issues:images/0005-2.png"]), "two");
+    let text = git(&remote, &["show", &format!("issues:{}", filed.path)]);
+    assert!(text.contains("Look\n\n![](../images/0005-1.png)\n\n![](../images/0005-2.png)"), "{text}");
+    assert_eq!(issues.image("../images/0005-1.png").unwrap(), "data:image/png;base64,b25l");
+    assert!(issues.image("../images/../INDEX.md").is_err());
+
+    // One removed, one added.
+    let base = issues.board(true).unwrap().issues.into_iter().find(|f| f.path == filed.path).unwrap().text;
+    let edit = Edit {
+        path: filed.path.clone(),
+        base,
+        kind: "bug".into(),
+        status: "open".into(),
+        priority: "p1".into(),
+        area: "cad".into(),
+        summary: "Seen".into(),
+        resolution: "".into(),
+        description: format!("Look\n\n![](../images/0005-2.png)\n\n{}", picture("dGhyZWU=")),
+        steps: "".into(),
+        expected: "".into(),
+        actual: "".into(),
+    };
+    issues.update(&edit).unwrap();
+    assert_eq!(files(), "images/0005-2.png\nimages/0005-3.png");
+    fs::remove_dir_all(root).unwrap();
+}

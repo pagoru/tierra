@@ -293,11 +293,21 @@ try {
   await gone("Click the spot you mean");
   same(await js("return document.querySelector('.issues .place').innerText"), "Header › Assembly", "a click names the spot and does nothing else");
   same(await js("return document.querySelector('[role=tab][aria-selected=true]').innerText"), "Design", "the pointed tab did not open");
+  // A real Ctrl+V, with a screenshot on the clipboard.
+  const png = join(issues, "shot.png");
+  writeFileSync(png, Buffer.from(await on("GET", "/screenshot"), "base64"));
+  execFileSync("xclip", ["-selection", "clipboard", "-t", "image/png", "-i", png], { stdio: "ignore" });
+  await on("POST", `/element/${(await find(".issues textarea"))[KEY]}/click`, {});
+  await on("POST", "/actions", { actions: [{ type: "key", id: "keys", actions: [{ type: "keyDown", value: "\uE009" }, { type: "keyDown", value: "v" }, { type: "keyUp", value: "v" }, { type: "keyUp", value: "\uE009" }] }] });
+  await until("the pasted screenshot", () => js("return document.querySelector('.issues .thumb img')?.naturalWidth > 0"));
+  console.log("ok: Ctrl+V adds a screenshot");
   await click(".issues .prios button", "High");
   await shot("issue-form");
   await click(".issues button.primary", "Create Issue");
   await text("Sent as #0001");
   same(execFileSync("git", ["-C", remote, "log", "-1", "--format=%s", "issues"], { encoding: "utf8" }).trim(), "File 0001: Roll back skips a change", "an issue is filed on the issues branch");
+  await until("the screenshot read back", () => js("return document.querySelector('.issues section .thumb img')?.naturalWidth > 0"));
+  same(execFileSync("git", ["-C", remote, "ls-tree", "-r", "--name-only", "issues", "images"], { encoding: "utf8" }).trim(), "images/0001-1.png", "the screenshot is a file on the issues branch");
   await shot("issue-sent");
   await click(".issues button", "Issues");
   await text("Open · 1");

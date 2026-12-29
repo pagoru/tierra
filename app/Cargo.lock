@@ -3687,6 +3687,8 @@ dependencies = [
 name = "tierra"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
+ "gtk",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -3697,6 +3699,7 @@ dependencies = [
 name = "tierra-cad"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "cc",
  "oxc",
  "oxc_sourcemap",

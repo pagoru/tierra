@@ -3,6 +3,7 @@
 
 //! The window. Each command hands over to the CAD core in ../cad.
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use tauri::State;
@@ -175,6 +176,20 @@ fn issues_update(issues: State<Mutex<Issues>>, edit: Edit) -> Reply<Filed> {
 
 /// What an issue says about this computer, to show before it is filed.
 #[tauri::command]
+fn issues_image(issues: State<Mutex<Issues>>, link: String) -> Reply<String> {
+    issues.lock().unwrap_or_else(|e| e.into_inner()).image(&link)
+}
+
+/// The screenshot on the clipboard, as a data URL. WebKitGTK's paste event leaves pictures out.
+/// GTK is only used on the main thread, which is where a command that is not async runs.
+#[tauri::command]
+fn clipboard_image() -> Reply<Option<String>> {
+    let Some(picture) = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).wait_for_image() else { return Ok(None) };
+    let png = picture.save_to_bufferv("png", &[]).map_err(|e| format!("The picture could not be read: {e}"))?;
+    Ok(Some(format!("data:image/png;base64,{}", STANDARD.encode(png))))
+}
+
+#[tauri::command]
 fn issues_environment(updates: State<Updates>) -> String {
     format!("Tierra {} · {}", updates.installed(), tierra_cad::issues::system())
 }
@@ -256,6 +271,8 @@ fn main() {
             issues_create,
             issues_update,
             issues_environment,
+            issues_image,
+            clipboard_image,
             update_installed,
             update_ready,
             update_check,

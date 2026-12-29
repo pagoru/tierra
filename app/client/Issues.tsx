@@ -1,5 +1,5 @@
 /** Tierra's own issues, filed from inside it: Brisa's Issues card, beside the work (app/cad/src/issues.rs). */
-import { useCallback, useEffect, useState, type KeyboardEvent as Key } from "react";
+import { useCallback, useEffect, useState, type ClipboardEvent as Paste, type KeyboardEvent as Key } from "react";
 import { api, type Board, type Draft, type Edit, type IssueFile } from "./api";
 import { icons } from "./icons";
 
@@ -123,7 +123,55 @@ function Picker({ done }: { done: (place?: string) => void }) {
   );
 }
 
-const EMPTY = { kind: "bug", priority: "p2", area: "", summary: "", description: "", steps: "", expected: "", actual: "", place: "" };
+type Images = Record<string, string[]>;
+/** Pasted ones are data URLs until they are sent, then files beside the issues. */
+const IMAGE = /!\[[^\]]*\]\(((?:data:image\/|\.\.\/images\/)[^)]+)\)/g;
+const imagesIn = (value: string) => [...value.matchAll(IMAGE)].map((m) => m[1]);
+const textIn = (value: string) => value.replace(IMAGE, "").trim();
+
+/** The pictures on the clipboard, as data URLs. */
+function pasted(e: Paste, add: (url: string) => void) {
+  const files = [...e.clipboardData.items].filter((i) => i.type.startsWith("image/")).map((i) => i.getAsFile()).filter(Boolean) as File[];
+  if (!files.length) {
+    // WebKitGTK shows nothing at all for a picture, so the clipboard is read natively.
+    if (e.clipboardData.types.length) return;
+    e.stopPropagation();
+    void api.clipboardImage().then((url) => url && add(url), () => {});
+    return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  for (const file of files) {
+    const reader = new FileReader();
+    reader.onload = () => add(String(reader.result));
+    reader.readAsDataURL(file);
+  }
+}
+
+function Thumb({ link, at, open, remove }: { link: string; at: number; open: (url: string) => void; remove?: () => void }) {
+  const [url, setUrl] = useState(link.startsWith("data:") ? link : "");
+  useEffect(() => {
+    if (link.startsWith("data:")) setUrl(link);
+    else void api.issueImage(link).then(setUrl, () => setUrl(""));
+  }, [link]);
+  return (
+    <span className="thumb">
+      <button type="button" className="open" aria-label={`Open image ${at + 1}`} onClick={() => url && open(url)}>{url && <img src={url} alt="" />}</button>
+      {remove && <button type="button" className="drop" aria-label={`Remove image ${at + 1}`} onClick={remove}>{icons.close}</button>}
+    </span>
+  );
+}
+
+function Thumbs({ list, open, remove }: { list: string[]; open: (url: string) => void; remove?: (at: number) => void }) {
+  if (!list.length) return null;
+  return (
+    <div className="thumbs">
+      {list.map((link, at) => <Thumb key={`${at} ${link.slice(-40)}`} link={link} at={at} open={open} remove={remove && (() => remove(at))} />)}
+    </div>
+  );
+}
+
+const EMPTY = { images: {} as Images, kind: "bug", priority: "p2", area: "", summary: "", description: "", steps: "", expected: "", actual: "", place: "" };
 /** What is being written stays while the panel is closed. */
 let kept = EMPTY;
 
@@ -139,6 +187,21 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editImages, setEditImages] = useState<Images>({});
+  const [big, setBig] = useState("");
+  useEffect(() => {
+    if (!big) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setBig("");
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [big]);
+  const addImage = (field: string, url: string) =>
+    edit ? setEditImages((m) => ({ ...m, [field]: [...(m[field] ?? []), url] })) : setDraft((d) => ({ ...d, images: { ...d.images, [field]: [...(d.images[field] ?? []), url] } }));
+  const dropImage = (field: string, at: number) => {
+    const without = (m: Images) => ({ ...m, [field]: (m[field] ?? []).filter((_, i) => i !== at) });
+    edit ? setEditImages(without) : setDraft((d) => ({ ...d, images: without(d.images) }));
+  };
+  const joined = (value: string, images: string[] = []) => [value.trim(), ...images.map((url) => `![](${url})`)].filter(Boolean).join("\n\n");
   kept = draft;
 
   const read = useCallback(async (fetch: boolean) => {
@@ -182,7 +245,9 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
     setBusy(true);
     setError("");
     try {
-      const filed = await api.createIssue({ ...draft, area, tab: where.tab, project: where.project ?? "" } satisfies Draft);
+      const filed = await api.createIssue({ ...draft, area,
+        description: joined(draft.description, draft.images.description), steps: joined(draft.steps, draft.images.steps),
+        expected: joined(draft.expected, draft.images.expected), actual: joined(draft.actual, draft.images.actual), tab: where.tab, project: where.project ?? "" } satisfies Draft);
       setDraft(EMPTY);
       await read(false);
       setShown(filed.path);
@@ -196,9 +261,11 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
     const section = (title: string) => i.sections.find(([name]) => name === title)?.[1] ?? "";
     setNote("");
     setError("");
+    const names: [string, string][] = [["description", "Description"], ["steps", "Steps to reproduce"], ["expected", "Expected"], ["actual", "Actual"]];
+    setEditImages(Object.fromEntries(names.map(([key, title]) => [key, imagesIn(section(title))])));
     setEdit({
       path: i.path, base: i.text, kind: i.type, status: i.status, priority: i.priority, area: i.area, summary: i.summary, resolution: i.resolution,
-      description: section("Description"), steps: section("Steps to reproduce"), expected: section("Expected"), actual: section("Actual"),
+      description: textIn(section("Description")), steps: textIn(section("Steps to reproduce")), expected: textIn(section("Expected")), actual: textIn(section("Actual")),
     });
   };
   const save = async () => {
@@ -206,7 +273,9 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
     setBusy(true);
     setError("");
     try {
-      const saved = await api.updateIssue(edit);
+      const saved = await api.updateIssue({ ...edit,
+        description: joined(edit.description, editImages.description), steps: joined(edit.steps, editImages.steps),
+        expected: joined(edit.expected, editImages.expected), actual: joined(edit.actual, editImages.actual) });
       await read(false);
       setShown(saved.path);
       setEdit(undefined);
@@ -225,12 +294,18 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
     }
   };
 
-  const text = (title: string, value: string, set: (value: string) => void, hint = "", rows = 3) => (
-    <label>
-      {title}
-      <textarea rows={rows} placeholder={hint} value={value} onChange={(e) => set(e.target.value)} />
-    </label>
-  );
+  const text = (field: "description" | "steps" | "expected" | "actual", title: string, value: string, set: (value: string) => void, hint = "", rows = 3) => {
+    const images = (edit ? editImages : draft.images)[field] ?? [];
+    return (
+      <div className="box" onPaste={(e) => pasted(e, (url) => addImage(field, url))}>
+        <label>
+          {title}
+          <textarea rows={rows} placeholder={hint} value={value} onChange={(e) => set(e.target.value)} />
+        </label>
+        <Thumbs list={images} open={setBig} remove={(at) => dropImage(field, at)} />
+      </div>
+    );
+  };
   const priorities = (value: string, set: (value: string) => void) => (
     <div className="field-set">
       Priority
@@ -285,7 +360,7 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
         </>
       )}
       {shown === "new" && (
-        <form onSubmit={(e) => (e.preventDefault(), void create())} onKeyDown={submitKey(create)}>
+        <form onSubmit={(e) => (e.preventDefault(), void create())} onKeyDown={submitKey(create)} onPaste={(e) => pasted(e, (url) => addImage("description", url))}>
           <div className="list">
             <label>Summary<input autoFocus placeholder="One line" value={draft.summary} onChange={(e) => setDraft({ ...draft, summary: e.target.value })} /></label>
             <div className="two">
@@ -300,10 +375,11 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
                 <button type="button" className="pick" onClick={() => setPicking(true)}>Point at it</button>
               </span>
             </div>
-            {text("Description", draft.description, (description) => setDraft({ ...draft, description }), bug ? "What is wrong" : "What you want, and why", 4)}
-            {bug && text("Steps to reproduce", draft.steps, (steps) => setDraft({ ...draft, steps }), "1.")}
-            {text("Expected", draft.expected, (expected) => setDraft({ ...draft, expected }), "What should happen")}
-            {bug && text("Actual", draft.actual, (actual) => setDraft({ ...draft, actual }), "What happens now")}
+            {text("description", "Description", draft.description, (description) => setDraft({ ...draft, description }), bug ? "What is wrong" : "What you want, and why", 4)}
+            {bug && text("steps", "Steps to reproduce", draft.steps, (steps) => setDraft({ ...draft, steps }), "1.")}
+            {text("expected", "Expected", draft.expected, (expected) => setDraft({ ...draft, expected }), "What should happen")}
+            {bug && text("actual", "Actual", draft.actual, (actual) => setDraft({ ...draft, actual }), "What happens now")}
+            <span className="dim small hint">Ctrl+V adds a screenshot to the box you are in.</span>
             <div className="auto">
               <span className="dim">Added for you</span>
               <span className="mono">{[environment, where.tab, where.project].filter(Boolean).join(" · ")}</span>
@@ -317,7 +393,7 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
         </form>
       )}
       {edit && (
-        <form onSubmit={(e) => (e.preventDefault(), void save())} onKeyDown={submitKey(save)}>
+        <form onSubmit={(e) => (e.preventDefault(), void save())} onKeyDown={submitKey(save)} onPaste={(e) => pasted(e, (url) => addImage("description", url))}>
           <div className="list">
             <label>Summary<input autoFocus value={edit.summary} onChange={(e) => setEdit({ ...edit, summary: e.target.value })} /></label>
             <div className="two">
@@ -330,10 +406,11 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
               <label>Resolution<input placeholder={edit.status === "duplicate" ? "duplicate of 0001" : "PR #1"} value={edit.resolution} onChange={(e) => setEdit({ ...edit, resolution: e.target.value })} /></label>
             )}
             {priorities(edit.priority, (priority) => setEdit({ ...edit, priority }))}
-            {text("Description", edit.description, (description) => setEdit({ ...edit, description }), "", 4)}
-            {edit.kind === "bug" && text("Steps to reproduce", edit.steps, (steps) => setEdit({ ...edit, steps }))}
-            {text("Expected", edit.expected, (expected) => setEdit({ ...edit, expected }))}
-            {edit.kind === "bug" && text("Actual", edit.actual, (actual) => setEdit({ ...edit, actual }))}
+            {text("description", "Description", edit.description, (description) => setEdit({ ...edit, description }), "", 4)}
+            {edit.kind === "bug" && text("steps", "Steps to reproduce", edit.steps, (steps) => setEdit({ ...edit, steps }))}
+            {text("expected", "Expected", edit.expected, (expected) => setEdit({ ...edit, expected }))}
+            {edit.kind === "bug" && text("actual", "Actual", edit.actual, (actual) => setEdit({ ...edit, actual }))}
+            <span className="dim small hint">Ctrl+V adds a screenshot to the box you are in.</span>
           </div>
           <div className="row">
             <span className="grow" />
@@ -347,9 +424,10 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
           {note && <div className="sent" role="status">{note}</div>}
           <h2>{one.summary} {one.id && <span className="dim">#{one.id}</span>}</h2>
           <span className="row dim">{one.type} · {one.status} · <Priority p={one.priority} named /> · {one.area}<span className="grow" /><button className="pick" onClick={() => startEdit(one)}>Edit</button></span>
-          {one.sections.map(([title, value]) => <section key={title}><div className="heading">{title}</div><p className="path">{value}</p></section>)}
+          {one.sections.map(([title, value]) => <section key={title}><div className="heading">{title}</div>{textIn(value) && <p className="path">{textIn(value)}</p>}<Thumbs list={imagesIn(value)} open={setBig} /></section>)}
         </div>
       )}
+      {big && <div className="big" role="dialog" aria-label="Image" onClick={() => setBig("")}><img src={big} alt="" /></div>}
       {picking && <Picker done={picked} />}
     </aside>
   );

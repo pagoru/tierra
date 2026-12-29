@@ -117,6 +117,8 @@ export const api = {
   createIssue: (draft: Draft) => invoke<Filed>("issues_create", { draft }),
   updateIssue: (edit: Edit) => invoke<Filed>("issues_update", { edit }),
   environment: () => invoke<string>("issues_environment"),
+  clipboardImage: () => invoke<string | null>("clipboard_image"),
+  issueImage: (link: string) => invoke<string>("issues_image", { link }),
   scriptMotion: (id: string, file: string) => invoke<Motion>("script_motion", { id, file }),
   scriptFeature: (id: string, seen: string, part: string, index: number | null, file: string, values: Record<string, string>) =>
     invoke<Snapshot>("script_feature", { id, seen, part, index, file, values }),
