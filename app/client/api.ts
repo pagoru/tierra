@@ -50,7 +50,7 @@ export type Feature =
   | { kind: "shell"; open: "top" | "bottom"; thickness: Value; faces?: FaceAt[] }
   | { kind: "script"; file: string; name: string; values: Record<string, string>; made: Feature[]; error?: string };
 
-export type Part = { id: string; name: string; material: string; color: string; at: Triple; features: Feature[] };
+export type Part = { id: string; name: string; material: string; color: string; at: Triple; features: Feature[]; names?: Record<number, string>; suppressed?: number[] };
 export type Variables = Record<string, Value>;
 export type Document = { name: string; description: string; variables: Variables; parts: Part[]; sketches?: Sketch[]; copies?: { id: string; of: string; at: Triple }[] };
 
@@ -81,7 +81,7 @@ export type Area = "design" | "assembly";
 export type Step = { hash: string; message: string; when: number };
 /** The first `done` of the list are in the open version. `back` and `forward` are where the buttons go. */
 export type Steps = { list: Step[]; done: number; back: number | null; forward: number | null };
-export type Card = { id: string; name: string; description: string; position: Position | null; when: number; failure: string | null };
+export type Card = { id: string; path: string; name: string; description: string; position: Position | null; when: number; failure: string | null };
 
 export type Snapshot = {
   id: string;
@@ -117,7 +117,11 @@ export type Command =
   | { do: "setSketch"; sketch: Sketch }
   | { do: "removeSketch"; sketch: string }
   | { do: "setVariable"; name: string; value: Value }
-  | { do: "removeVariable"; name: string };
+  | { do: "removeVariable"; name: string }
+  | { do: "renameVariable"; name: string; to: string }
+  | { do: "renameFeature"; part: string; index: number; name: string }
+  | { do: "suppress"; part: string; index: number; on: boolean }
+  | { do: "rollTo"; part: string; index: number };
 
 export type ScriptParam = { name: string; type: "length" | "count" | "text" | "choice"; start: string; options: string[] };
 export type ScriptAction = { kind: "action"; name: string; where: "bar" | "part"; params: ScriptParam[]; enabled: boolean; path: number[] };
@@ -180,6 +184,11 @@ export const api = {
   run: (id: string, seen: string, command: Command) => invoke<Snapshot>("run", { id, seen, command }),
   roll: (id: string, seen: string, area: Area, to: number) => invoke<Snapshot>("roll", { id, seen, area, to }),
   tag: (id: string, seen: string, name: string) => invoke<Snapshot>("tag", { id, seen, name }),
+  tagAt: (id: string, hash: string, name: string) => invoke<Snapshot>("tag_at", { id, hash, name }),
+  duplicate: (id: string) => invoke<string>("duplicate", { id }),
+  delete: (id: string) => invoke<null>("delete", { id }),
+  openFolder: (id: string) => invoke<null>("open_folder", { id }),
+  copyText: (text: string) => invoke<null>("copy_text", { text }),
   switch: (id: string, branch: string) => invoke<Snapshot>("switch", { id, branch }),
   openVersion: (id: string, hash: string) => invoke<Snapshot>("open_version", { id, hash }),
   branch: (id: string, name: string) => invoke<Snapshot>("branch", { id, name }),

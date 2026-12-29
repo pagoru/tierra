@@ -2,6 +2,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useState, type ReactNode } from "react";
 import type { Card, Snapshot } from "./api";
+import { menuFor, type Item } from "./ContextMenu";
 import { restart, useUpdateReady } from "./updates";
 import { icons, logo } from "./icons";
 import { Badge, Dropdown } from "./ui";
@@ -61,6 +62,7 @@ type Props = {
   onSettings: () => void;
   onIssues: () => void;
   scripts: (close: () => void) => ReactNode;
+  projectMenu: (card: Card) => Item[];
 };
 
 export function TitleBar({ open, projects, tab, ...on }: Props) {
@@ -69,6 +71,7 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
   return (
     <header className="titlebar" data-tauri-drag-region>
       {logo}
+      <div onContextMenu={menuFor(() => projects.filter((p) => p.id === open.id).flatMap(on.projectMenu))}>
       <Dropdown title={open.path} label={<><Badge name={document.name} /><strong className="label">{document.name}</strong>{icons.down}</>}>
         {(close) => (
           <>
@@ -77,7 +80,7 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
             <div className="separator" />
             <div className="heading">Projects</div>
             {projects.map((p) => (
-              <button role="menuitem" key={p.id} className={p.id === open.id ? "on" : ""} onClick={() => (close(), p.id !== open.id && on.onProject(p.id))}>
+              <button role="menuitem" key={p.id} onContextMenu={menuFor(() => on.projectMenu(p))} className={p.id === open.id ? "on" : ""} onClick={() => (close(), p.id !== open.id && on.onProject(p.id))}>
                 <Badge name={p.name} />
                 <span className="grow">{p.name}</span>
                 <span className="dim">{p.id === open.id ? "current" : p.position?.branch ?? "older change"}</span>
@@ -86,6 +89,7 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
           </>
         )}
       </Dropdown>
+      </div>
       <Dropdown title="Git branch" label={<>{icons.branch}<span className="label">{position.branch ?? last?.tags[0] ?? "older change"}</span>{icons.down}</>}>
         {(close) => (
           <>

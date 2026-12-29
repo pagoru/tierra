@@ -175,6 +175,7 @@ export class Viewport {
   private planesShown = false;
   onHit?: (hit: Hit | undefined) => void;
   onDouble?: (hit: Hit) => void;
+  onMenu?: (hit: Hit | undefined, at: { x: number; y: number }) => void;
   onHover?: (hit: Hit | undefined, at: [number, number]) => void;
   private resize: ResizeObserver;
 
@@ -213,7 +214,6 @@ export class Viewport {
     };
     // A click picks; a drag with the left or right button turns the view, with the middle one (or Ctrl and right) moves it.
     let down: { x: number; y: number; last: [number, number]; moved: boolean; pan: boolean; pivot: THREE.Vector3 } | undefined;
-    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     canvas.addEventListener("pointerdown", (e) => {
       canvas.setPointerCapture(e.pointerId);
       const pivot = ray(e).intersectObjects(bodies(), false)[0]?.point ?? this.camera.target.clone();
@@ -235,6 +235,19 @@ export class Viewport {
       const hit = this.at(e);
       if (this.onHit) return this.onHit(hit);
       onPick(hit?.kind === "face" ? hit.ref.part : hit?.kind === "part" ? hit.part : undefined);
+    });
+    // A right drag turns the view, so the menu waits until the button is up where it went down.
+    // WebKitGTK sends `contextmenu` on the way down, and does not always say which button came up.
+    canvas.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      if (e.ctrlKey) return;
+      window.addEventListener(
+        "mouseup",
+        (up) => {
+          if (Math.hypot(up.clientX - e.clientX, up.clientY - e.clientY) <= 4) this.onMenu?.(this.at(e), { x: e.clientX, y: e.clientY });
+        },
+        { once: true, capture: true },
+      );
     });
     canvas.addEventListener(
       "wheel",
@@ -484,6 +497,17 @@ export class Viewport {
   private pose(frame: Motion["frames"][number]) {
     for (const g of this.parts.children) g.position.set(...(frame[g.name] ?? (g.userData.rest as [number, number, number])));
     this.draw();
+  }
+
+  /** Frames one part, seen as now. */
+  zoomTo(part: string) {
+    const group = this.parts.children.find((g) => g.name === part);
+    if (group) this.camera.go(this.camera.framing(group));
+  }
+
+  /** Looks straight at a flat face or a plane, from the side that `normal` points to. */
+  normalTo(normal: Point) {
+    this.camera.go({ turn: facing(new THREE.Vector3(...normal)) });
   }
 
   /** Looks from a standard side, at all of the parts. */

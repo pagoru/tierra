@@ -1,6 +1,7 @@
 /** The bar under the header: the open tab's own history, and the named versions of the project. */
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Area, Snapshot } from "./api";
+import { askText, menuFor, type Item } from "./ContextMenu";
 import { icons } from "./icons";
 import { Dropdown, when } from "./ui";
 import { forks } from "./tree";
@@ -13,6 +14,8 @@ type Props = {
   onRoll: (area: Area, to: number) => void;
   onChange: (hash: string) => void;
   onTag: (name: string) => Promise<boolean>;
+  onTagAt: (hash: string, name: string) => void;
+  onBranchAt: (hash: string, name: string) => void;
   onBranchFrom: (tag: string) => void;
   /** Whether the version tree is open. */
   tree: boolean;
@@ -23,18 +26,27 @@ type Props = {
 export function StepBar({ open, tab, busy, ...on }: Props) {
   return (
     <div className="steps card" role="group" aria-label={`${tab} history`}>
-      {tab === "Print" ? <Exports open={open} onChange={on.onChange} /> : <Rolls open={open} tab={tab} busy={busy} onRoll={on.onRoll} onTree={on.onTree} />}
+      {tab === "Print" ? <Exports open={open} onChange={on.onChange} /> : <Rolls open={open} tab={tab} busy={busy} onRoll={on.onRoll} onTree={on.onTree} onTagAt={on.onTagAt} onBranchAt={on.onBranchAt} />}
       <button className={on.tree ? "open" : ""} title="Every change of every branch" disabled={busy} onClick={() => on.onTree()}>{icons.branch}Version tree</button>
       <Versions open={open} {...on} />
     </div>
   );
 }
 
-function Rolls({ open, tab, busy, onRoll, onTree }: { open: Snapshot; tab: "Design" | "Assembly"; busy: boolean; onRoll: Props["onRoll"]; onTree: Props["onTree"] }) {
+type RollsProps = { open: Snapshot; tab: "Design" | "Assembly"; busy: boolean } & Pick<Props, "onRoll" | "onTree" | "onTagAt" | "onBranchAt">;
+
+function Rolls({ open, tab, busy, onRoll, onTree, onTagAt, onBranchAt }: RollsProps) {
   const area: Area = tab === "Design" ? "design" : "assembly";
   const { list, done, back, forward } = open[area];
   const tags = new Map(open.tags.map((t) => [t.hash, t.name]));
   const marks = forks(open, list);
+  const items = (i: number, hash: string, message: string): Item[] => [
+    { heading: message },
+    { label: "Go back to here", disabled: busy || i + 1 === done, run: () => onRoll(area, i + 1) },
+    { label: "Branch from here…", disabled: busy, run: () => void askText("Branch name").then((name) => name !== undefined && onBranchAt(hash, name)) },
+    { label: "Name this version…", run: () => void askText("Version name").then((name) => name && onTagAt(hash, name)) },
+    { label: "Show in version tree", disabled: busy, run: () => onTree(hash) },
+  ];
   const mark = (step: number) => {
     const mine = marks.get(step);
     if (!mine) return null;
@@ -65,6 +77,7 @@ function Rolls({ open, tab, busy, onRoll, onTree }: { open: Snapshot; tab: "Desi
             title={`${s.message} [${s.hash}], ${when(s.when)}`}
             disabled={busy}
             onClick={() => i + 1 !== done && onRoll(area, i + 1)}
+            onContextMenu={menuFor(() => items(i, s.hash, s.message))}
           >
             <span className="cut">{s.message}</span>
             {tags.has(s.hash) && <span className="tag">{tags.get(s.hash)}</span>}

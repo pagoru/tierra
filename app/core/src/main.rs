@@ -148,6 +148,37 @@ fn tag(app: State<App>, id: String, seen: String, name: String) -> Reply<Snapsho
 }
 
 #[tauri::command(async)]
+fn tag_at(app: State<App>, id: String, hash: String, name: String) -> Reply<Snapshot> {
+    app.with(|h| h.tag_at(&id, &hash, &name))
+}
+
+#[tauri::command(async)]
+fn duplicate(app: State<App>, id: String) -> Reply<String> {
+    app.with(|h| h.duplicate(&id))
+}
+
+#[tauri::command(async)]
+fn delete(app: State<App>, id: String) -> Reply<()> {
+    app.with(|h| h.delete(&id))
+}
+
+/// Shows the folder of a project in the file manager.
+#[tauri::command(async)]
+fn open_folder(app: State<App>, id: String) -> Reply<()> {
+    let folder = app.with(|h| h.folder_of(&id))?;
+    let mut child =
+        tierra_cad::spawn::command("xdg-open").arg(folder).spawn().map_err(|e| format!("the folder could not be opened: {e}"))?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+/// GTK is only used on the main thread, which is where a command that is not async runs.
+#[tauri::command]
+fn copy_text(text: String) {
+    gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).set_text(&text);
+}
+
+#[tauri::command(async)]
 fn branch_from(app: State<App>, id: String, tag: String) -> Reply<Snapshot> {
     app.with(|h| h.branch_from(&id, &tag))
 }
@@ -285,6 +316,11 @@ fn main() {
             write_script,
             roll,
             tag,
+            tag_at,
+            duplicate,
+            delete,
+            open_folder,
+            copy_text,
             branch_from,
             look,
             restore,

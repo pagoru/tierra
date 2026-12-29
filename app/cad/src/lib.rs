@@ -9,7 +9,7 @@ pub mod script;
 pub mod settings;
 pub mod sketch;
 pub mod solid;
-mod spawn;
+pub mod spawn;
 pub mod steps;
 pub mod update;
 pub mod value;

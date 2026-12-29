@@ -264,7 +264,10 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 
 /* Scripts */
 .titlebar .dropdown:last-of-type .menu { right: 0; left: auto; }
-.menu.context { position: fixed; z-index: 15; min-width: 220px; }
+.menu.context { position: fixed; z-index: 15; min-width: 220px; max-height: calc(100vh - 16px); }
+.menu.context button { gap: 24px; }
+.menu.context .red { color: var(--bad); }
+.menu.context .tick { display: inline-block; width: 16px; }
 .menu .group { display: flex; flex-direction: column; }
 .menu .group .group { padding-left: 10px; }
 .menu .broken { max-width: 340px; padding: 6px 10px; white-space: normal; overflow-wrap: anywhere; }
@@ -298,3 +301,4 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .arrow line { stroke: #ffc66d; stroke-width: 2; }
 .arrow circle { fill: #ffc66d; cursor: grab; pointer-events: auto; touch-action: none; }
 .tip { position: absolute; z-index: 7; padding: 2px 8px; border-radius: 6px; background: var(--over); font-size: 12px; white-space: nowrap; pointer-events: none; }
+.card.project[aria-disabled="true"] { opacity: 0.6; }

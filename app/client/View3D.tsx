@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Motion } from "./api";
 import { Overlay } from "./Overlay";
-import { Viewport, type Lines, type Picking, type Shown } from "./scene";
+import { Viewport, type Hit, type Lines, type Picking, type Shown } from "./scene";
 import { VIEWS, type Side } from "./view/camera";
 import { ViewBar } from "./view/ViewBar";
 
@@ -20,9 +20,15 @@ type Props = {
   picking?: Picking;
   /** Drawn over the view. */
   over?: (viewport: Viewport) => ReactNode;
+  /** Set to the view while it is there. */
+  control?: React.RefObject<Viewport | undefined>;
+  /** A right click that did not pan. */
+  onMenu?: (hit: Hit | undefined, at: { x: number; y: number }, viewport: Viewport) => void;
 };
 
-export function View3D({ shown, onPick, hint, motion, sketches, picking, over }: Props) {
+export function View3D({ shown, onPick, hint, motion, sketches, picking, over, onMenu, control }: Props) {
+  const menu = useRef(onMenu);
+  menu.current = onMenu;
   const box = useRef<HTMLDivElement>(null);
   const cube = useRef<HTMLDivElement>(null);
   const view = useRef<Viewport>(undefined);
@@ -40,6 +46,8 @@ export function View3D({ shown, onPick, hint, motion, sketches, picking, over }:
         const text = hit && label.current?.(hit);
         setTip(text ? { text, at } : undefined);
       };
+      view.current.onMenu = (hit, at) => menu.current?.(hit, at, view.current!);
+      if (control) control.current = view.current;
       setStarted(true);
     } catch (e) {
       setFailed(`The 3D view could not start: ${e instanceof Error ? e.message : e}`);

@@ -25,7 +25,16 @@ fn extrude(shapes: Vec<Shape>, depth: &str) -> Feature {
 }
 
 fn part(features: Vec<Feature>) -> Part {
-    Part { id: s("p1"), name: s("Test"), material: s("PLA"), color: s("#ffffff"), at: [s("0"), s("0"), s("0")], features }
+    Part {
+        id: s("p1"),
+        name: s("Test"),
+        material: s("PLA"),
+        color: s("#ffffff"),
+        at: [s("0"), s("0"), s("0")],
+        features,
+        names: Default::default(),
+        suppressed: Default::default(),
+    }
 }
 
 fn volume(features: Vec<Feature>) -> f64 {

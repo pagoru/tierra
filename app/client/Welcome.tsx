@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Card } from "./api";
+import { menuFor, type Item } from "./ContextMenu";
 import { picture, shownOf } from "./scene";
 import { Badge, when } from "./ui";
 
@@ -29,9 +30,10 @@ type Props = {
   onCreating: (on: boolean) => void;
   onOpen: (id: string) => void;
   onCreate: (name: string, description: string) => void;
+  menu: (card: Card) => Item[];
 };
 
-export function Welcome({ projects, creating, onCreating, onOpen, onCreate }: Props) {
+export function Welcome({ projects, creating, onCreating, onOpen, onCreate, menu }: Props) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   return (
@@ -50,7 +52,7 @@ export function Welcome({ projects, creating, onCreating, onOpen, onCreate }: Pr
       )}
       <div className="cards">
         {projects.map((p) => (
-          <button key={p.id} className="card project" disabled={!!p.failure} onClick={() => onOpen(p.id)}>
+          <button key={p.id} className="card project" aria-disabled={!!p.failure} onContextMenu={menuFor(() => menu(p))} onClick={() => !p.failure && onOpen(p.id)}>
             <Preview card={p} />
             <span className="row"><Badge name={p.name} /><strong className="cut">{p.name}</strong></span>
             <span className={p.failure ? "bad" : "dim"}>{p.failure ?? (p.description || "No description yet.")}</span>
