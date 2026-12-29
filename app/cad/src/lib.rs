@@ -16,6 +16,7 @@ pub mod repo;
 pub mod script;
 pub mod settings;
 pub mod sketch;
+pub mod slicer;
 pub mod solid;
 pub mod spawn;
 pub mod steps;
