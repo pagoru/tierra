@@ -1,12 +1,12 @@
 ---
 id: "0004"
 type: feature
-status: open
+status: done
 priority: p1
 area: cad
 summary: Sketch with constraints on a plane or face
 assignee: ""
-resolution: ""
+resolution: "PR #19, #24"
 created: 2026-12-28
 ---
 
@@ -32,10 +32,10 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] A closed sketch can be extruded.
-- [ ] Changing a dimension updates the part.
-- [ ] Docs updated.
+- [x] A closed sketch can be extruded.
+- [x] Changing a dimension updates the part.
+- [x] Docs updated.
 
 ## Notes
 
-n/a
+PR #19 and #24 built sketches and extrude. The constraints still missing are listed in `docs/sketches.md` on `master`.
