@@ -54,7 +54,7 @@ impl Repo {
         Self { dir: dir.into() }
     }
 
-    fn git(&self, args: &[&str]) -> Result<String, String> {
+    pub(crate) fn git(&self, args: &[&str]) -> Result<String, String> {
         let out = spawn::command("git")
             .arg("-C")
             .arg(&self.dir)
@@ -121,7 +121,7 @@ impl Repo {
     }
 
     /// With `gh` as one more way to sign in to GitHub.
-    fn signed(&self, args: &[&str]) -> Result<String, String> {
+    pub(crate) fn signed(&self, args: &[&str]) -> Result<String, String> {
         let helper = format!("credential.https://github.com.helper=!{} auth git-credential", crate::github::program());
         self.git(&[&["-c", &helper], args].concat())
     }
@@ -162,6 +162,59 @@ impl Repo {
         args.extend(["commit", "-q", "-m", message, "--"]);
         args.extend(files);
         self.git(&args).map(drop)
+    }
+
+    /// Commits what was added, as a change made at `date` (`--date=…`).
+    pub(crate) fn commit_dated(&self, file: &str, date: &str) -> Result<(), String> {
+        if self.git(&["diff", "--cached", "--quiet", "--", file]).is_ok() {
+            return Ok(());
+        }
+        let known = self.git(&["var", "GIT_COMMITTER_IDENT"]).is_ok() && self.git(&["config", "user.email"]).is_ok();
+        let mut args = if known { vec![] } else { vec!["-c", "user.name=Tierra", "-c", "user.email=tierra@localhost"] };
+        args.extend(["commit", "-q", date, "-m", "Sync", "--", file]);
+        self.git(&args).map(drop)
+    }
+
+    /// Gets what the remote has, without changing anything here.
+    pub fn fetch(&self) -> Result<(), String> {
+        self.signed(&["fetch", "-q", "--prune", "origin"])?;
+        // A version name that means something else there keeps its meaning here.
+        let _ = self.signed(&["fetch", "-q", "origin", "refs/tags/*:refs/tags/*"]);
+        Ok(())
+    }
+
+    /// Brings the fetched changes into the branches. A branch that changed on both sides becomes the
+    /// remote's, and what was here stays as a branch named after this computer: its name is returned.
+    pub fn take(&self, computer: &str) -> Result<Vec<String>, String> {
+        let list = self.git(&["for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin"])?;
+        let local = self.branches()?;
+        let mut kept = Vec::new();
+        for name in list.lines().filter(|n| *n != "HEAD") {
+            let (here, there) = (format!("refs/heads/{name}"), format!("refs/remotes/origin/{name}"));
+            if !local.iter().any(|l| l == name) {
+                self.git(&["branch", "-q", name, &there])?;
+                continue;
+            }
+            let inside = |a: &str, b: &str| self.git(&["merge-base", "--is-ancestor", a, b]).is_ok();
+            if inside(&there, &here) {
+                continue;
+            }
+            let open = self.position()?.branch.as_deref() == Some(name);
+            if open && self.dirty()? {
+                continue;
+            }
+            if !inside(&here, &there) {
+                let other = self.free(computer)?;
+                self.git(&["branch", "-q", &other, &here])?;
+                kept.push(other);
+            }
+            if open {
+                self.git(&["reset", "-q", "--keep", &there])?;
+            } else {
+                self.git(&["branch", "-q", "-f", name, &there])?;
+            }
+        }
+        Ok(kept)
     }
 
     pub fn tracks(&self, file: &str) -> bool {

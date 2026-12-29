@@ -117,3 +117,19 @@ pub fn set_visibility(program: &str, name: &str, public: bool) -> Result<(), Str
     let args = ["repo", "edit", name, "--visibility", visibility, "--accept-visibility-change-consequences"];
     gh(program, &args).map(drop)
 }
+
+/// The private repo that settings sync offers to make, or the one already there.
+pub fn settings_repo(program: &str) -> Result<String, String> {
+    const NAME: &str = "tierra-settings";
+    create(program, NAME, false).or_else(|why| {
+        if !why.contains("already exists") {
+            return Err(why);
+        }
+        Ok(format!("https://github.com/{}/{NAME}", gh(program, &["api", "user", "--jq", ".login"])?))
+    })
+}
+
+/// `PUBLIC`, `PRIVATE` or `INTERNAL`. None when GitHub cannot tell.
+pub fn visibility(program: &str, address: &str) -> Option<String> {
+    gh(program, &["repo", "view", address, "--json", "visibility", "--jq", ".visibility"]).ok()
+}

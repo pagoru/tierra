@@ -30,6 +30,7 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [pull-requests.md](pull-requests.md) | Branches, PRs, commits |
 | [git-hygiene.md](git-hygiene.md) | Safe git habits |
 | [settings.md](settings.md) | Settings, themes, search and the window frame |
+| [sync.md](sync.md) | Settings and projects on several computers |
 | [releases.md](releases.md) | Canary and stable releases, CI |
 | [macos.md](macos.md) | Install, updates and limits on macOS |
 | [docs-guidelines.md](docs-guidelines.md) | How to write and organize docs |

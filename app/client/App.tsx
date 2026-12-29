@@ -19,8 +19,9 @@ import { Params, ScriptsMenu, type Start } from "./Scripts";
 import { shownOf } from "./scene";
 import { definition, keys } from "./settings/schema";
 import { Settings } from "./settings/Settings";
-import { update } from "./settings/store";
+import { reload as reloadSettings, update } from "./settings/store";
 import { StepBar } from "./StepBar";
+import { onSynced, refreshSync, syncSoon } from "./sync/store";
 import { TABS, TitleBar, WelcomeBar, type Tab } from "./TitleBar";
 import { View3D } from "./View3D";
 import { Welcome } from "./Welcome";
@@ -134,6 +135,13 @@ export function App() {
     };
   }, [openId, open?.position.hash, tab, states, hidden, step]);
 
+  useEffect(() => onSynced((updated) => {
+    void reload();
+    void reloadSettings();
+    const now = latest.current;
+    if (now && updated.includes(now.id)) void step(() => api.open(now.id));
+  }), [reload, step]);
+
   /** An open sketch would be thrown away. */
   const showTree = (at?: string) => !sketching && setTree((now) => ({ full: now?.full ?? false, at }));
   const goTab = (next: Tab) => {
@@ -196,6 +204,12 @@ export function App() {
 
   useDoubleShift(() => !preferences && setSearching(true));
 
+  const cloned = (id: string) => {
+    void reload().then(refreshSync);
+    setPreferences(undefined);
+    enter(id);
+  };
+
   /** Renaming a project that is not open goes through it all the same: one commit in its repo. */
   const rename = (card: Card) =>
     void askText("Project name", card.name).then((name) => {
@@ -209,6 +223,7 @@ export function App() {
   const configure = (card: Card, details: Details, place: Place) =>
     api.configure(card.id, details, place).finally(() => {
       void reload();
+      syncSoon();
       if (latest.current?.id === card.id) void step(() => api.open(card.id));
     });
   const projectMenu = (card: Card): MenuItem[] => {
@@ -363,7 +378,9 @@ export function App() {
                 creating={creating}
                 onCreating={setCreating}
                 onOpen={enter}
-                onCreate={(details, place) => api.create(details, place).then(enter)}
+                onCloned={cloned}
+                onError={setError}
+                onCreate={(details, place) => api.create(details, place).then((id) => (syncSoon(), enter(id)))}
               />
             </main>
           {issues && <Issues where={{ tab: "Projects" }} onClose={() => setIssues(false)} />}
@@ -378,7 +395,22 @@ export function App() {
           <ProjectDialog card={editing} onSubmit={(details, place) => configure(editing, details, place).then(() => setEditing(undefined))} onCancel={() => setEditing(undefined)} />
         </div>
       )}
-      {preferences && <Settings start={preferences} onClose={() => setPreferences(undefined)} />}
+      {preferences && (
+        <Settings
+          start={preferences}
+          onClose={() => setPreferences(undefined)}
+          sync={{
+            projects,
+            onOpen: (id) => (setPreferences(undefined), enter(id)),
+            onBranch: (id, branch) => {
+              setPreferences(undefined);
+              void step(async () => api.switch((await api.open(id)).id, branch)).then((done) => done && goTab("Design"));
+            },
+            onCloned: cloned,
+            onPublish: (card) => (setPreferences(undefined), setEditing(card)),
+          }}
+        />
+      )}
       {filament && <Filament onClose={() => setFilament(false)} />}
       {searching && <Search items={items()} onClose={() => setSearching(false)} />}
       {asking && (

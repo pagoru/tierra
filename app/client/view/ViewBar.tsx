@@ -13,6 +13,7 @@ const ICONS = {
   projection: glyph("M2 5h12l-2 8H4zM5 2h6"),
   style: glyph("M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM8 2v12M8 5l4 1M8 9l5 0"),
   orbit: glyph("M8 3c-4 0-6 2-6 3.5s2 3 6 3 6-1.5 6-3-2-3.500-6-3.500zM9 7.500l-2 2 2 2"),
+  dimensions: glyph("M2 4v8M14 4v8M2 8h12M4.5 5.5 2 8l2.5 2.5M11.5 5.5 14 8l-2.5 2.5"),
   fit: glyph("M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4M6 6h4v4H6z"),
 };
 
@@ -24,9 +25,9 @@ const CHOICES = {
 
 const name = (side: string) => side[0].toUpperCase() + side.slice(1);
 
-type Props = { onSide: (side: Side) => void; onChange: (changed: keyof typeof CHOICES) => void; onFit: () => void };
+type Props = { onSide: (side: Side) => void; onChange: (changed: keyof typeof CHOICES) => void; onFit: () => void; /** Set where the model has sizes to show. */ onDimensions?: () => void };
 
-export function ViewBar({ onSide, onChange, onFit }: Props) {
+export function ViewBar({ onSide, onChange, onFit, onDimensions }: Props) {
   // The choices live outside React, in `prefs`: this only redraws the bar.
   const [, redraw] = useState(0);
   const pill = (icon: ReactNode, text: string) => <>{icon}<span>{text}</span></>;
@@ -67,6 +68,20 @@ export function ViewBar({ onSide, onChange, onFit }: Props) {
           </Dropdown>
         );
       })}
+      {onDimensions && (
+        <button
+          className="toggle"
+          title="Show or hide dimensions"
+          aria-pressed={prefs.dimensions}
+          onClick={() => {
+            prefs.dimensions = !prefs.dimensions;
+            redraw((n) => n + 1);
+            onDimensions();
+          }}
+        >
+          {pill(ICONS.dimensions, "Dimensions")}
+        </button>
+      )}
       <button title="Fit (F)" aria-label="Fit" onClick={onFit}>{ICONS.fit}</button>
     </div>
   );

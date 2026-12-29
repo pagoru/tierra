@@ -1,7 +1,9 @@
 /** A pattern, mirror, boolean, split, transform or delete being set up, after Onshape. */
 import { useEffect, useState } from "react";
 import { api, type Card, type Tag, type AxisRef, Combine, Command, Definition, Document, Feature, Layout, Mesh, Move, PlaneRef, Point, Reference, View } from "../api";
+import { icons } from "../icons";
 import { Choice, Field, Length } from "../ui";
+import type { Free } from "./Triad";
 
 export type ShapeTool = "linear" | "circular" | "curve" | "mirror" | "boolean" | "split" | "transform" | "delete" | "plane" | "mate" | "variable" | "derived" | "composite";
 export type PlaneType = Exclude<Definition["kind"], "mate">;
@@ -24,7 +26,7 @@ export const SHAPE_NAMES: Record<ShapeTool, string> = {
 
 /** What the next click in the view fills. */
 type Slot = "parts" | "tools" | "targets" | "axis" | "axis2" | "plane" | "plane2" | "points";
-type Way = "xyz" | "along" | "rotate" | "scale" | "stretch" | "mates" | "copy";
+type Way = "free" | "xyz" | "along" | "rotate" | "scale" | "stretch" | "mates" | "copy";
 
 export type Shaping = {
   tool: ShapeTool;
@@ -56,6 +58,9 @@ export type Shaping = {
   keep: boolean;
   side: "both" | "front" | "back";
   way: Way;
+  /** The free move: its shift and its turn, and where the arrows were put. */
+  free: Free;
+  pivot?: Point;
   x: string;
   y: string;
   z: string;
@@ -112,7 +117,8 @@ export function shaping(tool: ShapeTool, picked: string | undefined, document: D
     clearance: "0.2",
     keep: false,
     side: "both",
-    way: "xyz",
+    way: "free",
+    free: { x: "0", y: "0", z: "0", rx: "0", ry: "0", rz: "0" },
     x: "0",
     y: "0",
     z: tool === "mate" ? "0" : "20",
@@ -161,6 +167,34 @@ function middle(mesh: Mesh | null | undefined): Point {
   }) as Point;
 }
 
+/** Where the arrows stand before the move, as seen: where they were put, or the middle of the picked parts. */
+export function pivotOf(s: Shaping, views: View[]): Point {
+  if (s.pivot) return s.pivot;
+  const picked = views.filter((v) => s.parts.includes(v.id) && v.mesh?.points.length);
+  return [0, 1, 2].map((axis) => {
+    let low = Infinity, high = -Infinity;
+    for (const { mesh, at } of picked) {
+      for (let i = axis; i < mesh!.points.length; i += 3) (low = Math.min(low, mesh!.points[i] + at[axis])), (high = Math.max(high, mesh!.points[i] + at[axis]));
+    }
+    return picked.length ? Math.round((low + high) * 500) / 1000 : 0;
+  }) as Point;
+}
+
+/** The corners, edge middles and circle centers of the picked parts, as seen. */
+export function snapsOf(s: Shaping, views: View[]): Point[] {
+  return views.filter((v) => s.parts.includes(v.id) && v.mesh).flatMap(({ mesh, at }) => {
+    const point = (i: number) => [0, 1, 2].map((k) => mesh!.lines[i * 3 + k] + at[k]) as Point;
+    let first = 0;
+    return mesh!.edges.flatMap((edge) => {
+      const end = first + edge.count * 2;
+      const [a, b] = [point(first), point(end - 1)];
+      first = end;
+      if (edge.kind === 1) return [edge.center.map((v, k) => v + at[k]) as Point];
+      return [a, b, ...(edge.kind === 0 ? [a.map((v, k) => (v + b[k]) / 2) as Point] : [])];
+    });
+  });
+}
+
 const mates = (d: Document) => (d.references ?? []).filter((r) => r.by.kind === "mate");
 
 function definitionOf(s: Shaping): Definition | undefined {
@@ -202,6 +236,7 @@ export function commandOf(s: Shaping, views: View[], references: Reference[]): C
   }
   const about = middle(views.find((v) => v.id === s.parts[0])?.mesh);
   const moves: Record<Way, Move> = {
+    free: { kind: "free", ...s.free, about: pivotOf(s, views) },
     xyz: { kind: "translate", x: s.x, y: s.y, z: s.z },
     along: { kind: "along", axis: s.axis, distance: s.distance },
     rotate: { kind: "rotate", axis: s.axis, angle: s.angle },
@@ -210,6 +245,7 @@ export function commandOf(s: Shaping, views: View[], references: Reference[]): C
     mates: { kind: "points", from: references.find((r) => r.id === s.from)?.frame?.origin ?? [0, 0, 0], to: references.find((r) => r.id === s.to)?.frame?.origin ?? [0, 0, 0] },
     copy: { kind: "translate", x: "0", y: "0", z: "0" },
   };
+  if (s.way === "free" && !s.copy && Object.values(s.free).every((v) => v.trim() === "0")) return undefined;
   if (s.way === "mates" && (!s.from || !s.to || s.from === s.to)) return undefined;
   return { do: "transform", parts: s.parts, by: moves[s.way], copy: s.way === "copy" || s.copy };
 }
@@ -285,7 +321,6 @@ type Props = {
 
 
 export function ShapePanel({ shaping: s, set, document, title, error, ready, onAccept, onCancel }: Props) {
-  const name = (id: string) => document.parts.find((p) => p.id === id)?.name ?? id;
   const references = document.references ?? [];
   const called = (id: string | undefined) => references.find((r) => r.id === id)?.name;
   const planeName = (p: PlaneRef) => (p.kind === "face" ? (called(p.reference) ?? "Picked face") : `${p.kind[0].toUpperCase()}${p.kind.slice(1)} plane`);
@@ -298,17 +333,15 @@ export function ShapePanel({ shaping: s, set, document, title, error, ready, onA
       {options.map(([id, text]) => <button key={id} aria-pressed={value === id} onClick={() => change(id)}>{text}</button>)}
     </div>
   );
-  /** A list of picked parts. Click it to have the view fill it. */
   const parts = (label: string, field: "parts" | "tools" | "targets") => (
-    <fieldset className={s.field === field ? "picks on" : "picks"} onClick={() => s.field !== field && set({ field })}>
-      <legend>{label}</legend>
-      {document.parts.map((p) => (
-        <label className="check" key={p.id}>
-          <input type="checkbox" checked={s[field].includes(p.id)} onChange={() => set({ ...given({ ...s, field }, p.id, undefined, undefined) })} />
-          {name(p.id)}
-        </label>
-      ))}
-    </fieldset>
+    <PartPicks
+      label={label}
+      parts={document.parts}
+      chosen={s[field]}
+      active={s.field === field}
+      onActivate={() => set({ field })}
+      onToggle={(id) => set(given({ ...s, field }, id, undefined, undefined))}
+    />
   );
   const axis = (label: string, field: "axis" | "axis2") => (
     <fieldset className={s.field === field ? "picks on" : "picks"} onClick={() => s.field !== field && set({ field })}>
@@ -469,9 +502,17 @@ export function ShapePanel({ shaping: s, set, document, title, error, ready, onA
           <Choice
             label="Type"
             value={s.way}
-            options={[["xyz", "Translate by XYZ"], ["along", "Translate by distance"], ["rotate", "Rotate"], ["scale", "Scale uniformly"], ["stretch", "Scale by axis"], ["mates", "Mate to mate"], ["copy", "Copy in place"]] as const}
+            options={[["free", "Move"], ["xyz", "Translate by XYZ"], ["along", "Translate by distance"], ["rotate", "Rotate"], ["scale", "Scale uniformly"], ["stretch", "Scale by axis"], ["mates", "Mate to mate"], ["copy", "Copy in place"]] as const}
             onChange={(way) => set({ way, field: way === "along" || way === "rotate" ? "axis" : "parts" })}
           />
+          {s.way === "free" && (
+            <>
+              {(["x", "y", "z"] as const).map((k) => <Length key={k} label={k.toUpperCase()} value={s.free[k]} onCommit={(v) => set({ free: { ...s.free, [k]: v } })} />)}
+              {(["x", "y", "z"] as const).map((k) => <Field key={k} label={`Turn ${k.toUpperCase()} (°)`} value={s.free[`r${k}`]} onCommit={(v) => set({ free: { ...s.free, [`r${k}`]: v } })} />)}
+              <button aria-pressed={s.field === "points"} onClick={() => set({ field: s.field === "points" ? "parts" : "points" })}>Set pivot</button>
+              <p className="dim">{s.field === "points" ? "Click near a corner, a middle of an edge or a circle." : "Drag an arrow, square or ring. Ctrl: fine."}</p>
+            </>
+          )}
           {s.way === "xyz" && <>{length("X", "x")}{length("Y", "y")}{length("Z", "z")}</>}
           {(s.way === "along" || s.way === "rotate") && axis(s.way === "rotate" ? "Axis" : "Direction", "axis")}
           {s.way === "along" && length("Distance", "distance")}
@@ -494,6 +535,56 @@ export function ShapePanel({ shaping: s, set, document, title, error, ready, onA
         <button onClick={onCancel}>Cancel</button>
       </div>
     </>
+  );
+}
+
+type PicksProps = {
+  label: string;
+  parts: { id: string; name: string }[];
+  chosen: string[];
+  /** Set while a click in the view fills it. */
+  active: boolean;
+  onActivate: () => void;
+  onToggle: (id: string) => void;
+};
+
+/** The picked parts, and a box to search for more. Only picked and searched parts are listed. */
+export function PartPicks({ label, parts, chosen, active, onActivate, onToggle }: PicksProps) {
+  const [query, setQuery] = useState("");
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = words.length ? parts.filter((p) => !chosen.includes(p.id) && words.every((w) => p.name.toLowerCase().includes(w))) : [];
+  const add = (id: string) => (onToggle(id), setQuery(""));
+  return (
+    <fieldset className={active ? "picks on" : "picks"} onClick={() => !active && onActivate()}>
+      <legend>{label}</legend>
+      {chosen.map((id) => {
+        const name = parts.find((p) => p.id === id)?.name ?? id;
+        return (
+          <div className="item on picked" key={id}>
+            <span className="grow cut">{name}</span>
+            <button title="Remove" aria-label={`Remove ${name}`} onClick={() => onToggle(id)}>{icons.close}</button>
+          </div>
+        );
+      })}
+      <input
+        type="search"
+        aria-label={`Search ${label.toLowerCase()}`}
+        placeholder={active ? "Click in the view or search" : "Click to pick"}
+        value={query}
+        onFocus={() => !active && onActivate()}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          // With a search typed, the keys are for it and not for the dialog.
+          if (!query || (e.key !== "Enter" && e.key !== "Escape")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.key === "Escape") setQuery("");
+          else if (found.length) add(found[0].id);
+        }}
+      />
+      {found.map((p) => <button className="found cut" key={p.id} onClick={() => add(p.id)}>{p.name}</button>)}
+      {!!words.length && !found.length && <p className="dim">No other part matches.</p>}
+    </fieldset>
   );
 }
 

@@ -4,6 +4,7 @@ import { MAC } from "./keys";
 import { quietWebview } from "./ContextMenu";
 import { watchRoundedWindow } from "./roundedWindow";
 import { loadSettings } from "./settings/store";
+import { startSync } from "./sync/store";
 import "./theme.css";
 import "./app.css";
 import "./settings/settings.css";
@@ -20,4 +21,5 @@ void loadSettings().finally(() => {
   // The window shows from here on (app.css).
   document.documentElement.classList.add("ready");
   createRoot(document.getElementById("root")!).render(<App />);
+  void startSync();
 });

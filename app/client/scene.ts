@@ -40,7 +40,7 @@ export type Picking = {
 export type EdgeAt = { part: string; at: Point };
 
 /** The edges of a mesh, each with the point in its middle, which is on the true edge. */
-function edgesOf(mesh: Mesh) {
+export function edgesOf(mesh: Mesh) {
   let first = 0;
   return mesh.edges.map(({ count }) => {
     const value = (i: number) => new THREE.Vector3().fromArray(mesh.lines, i * 3);
