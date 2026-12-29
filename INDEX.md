@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0063
+Next id: 0064
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -66,3 +66,4 @@ Next id: 0063
 | 0060 | feature | done | p2 | cad | toggle dimensions lines and radius on design button |
 | 0061 | feature | done | p2 | cad | moving groups and parts |
 | 0062 | feature | done | p2 | app | full-width 3D view with glass panels |
+| 0063 | bug | open | p1 | app | the header glows |
