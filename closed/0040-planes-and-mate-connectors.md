@@ -1,18 +1,18 @@
 ---
-id: "0044"
+id: "0040"
 type: feature
-status: open
-priority: p3
+status: done
+priority: p2
 area: cad
-summary: Variable, Derived and Composite part
+summary: Planes and mate connectors
 assignee: ""
-resolution: ""
+resolution: "PR #38"
 created: 2026-12-29
 ---
 
 ## Description
 
-TODO tool from Onshape's feature tool bar, for the Design tab: Variable as a feature, Derived, Composite part.
+TODO tool from Onshape's feature tool bar, for the Design tab: Plane (offset, angle, mid plane and others), Mate connector.
 Behavior is described in `docs/onshape/references.md` on `master`.
 
 ## Steps to reproduce
@@ -35,10 +35,9 @@ Not built, or only a simpler version on a part.
 
 ## Acceptance criteria
 
-- [ ] Variable as a feature, with tests.
-- [ ] Derived, with tests.
-- [ ] Composite part, with tests.
-- [ ] Docs updated.
+- [x] Plane (offset, angle, mid plane and others), with tests.
+- [x] Mate connector, with tests.
+- [x] Docs updated.
 
 ## Notes
 

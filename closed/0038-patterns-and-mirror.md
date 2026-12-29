@@ -1,12 +1,12 @@
 ---
 id: "0038"
 type: feature
-status: open
+status: done
 priority: p2
 area: cad
 summary: Linear, circular and curve patterns, and Mirror
 assignee: ""
-resolution: ""
+resolution: "PR #38"
 created: 2026-12-29
 ---
 
@@ -35,11 +35,11 @@ Not built, or only a simpler version on a part.
 
 ## Acceptance criteria
 
-- [ ] Linear pattern, with tests.
-- [ ] Circular pattern, with tests.
-- [ ] Curve pattern, with tests.
-- [ ] Mirror, with tests.
-- [ ] Docs updated.
+- [x] Linear pattern, with tests.
+- [x] Circular pattern, with tests.
+- [x] Curve pattern, with tests.
+- [x] Mirror, with tests.
+- [x] Docs updated.
 
 ## Notes
 

@@ -1,19 +1,19 @@
 ---
-id: "0039"
+id: "0044"
 type: feature
-status: open
-priority: p2
+status: done
+priority: p3
 area: cad
-summary: Boolean, Split, Transform and Delete part
+summary: Variable, Derived and Composite part
 assignee: ""
-resolution: ""
+resolution: "PR #38"
 created: 2026-12-29
 ---
 
 ## Description
 
-TODO tool from Onshape's feature tool bar, for the Design tab: Boolean, Split, Transform, Delete part.
-Behavior is described in `docs/onshape/features-patterns.md` on `master`.
+TODO tool from Onshape's feature tool bar, for the Design tab: Variable as a feature, Derived, Composite part.
+Behavior is described in `docs/onshape/references.md` on `master`.
 
 ## Steps to reproduce
 
@@ -35,11 +35,10 @@ Not built, or only a simpler version on a part.
 
 ## Acceptance criteria
 
-- [ ] Boolean, with tests.
-- [ ] Split, with tests.
-- [ ] Transform, with tests.
-- [ ] Delete part, with tests.
-- [ ] Docs updated.
+- [x] Variable as a feature, with tests.
+- [x] Derived, with tests.
+- [x] Composite part, with tests.
+- [x] Docs updated.
 
 ## Notes
 

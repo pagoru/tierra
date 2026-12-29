@@ -1,19 +1,19 @@
 ---
-id: "0040"
+id: "0039"
 type: feature
-status: open
+status: done
 priority: p2
 area: cad
-summary: Planes and mate connectors
+summary: Boolean, Split, Transform and Delete part
 assignee: ""
-resolution: ""
+resolution: "PR #38"
 created: 2026-12-29
 ---
 
 ## Description
 
-TODO tool from Onshape's feature tool bar, for the Design tab: Plane (offset, angle, mid plane and others), Mate connector.
-Behavior is described in `docs/onshape/references.md` on `master`.
+TODO tool from Onshape's feature tool bar, for the Design tab: Boolean, Split, Transform, Delete part.
+Behavior is described in `docs/onshape/features-patterns.md` on `master`.
 
 ## Steps to reproduce
 
@@ -35,9 +35,11 @@ Not built, or only a simpler version on a part.
 
 ## Acceptance criteria
 
-- [ ] Plane (offset, angle, mid plane and others), with tests.
-- [ ] Mate connector, with tests.
-- [ ] Docs updated.
+- [x] Boolean, with tests.
+- [x] Split, with tests.
+- [x] Transform, with tests.
+- [x] Delete part, with tests.
+- [x] Docs updated.
 
 ## Notes
 
