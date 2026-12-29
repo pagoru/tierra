@@ -17,6 +17,9 @@ pub struct Document {
     pub name: String,
     #[serde(default)]
     pub description: String,
+    /// Preferred ones. New parts are made of the first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub materials: Vec<String>,
     #[serde(default)]
     pub variables: Variables,
     #[serde(default)]

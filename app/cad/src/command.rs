@@ -13,6 +13,9 @@ pub enum Command {
     Describe {
         name: String,
         description: String,
+        /// Left out: as they are.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        materials: Option<Vec<String>>,
     },
     AddPart {
         name: String,
@@ -189,10 +192,16 @@ impl Document {
         let gone = "that feature is no longer in the part";
         let lost = "that copy is no longer in the assembly";
         Ok(match command {
-            Command::Describe { name, description } => {
+            Command::Describe { name, description, materials } => {
                 self.name = named(&name)?;
                 self.description = description.trim().into();
-                "Change the name or description".into()
+                if let Some(materials) = materials {
+                    for material in &materials {
+                        density(material)?;
+                    }
+                    self.materials = materials;
+                }
+                "Change the project settings".into()
             }
             Command::AddPart { name, material, color: c, feature } => {
                 density(&material)?;

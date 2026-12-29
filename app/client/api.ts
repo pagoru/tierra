@@ -52,7 +52,7 @@ export type Feature =
 
 export type Part = { id: string; name: string; material: string; color: string; at: Triple; features: Feature[]; names?: Record<number, string>; suppressed?: number[] };
 export type Variables = Record<string, Value>;
-export type Document = { name: string; description: string; variables: Variables; parts: Part[]; sketches?: Sketch[]; copies?: { id: string; of: string; at: Triple }[] };
+export type Document = { name: string; description: string; materials?: string[]; variables: Variables; parts: Part[]; sketches?: Sketch[]; copies?: { id: string; of: string; at: Triple }[] };
 
 export type Face = { first: number; count: number; flat: boolean; normal: Point; offset: number };
 /** `kind`: 0 a straight edge, 1 a circle, 2 another curve. */
@@ -81,7 +81,16 @@ export type Area = "design" | "assembly";
 export type Step = { hash: string; message: string; when: number };
 /** The first `done` of the list are in the open version. `back` and `forward` are where the buttons go. */
 export type Steps = { list: Step[]; done: number; back: number | null; forward: number | null };
-export type Card = { id: string; path: string; name: string; description: string; position: Position | null; when: number; failure: string | null };
+/** A repo on GitHub, and what is in it. */
+export type Remote = { name: string; url: string; public: boolean; holds: "nothing" | "project" | "files" };
+export type Account = { login: string; repos: Remote[] };
+export type Details = { name: string; description: string; materials: string[] };
+export type Place =
+  | { kind: "keep" | "local" }
+  | { kind: "existing"; repo: Remote }
+  | { kind: "new"; name: string; public: boolean }
+  | { kind: "visibility"; public: boolean };
+export type Card = { id: string; path: string; name: string; description: string; materials: string[]; repo: string | null; unsent: boolean; position: Position | null; when: number; failure: string | null };
 
 export type Snapshot = {
   id: string;
@@ -179,7 +188,9 @@ export const api = {
   look: (id: string, hash: string) => invoke<[Document, View[]]>("look", { id, hash }),
   restore: (id: string, seen: string, hash: string) => invoke<Snapshot>("restore", { id, seen, hash }),
   branchAt: (id: string, hash: string, name: string) => invoke<Snapshot>("branch_at", { id, hash, name }),
-  create: (name: string, description: string) => invoke<string>("create", { name, description }),
+  create: (details: Details, place: Place) => invoke<string>("create", { details, place }),
+  configure: (id: string, details: Details, place: Place) => invoke<null>("configure", { id, details, place }),
+  repos: () => invoke<Account>("repos"),
   open: (id: string) => invoke<Snapshot>("open", { id }),
   run: (id: string, seen: string, command: Command) => invoke<Snapshot>("run", { id, seen, command }),
   roll: (id: string, seen: string, area: Area, to: number) => invoke<Snapshot>("roll", { id, seen, area, to }),

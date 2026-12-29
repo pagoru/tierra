@@ -10,6 +10,7 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [printer.md](printer.md) | Printer plan and firmware options |
 | [klipper.md](klipper.md) | Klipper notes and integration |
 | [architecture.md](architecture.md) | How the app is built, projects on disk, accuracy |
+| [projects.md](projects.md) | New projects, their settings and GitHub repos |
 | [scripts.md](scripts.md) | TypeScript actions and menus |
 | [view.md](view.md) | The 3D view: turning, views, the view cube |
 | [sketches.md](sketches.md) | Sketch mode, dimensions, extruding |
