@@ -1,19 +1,19 @@
 ---
-id: "0035"
+id: "0037"
 type: feature
-status: open
-priority: p1
+status: done
+priority: p2
 area: cad
-summary: Fillet, Chamfer and Face blend on picked edges and faces
+summary: Hole and External thread
 assignee: ""
-resolution: ""
+resolution: "PR #41"
 created: 2026-12-29
 ---
 
 ## Description
 
-TODO tool from Onshape's feature tool bar, for the Design tab: Fillet, Chamfer, Face blend.
-Behavior is described in `docs/onshape/features-edges.md` on `master`.
+TODO tool from Onshape's feature tool bar, for the Design tab: Hole, External thread.
+Behavior is described in `docs/onshape/features-holes.md` on `master`.
 
 ## Steps to reproduce
 
@@ -35,13 +35,12 @@ Not built, or only a simpler version on a part.
 
 ## Acceptance criteria
 
-- [ ] Fillet, with tests.
-- [ ] Chamfer, with tests.
-- [ ] Face blend, with tests.
-- [ ] Docs updated.
+- [x] Hole, with tests.
+- [x] External thread, with tests.
+- [x] Docs updated.
 
 ## Notes
 
 Onshape: https://cad.onshape.com/help/Content/PartStudio/feature_tools.htm. Related: 0028.
 
-PR #28: fillet and chamfer on picked edges and faces are on the tool bar. Left: face blend and the other Onshape options.
+PR #41: built for printing, with fewer options than Onshape; what is left out is in `docs/features.md`.

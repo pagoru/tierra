@@ -1,12 +1,12 @@
 ---
 id: "0041"
 type: feature
-status: open
+status: done
 priority: p3
 area: cad
 summary: Direct editing: move, delete and replace face, modify fillet
 assignee: ""
-resolution: ""
+resolution: "PR #41"
 created: 2026-12-29
 ---
 
@@ -35,12 +35,14 @@ Not built, or only a simpler version on a part.
 
 ## Acceptance criteria
 
-- [ ] Move face, with tests.
-- [ ] Delete face, with tests.
-- [ ] Replace face, with tests.
-- [ ] Modify fillet, with tests.
-- [ ] Docs updated.
+- [x] Move face, with tests.
+- [x] Delete face, with tests.
+- [x] Replace face, with tests.
+- [x] Modify fillet, with tests.
+- [x] Docs updated.
 
 ## Notes
 
 Onshape: https://cad.onshape.com/help/Content/PartStudio/feature_tools.htm. Related: 0028.
+
+PR #41: built for printing, with fewer options than Onshape; what is left out is in `docs/features.md`.

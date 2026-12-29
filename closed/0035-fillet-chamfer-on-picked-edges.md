@@ -1,18 +1,18 @@
 ---
-id: "0036"
+id: "0035"
 type: feature
-status: open
-priority: p2
+status: done
+priority: p1
 area: cad
-summary: Shell picked faces, and Draft
+summary: Fillet, Chamfer and Face blend on picked edges and faces
 assignee: ""
-resolution: ""
+resolution: "PR #28 and #41"
 created: 2026-12-29
 ---
 
 ## Description
 
-TODO tool from Onshape's feature tool bar, for the Design tab: Shell, Draft.
+TODO tool from Onshape's feature tool bar, for the Design tab: Fillet, Chamfer, Face blend.
 Behavior is described in `docs/onshape/features-edges.md` on `master`.
 
 ## Steps to reproduce
@@ -35,12 +35,15 @@ Not built, or only a simpler version on a part.
 
 ## Acceptance criteria
 
-- [ ] Shell, with tests.
-- [ ] Draft, with tests.
-- [ ] Docs updated.
+- [x] Fillet, with tests.
+- [x] Chamfer, with tests.
+- [x] Face blend, with tests.
+- [x] Docs updated.
 
 ## Notes
 
 Onshape: https://cad.onshape.com/help/Content/PartStudio/feature_tools.htm. Related: 0028.
 
-PR #28: shell of picked faces (inward only) is on the tool bar. Left: draft, shell outward.
+PR #28: fillet and chamfer on picked edges and faces are on the tool bar. Left: face blend and the other Onshape options.
+
+PR #41: built for printing, with fewer options than Onshape; what is left out is in `docs/features.md`.
