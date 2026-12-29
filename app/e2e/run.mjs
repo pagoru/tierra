@@ -616,6 +616,22 @@ try {
   await shot("bodies");
   console.log("ok: a helix and an offset surface");
 
+  await click('[aria-label="Design tools"] [aria-label="Sheet metal tools"]');
+  await click(".menu button", "Sheet metal");
+  await click(".side .item button", "Sketch 1");
+  await click("button.primary", "Accept");
+  await find(".side .item", "Part 4");
+  same(project().parts.at(-1).features[0].kind, "sheetMetal", "a sheet metal part is saved");
+  await click('[aria-label="Design tools"] [aria-label="Frame tools"]');
+  await click(".menu button", "Frame");
+  await click(".side .item button", "Sketch 1");
+  await click("button.primary", "Accept");
+  await find(".side .item", "Part 5");
+  same(project().parts.at(-1).features[0].kind, "frame", "a frame is saved");
+  await text("Cut list");
+  await shot("fabrication");
+  console.log("ok: sheet metal and a frame");
+
   console.log("all passed");
 } catch (e) {
   console.error(e);

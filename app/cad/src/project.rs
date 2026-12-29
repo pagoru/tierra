@@ -140,6 +140,9 @@ pub enum Place {
 pub enum Format {
     Step,
     Stl,
+    /// A sheet metal part laid flat.
+    FlatStep,
+    FlatStl,
 }
 
 pub fn slug(name: &str) -> String {
@@ -806,7 +809,7 @@ impl Home {
         let folder = dir.join(EXPORTS);
         fs::create_dir_all(&folder).map_err(|e| format!("{} could not be made: {e}", folder.display()))?;
         let Some(part) = part else {
-            if format == Format::Stl {
+            if format != Format::Step {
                 return Err("STL holds one part at a time".into());
             }
             let solids =
@@ -819,16 +822,17 @@ impl Home {
             return Ok(path);
         };
         let part = document.parts.iter().find(|p| p.id == part).ok_or("that part is no longer in the project")?;
-        let solid = part.finished(&document)?;
+        let flat = matches!(format, Format::FlatStep | Format::FlatStl);
+        let solid = if flat { part.flat(&document)? } else { part.finished(&document)? };
         // The id keeps two parts with the same name apart.
-        let name = format!("{}-{}-{version}", slug(&part.name), part.id);
+        let name = format!("{}-{}{}-{version}", slug(&part.name), part.id, if flat { "-flat" } else { "" });
         match format {
-            Format::Step => {
+            Format::Step | Format::FlatStep => {
                 let path = folder.join(name + ".step");
                 Solid::write_step(&[&solid], &path)?;
                 Ok(path)
             }
-            Format::Stl => {
+            Format::Stl | Format::FlatStl => {
                 let path = folder.join(name + ".stl");
                 solid.write_stl(&path)?;
                 Ok(path)

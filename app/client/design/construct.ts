@@ -1,5 +1,5 @@
 /** The curve and surface tools of the Part Studio toolbar, and the fields of each. */
-import type { Body, Source } from "../api";
+import type { Body, FaceAt, Feature, Point, Source } from "../api";
 
 /** What a click adds: a whole thing, an edge, or a face. `many` keeps the earlier picks. */
 type Pick = { pick: string; take: "whole" | "edge" | "face"; many?: boolean; optional?: boolean };
@@ -20,7 +20,32 @@ const levels = ["Position", "Tangent", "Curvature"];
 export const SURFACES = ["offsetSurface", "boundary", "fill", "ruled", "constrained", "moveBoundary", "mutualTrim"] as const;
 export const CURVES = ["helix", "spline", "projected", "bridging", "composite", "intersection", "trim", "isocline", "offsetCurve", "isoparametric", "editCurve", "routing"] as const;
 
+export const FRAMES = ["frame", "endCap", "gusset"] as const;
+export const SHEET = ["sheetMetal", "flange", "hem", "jog"] as const;
+/** These make steps of parts, not curves or surfaces. */
+export const FABRICATION: string[] = [...FRAMES, ...SHEET];
+
 export const TOOLS: Record<string, Tool> = {
+  frame: {
+    name: "Frame",
+    picks: [{ pick: "Sketch of the path", take: "whole" }],
+    values: [choice("profile", "Profile", ["square", "round", "angle"]), length("size", "Size", "10"), length("wall", "Wall", "1.2"), choice("corner", "Corners", ["miter", "butt"])],
+  },
+  endCap: { name: "End cap", picks: [{ pick: "End faces", take: "face", many: true }], values: [length("thickness", "Thickness", "2")] },
+  gusset: { name: "Gusset", picks: [{ pick: "Two faces of a corner", take: "face", many: true }], values: [length("size", "Size", "8"), length("thickness", "Thickness", "2")] },
+  sheetMetal: {
+    name: "Sheet metal",
+    picks: [{ pick: "Sketch of the first wall", take: "whole" }],
+    values: [length("thickness", "Thickness", "1.2"), number("k", "K factor", "0.45")],
+  },
+  flange: {
+    name: "Flange",
+    picks: [{ pick: "Edge of a wall", take: "edge" }],
+    values: [length("length", "Length", "15"), number("angle", "Bend angle (°)", "90"), length("radius", "Bend radius", "1.5")],
+    note: "It bends to the side of the edge that you pick.",
+  },
+  hem: { name: "Hem", picks: [{ pick: "Edge of a wall", take: "edge" }], values: [length("length", "Length", "6"), length("radius", "Inner radius", "0.3")] },
+  jog: { name: "Jog", picks: [{ pick: "Edge of a wall", take: "edge" }], values: [length("offset", "Offset", "8"), length("length", "Length", "15"), length("radius", "Bend radius", "1.5")] },
   helix: {
     name: "Helix",
     values: [
@@ -112,6 +137,26 @@ export const TOOLS: Record<string, Tool> = {
     values: [choice("first", "Keep of the first", ["Back", "Front"]), choice("second", "Keep of the second", ["Back", "Front"])],
   },
 };
+
+/** The step that a fabrication tool adds. `local` puts a picked point into the space of its part. */
+export function fabrication(body: Body, local: (source: Source) => Point, face: (source: Source) => FaceAt | undefined): { part?: string; feature: Feature } | undefined {
+  const v = body.values;
+  const first = body.picks[0]?.[0];
+  if (!first) return undefined;
+  if (body.tool === "frame") return { feature: { kind: "frame", sketch: first.of, profile: v.profile, size: v.size, wall: v.wall, corner: v.corner } };
+  if (body.tool === "sheetMetal") return { feature: { kind: "sheetMetal", sketch: first.of, thickness: v.thickness, k: v.k } };
+  const part = first.of;
+  if (body.tool === "endCap" || body.tool === "gusset") {
+    const faces = body.picks[0].filter((s) => s.of === part).map(face);
+    if (faces.some((f) => !f) || (body.tool === "gusset" && faces.length !== 2)) return undefined;
+    const all = faces as FaceAt[];
+    return { part, feature: body.tool === "endCap" ? { kind: "endCap", faces: all, thickness: v.thickness } : { kind: "gusset", faces: all, size: v.size, thickness: v.thickness } };
+  }
+  if (!first.at) return undefined;
+  const at = local(first);
+  if (body.tool === "jog") return { part, feature: { kind: "jog", at, offset: v.offset, length: v.length, radius: v.radius } };
+  return { part, feature: { kind: "flange", at, length: v.length, angle: body.tool === "hem" ? "180" : v.angle, radius: v.radius } };
+}
 
 export const blankBody = (tool: string): Body => ({
   id: "",

@@ -273,6 +273,27 @@ impl Sketch {
         self.on.clone().unwrap_or(Frame { part: String::new(), origin: [0.0; 3], x, normal })
     }
 
+    /// Its straight lines in space, each as its two ends.
+    pub fn lines(&self) -> Vec<[f64; 6]> {
+        let points = self.by_id();
+        let frame = self.frame();
+        let n = frame.normal;
+        let x = frame.x;
+        let y = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]];
+        let at = |id: &u32| {
+            let p = points.get(id).copied().unwrap_or_default();
+            [0, 1, 2].map(|i| frame.origin[i] + x[i] * p[0] + y[i] * p[1])
+        };
+        let line = |e: &Entity| match e {
+            Entity::Line { a, b, cons: false, .. } => {
+                let (a, b) = (at(a), at(b));
+                Some([a[0], a[1], a[2], b[0], b[1], b[2]])
+            }
+            _ => None,
+        };
+        self.entities.iter().filter_map(line).collect()
+    }
+
     /// Its drawn curves as shapes, where they are in space.
     pub fn wires(&self) -> Result<Solid, String> {
         let mut data = Vec::new();

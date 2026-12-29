@@ -1,6 +1,6 @@
 /** The tools over the model, after the Part Studio toolbar of Onshape. What is not built names its issue. */
 import { useState } from "react";
-import { CURVES, SURFACES, TOOLS } from "./construct";
+import { CURVES, FRAMES, SHEET, SURFACES, TOOLS } from "./construct";
 import type { Tool } from "./Modify";
 
 const glyph = (d: string) => (
@@ -27,12 +27,13 @@ const TODO: ([string, string, string[]] | null)[] = [
   ["M2 11l4-7h8l-4 7z", "0040", ["Plane", "Mate connector"]],
   ["M3 10h10M8 10V3M5 6l3-3 3 3", "0041", ["Move face", "Delete face", "Replace face", "Modify fillet"]],
   ["M3 4l5 8M8 4L3 12M10 6h4M10 10h4", "0044", ["Variable", "Derived", "Composite part"]],
-  ["M2 4h8l4 4v4M2 4v8h12", "0045", ["Sheet metal", "Frames"]],
 ];
 
 const MENUS: [string, string, readonly string[]][] = [
   ["Surface tools", "M2 10c4-6 8 4 12-2", SURFACES],
   ["Curve tools", "M2 12C3 2 13 14 14 4", CURVES],
+  ["Frame tools", "M3 14V3h10v11", FRAMES],
+  ["Sheet metal tools", "M2 4h8l4 4v4M2 4v8h12", SHEET],
 ];
 
 const MODIFY: [Tool, string, string][] = [

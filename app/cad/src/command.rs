@@ -203,6 +203,20 @@ impl Document {
             next.format = next.format.max(4);
         }
         if !next.bodies.is_empty() {
+            next.format = next.format.max(5);
+        }
+        let fab = |f: &Feature| {
+            matches!(
+                f,
+                Feature::Frame { .. }
+                    | Feature::EndCap { .. }
+                    | Feature::Gusset { .. }
+                    | Feature::SheetMetal { .. }
+                    | Feature::Flange { .. }
+                    | Feature::Jog { .. }
+            )
+        };
+        if next.parts.iter().any(|p| p.features.iter().any(fab)) {
             next.format = FORMAT;
         }
         *self = next;
@@ -506,7 +520,25 @@ impl Document {
     /// Renames it where it is defined and in every typed value that uses it.
     fn rename_variable(&mut self, from: &str, to: &str) -> Result<(), String> {
         /// The fields that hold a number or a formula, and the lists and maps of them.
-        const TYPED: [&str; 12] = ["x", "y", "w", "h", "r", "d", "from", "depth", "diameter", "radius", "size", "thickness"];
+        const TYPED: [&str; 17] = [
+            "length",
+            "angle",
+            "offset",
+            "wall",
+            "k",
+            "x",
+            "y",
+            "w",
+            "h",
+            "r",
+            "d",
+            "from",
+            "depth",
+            "diameter",
+            "radius",
+            "size",
+            "thickness",
+        ];
         fn walk(value: &mut Json, typed: bool, from: &str, to: &str) {
             match value {
                 Json::String(text) if typed => *text = renamed(text, from, to),
