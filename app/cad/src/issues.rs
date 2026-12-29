@@ -3,6 +3,7 @@
 //! nothing checked out. One that cannot be sent waits as a file.
 
 use crate::spawn;
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -171,6 +172,8 @@ impl Issues {
                 .ok_or("This issue changed meanwhile. Open it again.")?;
             let issue = rewrite(&text, edit);
             let id = field(&issue, "id");
+            let names = self.git(&["ls-tree", "-r", "--name-only", &base, "--", "images"], None)?;
+            let (issue, pictures) = take_images(&issue, &id, next_image(&names, &id));
             let name = edit.path.rsplit('/').next().unwrap_or_default();
             let folder = if closed(&field(&issue, "status")) { "closed" } else { "open" };
             let path = format!("{folder}/{name}");
@@ -178,10 +181,20 @@ impl Issues {
                 return Ok(Filed { path, id: Some(id) });
             }
             let index = self.git(&["show", &format!("{base}:INDEX.md")], None).unwrap_or_default();
-            let mut files =
-                vec![(path.as_str(), Some(issue.clone())), ("INDEX.md", Some(with_changed_row(&index, &id, &row(&id, &issue))))];
+            let mut files = vec![
+                (path.clone(), Some(issue.clone().into_bytes())),
+                ("INDEX.md".into(), Some(with_changed_row(&index, &id, &row(&id, &issue)).into_bytes())),
+            ];
             if path != edit.path {
-                files.push((edit.path.as_str(), None));
+                files.push((edit.path.clone(), None));
+            }
+            files.extend(pictures.into_iter().map(|(name, bytes)| (name, Some(bytes))));
+            // A picture that was removed from the issue goes too.
+            for name in names.lines().filter(|n| n.starts_with(&format!("images/{id}-"))) {
+                let link = format!("](../{name})");
+                if text.contains(&link) && !issue.contains(&link) {
+                    files.push((name.into(), None));
+                }
             }
             match self.commit_and_push(&base, &files, &format!("Edit {id}: {}", field(&issue, "summary")))? {
                 None => return Ok(Filed { path, id: Some(id) }),
@@ -189,6 +202,14 @@ impl Issues {
             }
         }
         Err(last)
+    }
+
+    /// A picture of an issue, as its Markdown links it, as a data URL for the window.
+    pub fn image(&self, link: &str) -> Result<String, String> {
+        let name = link.strip_prefix(IMAGES).filter(|n| !n.contains('/')).ok_or("That is not a picture of an issue")?;
+        let kind = name.rsplit('.').next().unwrap_or_default();
+        let bytes = self.git_bytes(&["cat-file", "blob", &format!("{TRACKED}:images/{name}")], None)?;
+        Ok(format!("data:image/{kind};base64,{}", STANDARD.encode(bytes)))
     }
 
     fn waiting(&self) -> Vec<File> {
@@ -248,8 +269,10 @@ impl Issues {
             let summary = field(text, "summary");
             let path = format!("open/{id}-{}.md", slug(&summary));
             let issue = text.replacen("id: \"\"", &format!("id: \"{id}\""), 1);
+            let (issue, pictures) = take_images(&issue, &id, 1);
             let index = with_row(&index, &row(&id, &issue), number + 1);
-            let files = [(path.as_str(), Some(issue)), ("INDEX.md", Some(index))];
+            let mut files = vec![(path.clone(), Some(issue.into_bytes())), ("INDEX.md".into(), Some(index.into_bytes()))];
+            files.extend(pictures.into_iter().map(|(name, bytes)| (name, Some(bytes))));
             match self.commit_and_push(&base, &files, &format!("File {id}: {summary}"))? {
                 None => return Ok((id, path)),
                 Some(why) => last = why,
@@ -260,7 +283,7 @@ impl Issues {
 
     /// Commits the files on top of `base` (None removes one) and pushes. `Some` says why the push was
     /// refused when someone else pushed first, so that it is worth trying again.
-    fn commit_and_push(&self, base: &str, files: &[(&str, Option<String>)], message: &str) -> Result<Option<String>, String> {
+    fn commit_and_push(&self, base: &str, files: &[(String, Option<Vec<u8>>)], message: &str) -> Result<Option<String>, String> {
         self.git(&["read-tree", base], None)?;
         for (name, content) in files {
             match content {
@@ -271,7 +294,7 @@ impl Issues {
                 // A bare repository has no work tree, so the entry is dropped by its mode.
                 None => {
                     let none = format!("0 {}\t{name}\n", "0".repeat(40));
-                    self.git(&["update-index", "--index-info"], Some(&none))?;
+                    self.git(&["update-index", "--index-info"], Some(none.as_bytes()))?;
                 }
             }
         }
@@ -301,7 +324,12 @@ impl Issues {
         self.git(&args, None)
     }
 
-    fn git(&self, args: &[&str], input: Option<&str>) -> Result<String, String> {
+    fn git(&self, args: &[&str], input: Option<&[u8]>) -> Result<String, String> {
+        let out = self.git_bytes(args, input)?;
+        Ok(String::from_utf8_lossy(&out).trim_end().into())
+    }
+
+    fn git_bytes(&self, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, String> {
         let mut command = spawn::command("git");
         command
             .arg("--git-dir")
@@ -321,14 +349,50 @@ impl Issues {
         let failed = |e: std::io::Error| format!("git could not run: {e}");
         let mut child = command.spawn().map_err(failed)?;
         if let (Some(mut pipe), Some(input)) = (child.stdin.take(), input) {
-            pipe.write_all(input.as_bytes()).map_err(failed)?;
+            pipe.write_all(input).map_err(failed)?;
         }
         let out = child.wait_with_output().map_err(failed)?;
         if out.status.success() {
-            return Ok(String::from_utf8_lossy(&out.stdout).trim_end().into());
+            return Ok(out.stdout);
         }
         Err(format!("git: {}", String::from_utf8_lossy(&out.stderr).trim()))
     }
+}
+
+/// Where an issue's Markdown finds its pictures, from `open/` or `closed/`.
+const IMAGES: &str = "../images/";
+
+/// The number for the next picture of an issue.
+fn next_image(names: &str, id: &str) -> u32 {
+    let start = format!("images/{id}-");
+    let used = names.lines().filter_map(|n| n.strip_prefix(&start)?.split('.').next()?.parse::<u32>().ok()).max();
+    used.map_or(1, |n| n + 1)
+}
+
+/// Turns the pasted pictures (data URLs) into files beside the issues, and links to them.
+fn take_images(text: &str, id: &str, mut number: u32) -> (String, Vec<(String, Vec<u8>)>) {
+    let (mut out, mut files, mut rest) = (String::new(), Vec::new(), text);
+    while let Some(at) = rest.find("](data:image/") {
+        let (before, from) = rest.split_at(at + 2);
+        out += before;
+        let end = from.find(')').unwrap_or(from.len());
+        let picture = from["data:image/".len()..end].split_once(";base64,").and_then(|(kind, data)| {
+            let kind = ["png", "jpeg", "gif", "webp"].into_iter().find(|k| *k == kind)?;
+            Some((kind, STANDARD.decode(data).ok()?))
+        });
+        match picture {
+            Some((kind, bytes)) => {
+                let name = format!("{id}-{number}.{kind}");
+                out += &format!("{IMAGES}{name}");
+                files.push((format!("images/{name}"), bytes));
+                number += 1;
+            }
+            // Not one that can be kept as a file: it stays as typed.
+            None => out += &from[..end],
+        }
+        rest = &from[end..];
+    }
+    (out + rest, files)
 }
 
 /// One more than the highest in use, and not below the index's "Next id".

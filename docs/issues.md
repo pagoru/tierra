@@ -14,6 +14,7 @@ Issues are Markdown files on the orphan branch `issues`, not GitHub Issues. The 
 The bug button in the header (or **Report a problem or an idea** in the search) lists the issues and files new ones. **Point at it** frames what is under the pointer and records the spot that you click. Hold Shift to use the app meanwhile, for example to open a menu. The version, system, tab and project are added.
 
 - It uses Tierra's repository, with your git sign-in or `gh`'s. A private one needs access.
+- **Ctrl+V** in a box adds the screenshot on the clipboard. It is saved as `images/<id>-<n>.png` on the branch.
 - A new issue gets its number when it is sent. Without a connection it waits and is sent the next time the list is read.
 - **Edit** on an issue changes its fields and status. A closed one moves to `closed/`, a reopened one back. One that changed meanwhile is not overwritten, and nothing is saved without a connection.
 - `TIERRA_ISSUES_REMOTE` names another repository, `TIERRA_ISSUES` another folder for the local copy (`~/.local/share/tierra-issues`).

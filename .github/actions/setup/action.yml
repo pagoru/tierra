@@ -20,7 +20,7 @@ runs:
         mkdir -p "$HOME/apt-cache/partial"
         sudo apt-get update
         sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-cache" -o APT::Keep-Downloaded-Packages=true \
-          $(sed 's/#.*//' app/apt.txt) webkit2gtk-driver xvfb dbus-x11
+          $(sed 's/#.*//' app/apt.txt) webkit2gtk-driver xvfb dbus-x11 xclip
         # Root's own files, which the cache cannot read.
         sudo rm -rf "$HOME/apt-cache/partial" "$HOME/apt-cache/lock"
     # The runner already has a stable Rust. Installing a newer one takes longer.

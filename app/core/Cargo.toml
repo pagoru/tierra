@@ -11,3 +11,5 @@ tauri-build = { version = "2", features = [] }
 tierra-cad = { path = "../cad" }
 tauri = { version = "2", features = [] }
 serde_json = "1"
+base64 = "0.23"
+gtk = "0.19"

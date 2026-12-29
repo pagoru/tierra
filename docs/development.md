@@ -31,7 +31,7 @@ CI (`.github/workflows/check.yml`) runs the same ones:
 - `find docs -name '*.md' -size +4k` prints nothing.
 - `cargo fmt --all --check` and `cargo clippy --all-targets -- -D warnings`, in `app/`.
 - `npm test`
-- `npx tauri build --debug --no-bundle`, then `npm run test:window`. It needs `xvfb`, `dbus-x11` and `webkit2gtk-driver`. To keep pictures: `node app/e2e/run.mjs app/target/debug/tierra <folder>`.
+- `npx tauri build --debug --no-bundle`, then `npm run test:window`. It needs `xvfb`, `dbus-x11`, `xclip` and `webkit2gtk-driver`. To keep pictures: `node app/e2e/run.mjs app/target/debug/tierra <folder>`.
 
 ## Code layout
 
