@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0069
+Next id: 0070
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -72,3 +72,4 @@ Next id: 0069
 | 0066 | feature | open | p1 | app | when clicking outside a dialog |
 | 0067 | feature | open | p1 | app | show settings as other options |
 | 0068 | bug | open | p2 | cad | red not visible when transforming moving |
+| 0069 | feature | open | p2 | cad | selectors improvements and other options |
