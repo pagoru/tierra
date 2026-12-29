@@ -15,6 +15,7 @@ unsafe extern "C" {
     fn tc_face_prism(s: Raw, normal: *const f64, offset: f64, at: *const f64, from: f64, depth: f64) -> Raw;
     fn tc_distance(a: Raw, b: Raw, out: *mut f64) -> bool;
     fn tc_boolean(a: Raw, b: Raw, how: i32) -> Raw;
+    fn tc_drill(s: Raw, holes: *const f64, n: usize, z: f64, depth: f64) -> Raw;
     #[allow(clippy::too_many_arguments)]
     fn tc_round(
         s: Raw,
@@ -51,6 +52,12 @@ unsafe extern "C" {
     fn tc_mesh_edges(m: Raw, n: *mut usize) -> *const f64;
     fn tc_write_step(shapes: *const Raw, n: usize, path: *const c_char) -> bool;
     fn tc_read_step(path: *const c_char) -> Raw;
+    fn tc_geo(op: *const c_char, shapes: *const Raw, n_shapes: usize, nums: *const f64, n: usize) -> Raw;
+    fn tc_wires(data: *const f64, n: usize, frame: *const f64) -> Raw;
+    fn tc_sub(s: Raw, at: *const f64, face: bool) -> Raw;
+    fn tc_beside(s: Raw, edge: Raw) -> Raw;
+    fn tc_length(s: Raw) -> f64;
+    fn tc_area(s: Raw) -> f64;
     fn tc_write_stl(s: Raw, path: *const c_char, linear: f64) -> bool;
 }
 
@@ -181,6 +188,12 @@ impl Solid {
         made(unsafe { tc_boolean(self.0, other.0, 1) })
     }
 
+    /// Cuts round holes, each x, y and radius, all in one step. They must not overlap, and each has to
+    /// take something away.
+    pub fn drill(&self, holes: &[[f64; 3]], z: f64, depth: f64) -> Result<Self, String> {
+        made(unsafe { tc_drill(self.0, holes.as_flattened().as_ptr(), holes.len(), z, depth) })
+    }
+
     /// The edges of the group, or else the picked ones: edges through `points` and all around `faces`.
     fn round(&self, edges: Edges, size: f64, chamfer: bool, points: &[[f64; 3]], faces: &[FaceAt]) -> Result<Self, String> {
         let (p, f) = (points.concat(), flat(faces));
@@ -253,6 +266,46 @@ impl Solid {
 
     pub fn fillet_near(&self, at: [f64; 3], radius: f64) -> Result<Self, String> {
         made(unsafe { tc_refillet(self.0, at.as_ptr(), radius) })
+    }
+
+    /// The same shape again: shapes are never changed, so this is cheap.
+    pub fn copy(&self) -> Result<Self, String> {
+        Self::geo("compound", &[self], &[])
+    }
+
+    /// A curve or a surface made from others: see occ/geo.inc for each `op` and its numbers.
+    pub fn geo(op: &str, from: &[&Solid], nums: &[f64]) -> Result<Self, String> {
+        if nums.iter().any(|n| !n.is_finite()) {
+            return Err("a number is out of range".into());
+        }
+        let op = CString::new(op).map_err(|e| e.to_string())?;
+        let raw: Vec<Raw> = from.iter().map(|s| s.0).collect();
+        made(unsafe { tc_geo(op.as_ptr(), raw.as_ptr(), raw.len(), nums.as_ptr(), nums.len()) })
+    }
+
+    /// The curves of a sketch, encoded as for `regions`.
+    pub fn wires(data: &[f64], frame: &[f64; 9]) -> Result<Self, String> {
+        made(unsafe { tc_wires(data.as_ptr(), data.len(), frame.as_ptr()) })
+    }
+
+    /// The face or edge nearest to the point.
+    pub fn sub(&self, at: [f64; 3], face: bool) -> Result<Self, String> {
+        made(unsafe { tc_sub(self.0, at.as_ptr(), face) })
+    }
+
+    /// A face of this shape that has the edge, or the edge itself when none does.
+    pub fn beside(&self, edge: &Self) -> Result<Self, String> {
+        made(unsafe { tc_beside(self.0, edge.0) })
+    }
+
+    /// The length of its edges, in mm.
+    pub fn length(&self) -> f64 {
+        unsafe { tc_length(self.0) }
+    }
+
+    /// In mm².
+    pub fn area(&self) -> f64 {
+        unsafe { tc_area(self.0) }
     }
 
     pub fn moved(&self, at: [f64; 3]) -> Result<Self, String> {

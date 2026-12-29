@@ -381,3 +381,27 @@ fn picked_edges_and_faces() {
     let gone = part(vec![block(), fillet(vec![[3.0, 3.0, 3.0]], vec![])]).finished(&Variables::new());
     assert!(gone.err().unwrap().contains("a picked edge is no longer there"));
 }
+
+#[test]
+fn holes_cut_together_are_the_same_as_one_by_one() {
+    let hole = |x: &str, d: &str| Feature::Hole { x: s(x), y: s("0"), diameter: s(d) };
+    let plate = || extrude(vec![rect("100", "20", "0")], "10");
+    let v = Variables::new();
+    // The last one overlaps the one before it, so it is cut on its own.
+    let mut p = part(vec![plate(), hole("-30", "6"), hole("0", "6"), hole("4", "6")]);
+    let mut built = Built::default();
+    let view = p.view_again(&mut built, &v);
+    let r = 3.0_f64;
+    let lens = 2.0 * r * r * (4.0 / (2.0 * r)).acos() - 2.0 * (4.0 * r * r - 16.0).sqrt();
+    near(view.volume, 10.0 * (2000.0 - 3.0 * PI * r * r + lens));
+    // A change in the middle of the holes that were cut together.
+    p.features[1] = hole("-30", "8");
+    let view = p.view_again(&mut built, &v);
+    near(view.volume, 10.0 * (2000.0 - PI * 16.0 - 2.0 * PI * r * r + lens));
+    // One that misses is still named, and the ones before it are built.
+    p.features[2] = hole("200", "6");
+    let view = p.view_again(&mut built, &v);
+    let failure = view.failure.unwrap();
+    assert_eq!((failure.feature, failure.why.as_str()), (Some(2), "the hole does not touch the part"));
+    near(view.volume, 10.0 * (2000.0 - PI * 16.0));
+}
