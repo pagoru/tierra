@@ -34,7 +34,8 @@ export type Sketch = { id: string; name: string; plane: Plane; on?: Frame; point
 
 export type Op = "new" | "add" | "remove" | "intersect";
 export type FaceAt = { normal: Point; offset: number; at: Point };
-export type FaceRef = { part: string; normal: Point; offset: number; at: Point };
+/** `face` is its place in the mesh. A round face has a zero normal. */
+export type FaceRef = { part: string; normal: Point; offset: number; at: Point; face?: number };
 /** `regions` are points inside the picked ones; none is every outline. */
 export type Profile = { kind: "sketch"; sketch: string; regions?: [number, number][] } | { kind: "face"; face: FaceRef };
 export type ProfileExtrude = { kind: "profileExtrude"; profiles: Profile[]; op: Op; depth: Value; reverse?: boolean; through?: boolean };
@@ -53,7 +54,19 @@ export type Feature =
   | { kind: "jog"; at: Point; offset: Value; length: Value; radius: Value }
   | { kind: "fillet"; edges: Edges; radius: Value; points?: Point[]; faces?: FaceAt[] }
   | { kind: "chamfer"; edges: Edges; size: Value; points?: Point[]; faces?: FaceAt[] }
-  | { kind: "shell"; open: "top" | "bottom"; thickness: Value; faces?: FaceAt[] }
+  | { kind: "shell"; open: "top" | "bottom"; thickness: Value; faces?: FaceAt[]; outward?: boolean; closed?: boolean }
+  | {
+      kind: "holes"; sketch: string; points: number[]; hole: "drilled" | "clearance" | "tapped" | "insert"; style: "simple" | "counterbore" | "countersink";
+      size: string; fit: "close" | "normal" | "loose"; diameter: Value; end: "blind" | "through" | "next"; depth: Value; tip: "drill" | "flat";
+      cbDiameter: Value; cbDepth: Value; csDiameter: Value; allowance: Value;
+    }
+  | { kind: "thread"; face: FaceAt; pitch: Value; length: Value; chamfer?: boolean; undercut?: boolean; allowance: Value }
+  | { kind: "blend"; first: FaceAt[]; second: FaceAt[]; radius: Value }
+  | { kind: "draft"; neutral: FaceAt; faces: FaceAt[]; angle: Value; flip?: boolean }
+  | { kind: "moveFace"; faces: FaceAt[]; distance: Value; by?: Triple }
+  | { kind: "deleteFace"; faces: FaceAt[] }
+  | { kind: "replaceFace"; faces: FaceAt[]; with: FaceAt; offset: Value }
+  | { kind: "modifyFillet"; faces: FaceAt[]; radius: Value }
   | { kind: "script"; file: string; name: string; values: Record<string, string>; made: Feature[]; error?: string };
 
 export type Part = { id: string; name: string; material: string; color: string; at: Triple; features: Feature[]; names?: Record<number, string>; suppressed?: number[] };

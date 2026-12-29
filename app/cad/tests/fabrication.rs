@@ -45,7 +45,7 @@ fn a_frame_closes_at_its_corners() {
     let mut d = drawn(&[[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]], true);
     part(&mut d, frame("miter"));
     close(volume(&d), 12.0 * 140.0, 1e-6);
-    assert_eq!(d.format, 6);
+    assert_eq!(d.format, 7);
     d.run(Command::SetFeature { part: "p1".into(), index: 0, feature: frame("butt") }).unwrap();
     close(volume(&d), 12.0 * 140.0, 40.0);
 }

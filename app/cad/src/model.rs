@@ -1,5 +1,6 @@
 //! The recipe of a project (`tierra.json`), and how it becomes solids.
 
+use crate::finish;
 use crate::sketch::Sketch;
 use crate::solid::{Edges, FaceAt, Mesh, Solid};
 use crate::value::{Variables, eval};
@@ -7,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 2 added extrudes of picked regions and faces, 3 picked edges and faces of fillets, chamfers and shells,
-/// 4 suppressed features, 5 curves and surfaces, 6 frames and sheet metal.
-pub const FORMAT: u32 = 6;
+/// 4 suppressed features, 5 curves and surfaces,
+/// 6 holes on sketch points, threads, blends, draft, direct editing and more shells, 7 frames and sheet metal.
+pub const FORMAT: u32 = 7;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,7 +104,11 @@ pub enum Feature {
         through: bool,
     },
     /// Another part that an extrude merged into this one.
-    Join { part: String, at: [String; 3], features: Vec<Feature> },
+    Join {
+        part: String,
+        at: [String; 3],
+        features: Vec<Feature>,
+    },
     /// A tube or an angle along the lines of a sketch.
     Frame {
         sketch: String,
@@ -114,9 +120,16 @@ pub enum Feature {
         corner: String,
     },
     /// Plates over the ends of a frame.
-    EndCap { faces: Vec<FaceAt>, thickness: String },
+    EndCap {
+        faces: Vec<FaceAt>,
+        thickness: String,
+    },
     /// A triangle that braces the corner between two faces.
-    Gusset { faces: Vec<FaceAt>, size: String, thickness: String },
+    Gusset {
+        faces: Vec<FaceAt>,
+        size: String,
+        thickness: String,
+    },
     /// The first wall of a sheet metal part: a region of a sketch, `thickness` thick.
     SheetMetal {
         sketch: String,
@@ -127,11 +140,25 @@ pub enum Feature {
         k: String,
     },
     /// A bend at the edge through `at`, and the wall after it. The bend goes to the side of the picked edge.
-    Flange { at: [f64; 3], length: String, angle: String, radius: String },
+    Flange {
+        at: [f64; 3],
+        length: String,
+        angle: String,
+        radius: String,
+    },
     /// Two right angles: the wall steps over by `offset` and goes on.
-    Jog { at: [f64; 3], offset: String, length: String, radius: String },
+    Jog {
+        at: [f64; 3],
+        offset: String,
+        length: String,
+        radius: String,
+    },
     /// From the top, all the way through.
-    Hole { x: String, y: String, diameter: String },
+    Hole {
+        x: String,
+        y: String,
+        diameter: String,
+    },
     /// `points` (one on each picked edge) and `faces` (all their edges) replace `edges` when there are any.
     Fillet {
         edges: Edges,
@@ -155,6 +182,88 @@ pub enum Feature {
         thickness: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         faces: Vec<FaceAt>,
+        /// The wall goes around the part instead of into it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        outward: bool,
+        /// With no faces: hollow without an opening.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        closed: bool,
+    },
+    /// Holes at points of a sketch.
+    #[serde(rename_all = "camelCase")]
+    Holes {
+        sketch: String,
+        points: Vec<u32>,
+        hole: HoleKind,
+        style: HoleStyle,
+        /// A screw size such as `M3`, for all but drilled holes.
+        #[serde(default)]
+        size: String,
+        #[serde(default)]
+        fit: Fit,
+        #[serde(default = "zero")]
+        diameter: String,
+        end: HoleEnd,
+        #[serde(default = "zero")]
+        depth: String,
+        #[serde(default)]
+        tip: Tip,
+        #[serde(default = "zero")]
+        cb_diameter: String,
+        #[serde(default = "zero")]
+        cb_depth: String,
+        #[serde(default = "zero")]
+        cs_diameter: String,
+        #[serde(default = "zero")]
+        allowance: String,
+    },
+    /// A modeled thread on a round shaft. An empty `length` is the whole face.
+    Thread {
+        face: FaceAt,
+        pitch: String,
+        #[serde(default)]
+        length: String,
+        #[serde(default)]
+        chamfer: bool,
+        #[serde(default)]
+        undercut: bool,
+        #[serde(default = "zero")]
+        allowance: String,
+    },
+    /// A round blend where two sets of faces meet.
+    Blend {
+        first: Vec<FaceAt>,
+        second: Vec<FaceAt>,
+        radius: String,
+    },
+    /// Tilts faces by `angle` degrees from where they cross the neutral face.
+    Draft {
+        neutral: FaceAt,
+        faces: Vec<FaceAt>,
+        angle: String,
+        #[serde(default)]
+        flip: bool,
+    },
+    /// Offsets faces by `distance`, or moves what they bound by `by`.
+    MoveFace {
+        faces: Vec<FaceAt>,
+        #[serde(default = "zero")]
+        distance: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<[String; 3]>,
+    },
+    DeleteFace {
+        faces: Vec<FaceAt>,
+    },
+    ReplaceFace {
+        faces: Vec<FaceAt>,
+        with: FaceAt,
+        #[serde(default = "zero")]
+        offset: String,
+    },
+    ModifyFillet {
+        faces: Vec<FaceAt>,
+        radius: String,
     },
     /// The features that a script made. They are kept, so that the part builds the same without running it.
     Script {
@@ -168,6 +277,49 @@ pub enum Feature {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HoleKind {
+    Drilled,
+    Clearance,
+    Tapped,
+    Insert,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HoleStyle {
+    Simple,
+    Counterbore,
+    Countersink,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Fit {
+    Close,
+    #[default]
+    Normal,
+    Loose,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HoleEnd {
+    Blind,
+    Through,
+    Next,
+}
+
+/// The end of a blind hole: a 118° drill point, or flat.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tip {
+    #[default]
+    Drill,
+    Flat,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -250,7 +402,10 @@ impl Feature {
     /// Whether it is built from this sketch.
     pub fn uses(&self, id: &str) -> bool {
         match self {
-            Self::SketchExtrude { sketch, .. } | Self::Frame { sketch, .. } | Self::SheetMetal { sketch, .. } => sketch == id,
+            Self::SketchExtrude { sketch, .. }
+            | Self::Holes { sketch, .. }
+            | Self::Frame { sketch, .. }
+            | Self::SheetMetal { sketch, .. } => sketch == id,
             Self::Script { made, .. } | Self::Join { features: made, .. } => made.iter().any(|f| f.uses(id)),
             Self::ProfileExtrude { profiles, .. } => {
                 profiles.iter().any(|p| matches!(p, Profile::Sketch { sketch, .. } if sketch == id))
@@ -287,6 +442,37 @@ impl Feature {
         }
     }
 
+    /// Whether it is a frame or sheet metal, which versions before those do not know.
+    pub fn fabrication(&self) -> bool {
+        match self {
+            Self::Frame { .. }
+            | Self::EndCap { .. }
+            | Self::Gusset { .. }
+            | Self::SheetMetal { .. }
+            | Self::Flange { .. }
+            | Self::Jog { .. } => true,
+            Self::Script { made, .. } | Self::Join { features: made, .. } => made.iter().any(Self::fabrication),
+            _ => false,
+        }
+    }
+
+    /// Whether older versions do not know it at all.
+    pub fn finishing(&self) -> bool {
+        match self {
+            Self::Holes { .. }
+            | Self::Thread { .. }
+            | Self::Blend { .. }
+            | Self::Draft { .. }
+            | Self::MoveFace { .. }
+            | Self::DeleteFace { .. }
+            | Self::ReplaceFace { .. }
+            | Self::ModifyFillet { .. } => true,
+            Self::Shell { outward, closed, .. } => *outward || *closed,
+            Self::Script { made, .. } | Self::Join { features: made, .. } => made.iter().any(Self::finishing),
+            _ => false,
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             Self::Extrude { cut: false, .. } | Self::SketchExtrude { cut: false, .. } => "Extrude",
@@ -307,6 +493,14 @@ impl Feature {
             Self::Fillet { .. } => "Fillet",
             Self::Chamfer { .. } => "Chamfer",
             Self::Shell { .. } => "Shell",
+            Self::Holes { .. } => "Hole",
+            Self::Thread { .. } => "Thread",
+            Self::Blend { .. } => "Face blend",
+            Self::Draft { .. } => "Draft",
+            Self::MoveFace { .. } => "Move face",
+            Self::DeleteFace { .. } => "Delete face",
+            Self::ReplaceFace { .. } => "Replace face",
+            Self::ModifyFillet { .. } => "Modify fillet",
             Self::Script { .. } => "Script",
         }
     }
@@ -645,6 +839,39 @@ fn scripted(before: Option<&Solid>, made: &[Feature], scope: Scope, own: &Owner)
     built.ok_or("the script made nothing".into())
 }
 
+/// One hole at each picked point of the sketch, square to its plane.
+fn drill_all(
+    part: &Solid,
+    hole: &finish::Hole,
+    sketch: &str,
+    points: &[u32],
+    scope: Scope,
+    own: &Owner,
+) -> Result<Solid, String> {
+    let v = scope.variables;
+    let drawn = scope.sketches.iter().find(|s| s.id == *sketch).ok_or("its sketch is no longer in the project")?;
+    let frame = drawn.frame();
+    let mut origin = frame.origin;
+    if !frame.part.is_empty() && frame.part != own.id {
+        let face = scope
+            .parts
+            .iter()
+            .find(|p| p.id == frame.part)
+            .ok_or("the part its sketch is drawn on is no longer in the project")?;
+        let (from, at) = (point(&face.at, v)?, point(&own.at, v)?);
+        origin = [0, 1, 2].map(|i| origin[i] + from[i] - at[i]);
+    }
+    let (n, x) = (frame.normal, frame.x);
+    let y = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]];
+    let mut solid: Option<Solid> = None;
+    for id in points {
+        let p = drawn.points.iter().find(|p| p.id == *id).ok_or("a picked sketch point is no longer there")?;
+        let start = [0, 1, 2].map(|i| origin[i] + x[i] * p.x + y[i] * p.y);
+        solid = Some(finish::drill(solid.as_ref().unwrap_or(part), hole, start, n)?);
+    }
+    solid.ok_or("pick a sketch point".into())
+}
+
 fn merge(before: Option<&Solid>, new: Solid, cut: bool) -> Result<Solid, String> {
     match (before, cut) {
         (Some(s), true) => s.cut(&new),
@@ -760,7 +987,73 @@ fn apply(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -
         }
         Feature::Fillet { edges, radius, points, faces } => s.fillet(*edges, positive("radius", radius, v)?, points, faces),
         Feature::Chamfer { edges, size, points, faces } => s.chamfer(*edges, positive("size", size, v)?, points, faces),
-        Feature::Shell { open, thickness, faces } => s.shell(*open == Side::Top, positive("thickness", thickness, v)?, faces),
+        Feature::Shell { open, thickness, faces, outward, closed } => {
+            s.shell(*open == Side::Top, positive("thickness", thickness, v)?, faces, *outward, *closed)
+        }
+        Feature::Holes {
+            sketch,
+            points,
+            hole,
+            style,
+            size,
+            fit,
+            diameter,
+            end,
+            depth,
+            tip,
+            cb_diameter,
+            cb_depth,
+            cs_diameter,
+            allowance,
+        } => {
+            let spec = finish::Hole {
+                kind: *hole,
+                style: *style,
+                size: size.clone(),
+                fit: *fit,
+                end: *end,
+                tip: *tip,
+                diameter: eval(diameter, v)?,
+                depth: eval(depth, v)?,
+                cb_diameter: eval(cb_diameter, v)?,
+                cb_depth: eval(cb_depth, v)?,
+                cs_diameter: eval(cs_diameter, v)?,
+                allowance: eval(allowance, v)?,
+            };
+            drill_all(s, &spec, sketch, points, scope, own)
+        }
+        Feature::Thread { face, pitch, length, chamfer, undercut, allowance } => {
+            let thread = finish::Thread {
+                pitch: positive("pitch", pitch, v)?,
+                length: if length.trim().is_empty() { None } else { Some(positive("length", length, v)?) },
+                chamfer: *chamfer,
+                undercut: *undercut,
+                allowance: eval(allowance, v)?,
+            };
+            finish::thread(s, face, &thread)
+        }
+        Feature::Blend { first, second, radius } => s.blend(first, second, positive("radius", radius, v)?),
+        Feature::Draft { neutral, faces, angle, flip } => {
+            let angle = eval(angle, v)?;
+            if angle == 0.0 || angle.abs() >= 89.0 {
+                return Err("the angle must be between 0 and 89°".into());
+            }
+            s.draft(neutral, faces, if *flip { -angle } else { angle })
+        }
+        Feature::MoveFace { faces, distance, by: Some(by) } => {
+            let _ = distance;
+            finish::translate(s, faces, point(by, v)?)
+        }
+        Feature::MoveFace { faces, distance, by: None } => {
+            let distance = eval(distance, v)?;
+            if distance == 0.0 {
+                return Err("the distance must not be 0".into());
+            }
+            s.offset_faces(faces, distance)
+        }
+        Feature::DeleteFace { faces } => s.without_faces(faces),
+        Feature::ReplaceFace { faces, with, offset } => finish::replace(s, faces, with, eval(offset, v)?),
+        Feature::ModifyFillet { faces, radius } => finish::refillet(s, faces, positive("radius", radius, v)?),
     }
 }
 

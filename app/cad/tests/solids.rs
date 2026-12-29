@@ -76,7 +76,7 @@ fn cutouts_and_chamfers() {
 fn shell_leaves_walls() {
     let v = volume(vec![
         extrude(vec![rect("50", "30", "0")], "20"),
-        Feature::Shell { open: Side::Top, thickness: s("2"), faces: vec![] },
+        Feature::Shell { open: Side::Top, thickness: s("2"), faces: vec![], outward: false, closed: false },
     ]);
     near(v, 50.0 * 30.0 * 20.0 - 46.0 * 26.0 * 18.0);
 }
@@ -376,7 +376,10 @@ fn picked_edges_and_faces() {
     let around = volume(vec![block(), fillet(vec![], vec![top.clone()])]);
     near(around, volume(vec![block(), Feature::Fillet { edges: Edges::Top, radius: s("2"), points: vec![], faces: vec![] }]));
     // A shell opens the picked face.
-    let shell = volume(vec![block(), Feature::Shell { open: Side::Bottom, thickness: s("2"), faces: vec![top] }]);
+    let shell = volume(vec![
+        block(),
+        Feature::Shell { open: Side::Bottom, thickness: s("2"), faces: vec![top], outward: false, closed: false },
+    ]);
     near(shell, 4000.0 - 16.0 * 16.0 * 8.0);
     let gone = part(vec![block(), fillet(vec![[3.0, 3.0, 3.0]], vec![])]).finished(&Variables::new());
     assert!(gone.err().unwrap().contains("a picked edge is no longer there"));

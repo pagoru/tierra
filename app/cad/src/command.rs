@@ -205,18 +205,10 @@ impl Document {
         if !next.bodies.is_empty() {
             next.format = next.format.max(5);
         }
-        let fab = |f: &Feature| {
-            matches!(
-                f,
-                Feature::Frame { .. }
-                    | Feature::EndCap { .. }
-                    | Feature::Gusset { .. }
-                    | Feature::SheetMetal { .. }
-                    | Feature::Flange { .. }
-                    | Feature::Jog { .. }
-            )
-        };
-        if next.parts.iter().any(|p| p.features.iter().any(fab)) {
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::finishing)) {
+            next.format = next.format.max(6);
+        }
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::fabrication)) {
             next.format = FORMAT;
         }
         *self = next;
