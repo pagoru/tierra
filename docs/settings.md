@@ -1,6 +1,6 @@
 # Settings
 
-Open them with the gear, Ctrl+, or the search. Changes apply at once, and each can be reset.
+Open them with the gear, Ctrl+, or the search. Changes apply at once, and each can be reset. On Appearance, **See on app** moves the dialog to the side, without the shade, to try them on the app behind it.
 
 ## The file
 

@@ -24,6 +24,9 @@ export function Settings({ start, onClose, sync }: { start?: string; onClose: ()
   /** The Sync page is not a list of settings: these words find it. */
   const matches = (id: string) => found(id).length > 0 || (id === "sync" && words.every((word) => "sync settings projects repository github computers".includes(word)));
   const shown = pages.filter(({ id }) => (searching ? matches(id) : id === page));
+  /** Appearance can stand to the side, to see each change on the app. */
+  const [peek, setPeek] = useState(false);
+  const aside = peek && !searching && page === "appearance";
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     void reload();
@@ -33,7 +36,7 @@ export function Settings({ start, onClose, sync }: { start?: string; onClose: ()
     return () => window.removeEventListener("keydown", key);
   }, []);
   return (
-    <div className={`settings-backdrop${!searching && page === "appearance" ? " aside" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={`settings-backdrop${aside ? " aside" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="settings" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} ref={dialog}>
         <button className="close" title="Close (Esc)" aria-label="Close" onClick={onClose}>{icons.close}</button>
         <nav>
@@ -50,7 +53,7 @@ export function Settings({ start, onClose, sync }: { start?: string; onClose: ()
           </label>
           <h4>Tierra</h4>
           {pages.map(({ id, label }) => (
-            <button key={id} className={!searching && id === page ? "on" : ""} disabled={searching && !matches(id)} onClick={() => (setQuery(""), setPage(id))}>
+            <button key={id} className={!searching && id === page ? "on" : ""} disabled={searching && !matches(id)} onClick={() => (setQuery(""), setPage(id), setPeek(false))}>
               {label}
             </button>
           ))}
@@ -64,7 +67,10 @@ export function Settings({ start, onClose, sync }: { start?: string; onClose: ()
           {!shown.length && <p className="dim none">No settings match “{query}”</p>}
           {shown.map(({ id, label }) => (
             <section key={id}>
-              <h2>{label}</h2>
+              <h2>
+                {label}
+                {!searching && id === "appearance" && <button className="see" onClick={() => setPeek(!peek)}>{peek ? "Back to Settings" : "See on app"}</button>}
+              </h2>
               {!searching && id === "update" && <UpdatePanel channel={state.used["update.channel"]} />}
               {!searching && id === "units" && <UnitSystem used={state.used} />}
               {id === "sync" && <SyncPanel {...sync} />}
