@@ -32,5 +32,5 @@ Next id: 0031
 | 0026 | bug | open | p2 | cad | when creating sketch it doesnt show anything |
 | 0027 | feature | open | p1 | cad | sketch edit |
 | 0028 | feature | open | p1 | cad | tools on design |
-| 0029 | feature | open | p2 | cad | bifurcations of work |
+| 0029 | feature | done | p2 | cad | bifurcations of work |
 | 0030 | feature | open | p1 | cad | better cameras + orbital controls + faces |

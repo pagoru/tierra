@@ -1,12 +1,12 @@
 ---
 id: "0029"
 type: feature
-status: open
+status: done
 priority: p2
 area: cad
 summary: bifurcations of work
 assignee: ""
-resolution: ""
+resolution: "PR #21"
 created: 2026-12-29
 ---
 
