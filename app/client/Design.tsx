@@ -23,7 +23,7 @@ import { setting } from "./settings/store";
 import { Sketch } from "./Sketch";
 import { faceSpace, inSpace, wires } from "./sketch/model";
 import { blank, Sketcher } from "./sketch/Sketcher";
-import { Choice, Field, Length } from "./ui";
+import { Browser, Choice, Field, Length } from "./ui";
 import { useUnits, type units } from "./units";
 import type { Side } from "./view/camera";
 import { View3D } from "./View3D";
@@ -873,7 +873,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     <div className="sketcher">
       <DesignTools onShape={startShape} shape={shape?.tool} onConstruct={construct} constructing={body?.tool} onSketch={startSketch} onMake={startMake} onModify={startModify} placing={placing} making={setup?.kind} modifying={modify?.tool} />
       <div className="sketching">
-      <aside className="side card">
+      <Browser title="Browser">
         <h2>Sketches</h2>
         {sketches.map((k) => (
           <div key={k.id} className={k.id === chosen ? "item on" : "item"} onContextMenu={menuFor(() => (stop(), setChosen(k.id), setPicked(undefined), setPlacing(false), sketchItems(k)))}>
@@ -961,7 +961,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
           );
         })}
         <VariableList variables={document.variables} act={act} items={variableItems} />
-      </aside>
+      </Browser>
       <View3D
         onMenu={onMenu}
         control={viewport}
@@ -1071,9 +1071,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
           <SketchPanel key={sketch.id} sketch={sketch} act={act} onEdit={() => edit(sketch)} onExtrude={() => startMake("extrude")} picked={picks.map(name)} />
         ) : part && view ? (
           <Inspector key={part.id} part={part} view={view} act={act} sketches={sketches} onMade={(i) => editMade(part, i)} menu={featureItems} wanted={toOpen?.part === part.id ? toOpen.index : undefined} onOpened={() => setToOpen(undefined)} onShapes={(index) => setShapes({ part, index })} onDraw={setDrawing} onError={onError} />
-        ) : (
-          <ProjectForm open={open} act={act} />
-        )}
+        ) : null}
       </aside>
       </div>
     </div>
@@ -1136,22 +1134,6 @@ function VariableList({ variables, act, items }: { variables: Record<string, str
         <button disabled={!name.trim() || !value.trim()}>Add</button>
       </form>
       <p className="dim">Use them in any size, like rod + 0.2.</p>
-    </>
-  );
-}
-
-function ProjectForm({ open, act }: { open: Snapshot; act: Act }) {
-  const u = useUnits();
-  const { name, description } = open.document;
-  const mass = open.parts.reduce((sum, p) => sum + p.mass, 0);
-  return (
-    <>
-      <h2>Project</h2>
-      <Field wide label="Name" value={name} onCommit={(name) => void act({ do: "describe", name, description })} />
-      <Field wide label="Description" value={description} onCommit={(description) => void act({ do: "describe", name, description })} />
-      <Fact name="Total mass, solid" value={u.mass(mass)} />
-      <p className="dim path">{open.path}</p>
-      <p className="dim">Select a part to change it.</p>
     </>
   );
 }

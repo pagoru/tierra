@@ -75,13 +75,15 @@ export function DesignTools({ onShape, shape, onSketch, onMake, onModify, onCons
   };
   return (
     <div className="toolbar card" role="toolbar" aria-label="Design tools">
+      <div className="group"><div>
       <div className="tool"><button title="Sketch (Shift+S)" aria-pressed={placing} onClick={onSketch}>{glyph(SKETCH)} Sketch</button></div>
-      <span className="sep" />
       {MAKE.map(([kind, icon]) => {
         const key = kind === "extrude" ? " (Shift+E)" : kind === "revolve" ? " (Shift+W)" : "";
         return <div className="tool" key={kind}><button title={KINDS[kind] + key} aria-label={KINDS[kind]} aria-pressed={making === kind} onClick={() => onMake(kind)}>{glyph(icon)}</button></div>;
       })}
+      </div><small>Create</small></div>
       <span className="sep" />
+      <div className="group"><div>
       {MODIFY.map((group, i) => {
         // The one in use stands for its group.
         const [tool, title, icon] = group.find((t) => t[0] === modifying) ?? group[0];
@@ -100,7 +102,9 @@ export function DesignTools({ onShape, shape, onSketch, onMake, onModify, onCons
           </div>
         );
       })}
+      </div><small>Modify</small></div>
       <span className="sep" />
+      <div className="group"><div>
       {SHAPES.map(([icon, tools], i) => {
         const at = 100 + i;
         const current = shape && tools.includes(shape) ? shape : tools[0];
@@ -128,6 +132,7 @@ export function DesignTools({ onShape, shape, onSketch, onMake, onModify, onCons
           )}
         </div>
       ))}
+      </div><small>Construct</small></div>
       {TODO.map((group, i) => {
         if (!group) return <span key={i} className="sep" />;
         const [icon, issue, names] = group;

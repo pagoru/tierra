@@ -1,5 +1,5 @@
 /** Small pieces that every screen uses. */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useUnits } from "./units";
 
 /** The same name always gives the same color (FNV-1a), like Brisa's project badges. */
@@ -109,3 +109,35 @@ export const when = (seconds: number) =>
   new Date(seconds * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
 export const number = (value: number, digits = 2) => value.toLocaleString("en-US", { maximumFractionDigits: digits });
+
+/** Whether the left panel is hidden. It holds for every tab while the app is open. */
+let hidden = false;
+const watching = new Set<() => void>();
+const toggleBrowser = () => {
+  hidden = !hidden;
+  watching.forEach((tell) => tell());
+};
+
+/** The left panel of a tab. It hides with its button or `[`. */
+export function Browser({ title, children }: { title: string; children: ReactNode }) {
+  const off = useSyncExternalStore((tell) => (watching.add(tell), () => void watching.delete(tell)), () => hidden);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const at = e.target as HTMLElement;
+      if (e.key !== "[" || e.ctrlKey || e.metaKey || at.closest("input, textarea, select, [contenteditable]") || document.querySelector("[aria-modal]")) return;
+      toggleBrowser();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  if (off) return <button className="browser-show" title={`Show ${title.toLowerCase()} ([)`} aria-label={`Show ${title.toLowerCase()}`} onClick={toggleBrowser}>›</button>;
+  return (
+    <aside className="side card">
+      <div className="browser-head">
+        <button title={`Hide ${title.toLowerCase()} ([)`} aria-label={`Hide ${title.toLowerCase()}`} onClick={toggleBrowser}>‹</button>
+        <h2>{title}</h2>
+      </div>
+      {children}
+    </aside>
+  );
+}

@@ -4,6 +4,7 @@ import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { Document, FaceRef, Mesh, Plane, Point, View, Motion } from "./api";
+import { setting } from "./settings/store";
 import { Camera, facing, prefs, VIEWS, type Side, type Style } from "./view/camera";
 import { Cube } from "./view/cube";
 
@@ -82,7 +83,7 @@ function model({ view, color, on, ghost, sheet }: Shown, style: Style = "edges")
   faces.setIndex(mesh.triangles);
   const body = new THREE.Mesh(
     faces,
-    new THREE.MeshStandardMaterial({ color, roughness: 0.75, emissive: on ? "#1c6238" : "#000000", polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent: style === "translucent", opacity: style === "translucent" ? 0.45 : 1, depthWrite: style !== "translucent", side: sheet || view.surface ? THREE.DoubleSide : THREE.FrontSide }),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.75, emissive: on ? new THREE.Color(setting("appearance.accent")).multiplyScalar(0.4) : "#000000", polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent: style === "translucent", opacity: style === "translucent" ? 0.45 : 1, depthWrite: style !== "translucent", side: sheet || view.surface ? THREE.DoubleSide : THREE.FrontSide }),
   );
   body.userData.part = view.id;
   const edges = new THREE.BufferGeometry();
@@ -97,7 +98,7 @@ function model({ view, color, on, ghost, sheet }: Shown, style: Style = "edges")
   }
   group.add(body);
   const curve = !mesh.triangles.length;
-  const ink = on ? "#a8f0c0" : curve ? color : "#101114";
+  const ink = on ? new THREE.Color(setting("appearance.accent")).lerp(new THREE.Color("#ffffff"), 0.6) : curve ? color : "#101114";
   if (style !== "shaded" || on || curve) group.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: ink })));
   else edges.dispose();
   // The edges behind the faces, faintly, over everything.

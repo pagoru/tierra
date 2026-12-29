@@ -13,6 +13,7 @@ import { API, TEMPLATES } from "./code/templates";
 import "./code/vars.css";
 import "./scripting.css";
 import { icons } from "./icons";
+import { Browser } from "./ui";
 
 /** In front of the name of a tool that all projects share. */
 const SHARED = "shared/";
@@ -146,8 +147,7 @@ export function Scripting({ open, onSave, onError }: Props) {
 
   return (
     <>
-      <aside className="side card">
-        <h2>Scripts</h2>
+      <Browser title="Scripts">
         {files.filter((f) => !f.name.startsWith(SHARED)).map(item)}
         {files.some((f) => f.name.startsWith(SHARED)) && <h2>All projects</h2>}
         {files.filter((f) => f.name.startsWith(SHARED)).map(item)}
@@ -178,7 +178,7 @@ export function Scripting({ open, onSave, onError }: Props) {
             </button>
           ))}
         </div>
-      </aside>
+      </Browser>
       <section className="scripting card">
         {file ? (
           <>

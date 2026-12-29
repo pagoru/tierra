@@ -11,6 +11,12 @@ Open them with the gear, Ctrl+, or the search. Changes apply at once, and each c
 | `appearance.theme` | `darcula`, `dark`, `light` |
 | `appearance.cornerRadius` | `8` (0 to 14) |
 | `appearance.glow` | `true` |
+| `appearance.accent` | `#3a9d5d` |
+| `appearance.glowColor`, `viewColor` | empty (the theme's), or `#rrggbb` |
+| `appearance.glowStrength` | `55` (0 to 100 %) |
+| `appearance.panelOpacity`, `panelBlur` | `62` (20 to 100 %), `18` (0 to 40 px) |
+| `appearance.tilt` | `true` |
+| `appearance.tiltSize`, `tiltBlur` | `15` (0 to 40 %), `4` (0 to 14 px) |
 | `units.length` | `mm`, `cm`, `m`, `in`, `ft` |
 | `units.angle` | `degrees`, `radians` (no tool takes an angle yet) |
 | `units.circles` | `diameter`, `radius` |
