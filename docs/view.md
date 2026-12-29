@@ -23,6 +23,6 @@ The view fills the window, and the bars and panels float over it on glass. The t
 
 ## Tools
 
-The [feature tools](features.md) are on the tool bar. Pick edges or faces and then the tool, or the tool first. The model shows the result before Accept. Fillet is also Shift+F.
+The [feature tools](features.md) are on the tool bar. Each group shows its last used tool, also after a restart; ▾ lists the others. Pick edges or faces and then the tool, or the tool first. The model shows the result before Accept. Fillet is also Shift+F.
 
 Code: `app/client/view/`, `app/client/design/` and `app/client/scene.ts`.

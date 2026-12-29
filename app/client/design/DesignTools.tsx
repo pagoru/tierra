@@ -1,21 +1,13 @@
 /** The tools over the model, after the Part Studio toolbar of Onshape. What is not built names its issue. */
-import { useState } from "react";
+import { glyph, ToolGroup } from "../ToolGroup";
+import { ICONS, SHAPE_ICONS } from "./toolIcons";
 import { KINDS, type Kind } from "./make";
 import { CURVES, FRAMES, SHEET, SURFACES, TOOLS } from "./constructTools";
 import type { Tool } from "./Modify";
 import { SHAPE_NAMES, type ShapeTool } from "./Shapes";
 
-const glyph = (d: string) => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d={d} />
-  </svg>
-);
 const SKETCH = "M3 13l1-4 7-7 3 3-7 7zM9.5 3.5l3 3";
 const EXTRUDE = "M3 11l5 2.5 5-2.5-5-2.5zM8 8V1.5M5.5 4L8 1.5 10.5 4";
-
-/** An icon, its issue and the tools under it. `null` is a line between groups. */
-const TODO: ([string, string, string[]] | null)[] = [
-];
 
 const MAKE: [Kind, string][] = [
   ["extrude", EXTRUDE],
@@ -27,11 +19,11 @@ const MAKE: [Kind, string][] = [
   ["rib", "M3 2v12h11M3 6l8 8"],
 ];
 
-const MENUS: [string, string, readonly string[]][] = [
-  ["Surface tools", "M2 10c4-6 8 4 12-2", SURFACES],
-  ["Curve tools", "M2 12C3 2 13 14 14 4", CURVES],
-  ["Frame tools", "M3 14V3h10v11", FRAMES],
-  ["Sheet metal tools", "M2 4h8l4 4v4M2 4v8h12", SHEET],
+const MENUS: [string, readonly string[]][] = [
+  ["Surface", SURFACES],
+  ["Curve", CURVES],
+  ["Frame", FRAMES],
+  ["Sheet metal", SHEET],
 ];
 
 /** The modeling tools in their groups: the tool, its title and icon. */
@@ -55,24 +47,16 @@ const MODIFY: [Tool, string, string][][] = [
   ],
 ];
 
-const SHAPES: [string, ShapeTool[]][] = [
-  ["M2 6h3v4H2zM6.5 6h3v4h-3zM11 6h3v4h-3z", ["linear", "circular", "curve", "mirror"]],
-  ["M6 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M10 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8", ["boolean", "split", "transform", "delete"]],
-  ["M2 11l4-7h8l-4 7z", ["plane", "mate"]],
-  ["M3 4l5 8M8 4L3 12M10 6h4M10 10h4", ["variable", "derived", "composite"]],
+const SHAPES: ShapeTool[][] = [
+  ["linear", "circular", "curve", "mirror"],
+  ["boolean", "split", "transform", "delete"],
+  ["plane", "mate"],
+  ["variable", "derived", "composite"],
 ];
 
 type Props = { onShape: (tool: ShapeTool) => void; shape?: ShapeTool; onSketch: () => void; onMake: (kind: Kind) => void; onModify: (tool: Tool) => void; onConstruct: (tool: string) => void; constructing?: string; placing: boolean; making?: Kind; modifying?: Tool };
 
 export function DesignTools({ onShape, shape, onSketch, onMake, onModify, onConstruct, constructing, placing, making, modifying }: Props) {
-  const [open, setOpen] = useState<number>();
-  const [note, setNote] = useState("");
-  const todo = (name: string, issue: string) => {
-    setOpen(undefined);
-    const text = `${name} is still to do: issue ${issue}.`;
-    setNote(text);
-    setTimeout(() => setNote((n) => (n === text ? "" : n)), 3000);
-  };
   return (
     <div className="toolbar card" role="toolbar" aria-label="Design tools">
       <div className="group"><div>
@@ -84,73 +68,22 @@ export function DesignTools({ onShape, shape, onSketch, onMake, onModify, onCons
       </div><small>Create</small></div>
       <span className="sep" />
       <div className="group"><div>
-      {MODIFY.map((group, i) => {
-        // The one in use stands for its group.
-        const [tool, title, icon] = group.find((t) => t[0] === modifying) ?? group[0];
-        const key = TODO.length + i;
-        return (
-          <div className="tool" key={tool} onMouseLeave={() => setOpen(undefined)}>
-            <button title={title} aria-label={title.split(" (")[0]} aria-pressed={modifying === tool} onClick={() => onModify(tool)}>{glyph(icon)}</button>
-            {group.length > 1 && <button className="more" aria-label={`More ${group[0][1].split(" (")[0]} tools`} aria-expanded={open === key} onClick={() => setOpen(open === key ? undefined : key)}>▾</button>}
-            {open === key && (
-              <div className="menu" role="menu">
-                {group.map(([other, name, path]) => (
-                  <button role="menuitem" key={other} onClick={() => (setOpen(undefined), onModify(other))}>{glyph(path)}<span className="grow">{name}</span></button>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })}
+      {MODIFY.map((group) => (
+        <ToolGroup key={group[0][0]} id={`design-${group[0][0]}`} label={group[0][1].split(" (")[0]} active={modifying} onPick={(t) => onModify(t as Tool)}
+          items={group.map(([id, title, icon]) => ({ id, icon, name: title.split(" (")[0], key: title.match(/\((.*)\)/)?.[1] }))} />
+      ))}
       </div><small>Modify</small></div>
       <span className="sep" />
       <div className="group"><div>
-      {SHAPES.map(([icon, tools], i) => {
-        const at = 100 + i;
-        const current = shape && tools.includes(shape) ? shape : tools[0];
-        return (
-          <div key={at} className="tool" onMouseLeave={() => setOpen(undefined)}>
-            <button title={SHAPE_NAMES[current]} aria-label={SHAPE_NAMES[current]} aria-pressed={shape === current} onClick={() => onShape(current)}>{glyph(icon)}</button>
-            <button className="more" aria-label={`More ${SHAPE_NAMES[tools[0]]} tools`} aria-expanded={open === at} onClick={() => setOpen(open === at ? undefined : at)}>▾</button>
-            {open === at && (
-              <div className="menu" role="menu">
-                {tools.map((tool) => <button role="menuitem" key={tool} onClick={() => (setOpen(undefined), onShape(tool))}>{SHAPE_NAMES[tool]}</button>)}
-              </div>
-            )}
-          </div>
-        );
-      })}
-      {MENUS.map(([label, icon, tools], i) => (
-        <div key={label} className="tool" onMouseLeave={() => setOpen(undefined)}>
-          <button title={label} aria-label={label} aria-expanded={open === -1 - i} aria-pressed={!!constructing && tools.includes(constructing)} onClick={() => setOpen(open === -1 - i ? undefined : -1 - i)}>{glyph(icon)} ▾</button>
-          {open === -1 - i && (
-            <div className="menu" role="menu">
-              {tools.map((tool) => (
-                <button role="menuitem" key={tool} onClick={() => (setOpen(undefined), onConstruct(tool))}><span className="grow">{TOOLS[tool].name}</span></button>
-              ))}
-            </div>
-          )}
-        </div>
+      {SHAPES.map((tools) => (
+        <ToolGroup key={tools[0]} id={`design-${tools[0]}`} label={SHAPE_NAMES[tools[0]]} active={shape} onPick={(t) => onShape(t as ShapeTool)}
+          items={tools.map((id) => ({ id, name: SHAPE_NAMES[id], icon: SHAPE_ICONS[id] }))} />
+      ))}
+      {MENUS.map(([label, tools]) => (
+        <ToolGroup key={label} id={`design-${label}`} label={label} active={constructing} onPick={onConstruct}
+          items={tools.map((id) => ({ id, name: TOOLS[id].name, icon: ICONS[id] }))} />
       ))}
       </div><small>Construct</small></div>
-      {TODO.map((group, i) => {
-        if (!group) return <span key={i} className="sep" />;
-        const [icon, issue, names] = group;
-        return (
-          <div key={i} className="tool" onMouseLeave={() => setOpen(undefined)}>
-            <button className="todo" title={`${names[0]} (TODO ${issue})`} aria-label={names[0]} onClick={() => todo(names[0], issue)}>{glyph(icon)}</button>
-            {names.length > 1 && <button className="more" aria-label={`More ${names[0]} tools`} aria-expanded={open === i} onClick={() => setOpen(open === i ? undefined : i)}>▾</button>}
-            {open === i && (
-              <div className="menu" role="menu">
-                {names.map((name) => (
-                  <button role="menuitem" key={name} onClick={() => todo(name, issue)}><span className="grow">{name}</span><span className="dim">TODO {issue}</span></button>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })}
-      <span className="dim note" role="status">{note}</span>
     </div>
   );
 }

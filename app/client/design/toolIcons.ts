@@ -1,0 +1,47 @@
+/** The icons of the tools in the menus of the design tool bar. */
+import type { ShapeTool } from "./Shapes";
+
+export const SHAPE_ICONS: Record<ShapeTool, string> = {
+  linear: "M2 6h3v4H2zM6.5 6h3v4h-3zM11 6h3v4h-3z",
+  circular: "M8 2.5h.01M13 5h.01M13 11h.01M8 13.5h.01M3 11h.01M3 5h.01M8 8h.01",
+  curve: "M2 13C4 4 12 12 14 3M3 9h.01M8 8h.01M13 6h.01",
+  mirror: "M8 2v12M6 4L2 12h4zM10 4l4 8h-4z",
+  boolean: "M6 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M10 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8",
+  split: "M2 3h4v10H2zM10 3h4v10h-4zM8 1v14",
+  transform: "M8 2v12M2 8h12M6 4l2-2 2 2M6 12l2 2 2-2M4 6L2 8l2 2M12 6l2 2-2 2",
+  delete: "M3 4h10M6 4V2h4v2M4 4l1 10h6l1-10",
+  plane: "M2 12l4-8h8l-4 8z",
+  mate: "M8 8V2M8 8l5 4M8 8l-5 4M8 8h.01",
+  variable: "M2 4l6 8M8 4l-6 8M10 6.5h4M10 9.5h4",
+  derived: "M2 6h6v7H2zM6 10l7-7M9 3h4v4",
+  composite: "M2 2h5v5H2zM9 2h5v5H9zM5 9h6v5H5z",
+};
+
+export const ICONS: Record<string, string> = {
+  composite: "M2 12l3-6 3 3M8 9c2 2 4-1 6-6M8 9h.01",
+  offsetSurface: "M2 6c4-6 8 4 12-2M2 12c4-6 8 4 12-2",
+  boundary: "M2 4c4 2 8-2 12 0v8c-4-2-8 2-12 0z",
+  fill: "M2 4c4 2 8-2 12 0v8c-4-2-8 2-12 0zM6 8h4M8 6v4",
+  ruled: "M2 4c4-4 8 4 12 0M2 12c4-4 8 4 12 0M4 3v8M8 4v8M12 5v8",
+  constrained: "M2 12C4 4 12 4 14 12M5 7h.01M8 4h.01M11 9h.01",
+  moveBoundary: "M2 3h7v10H2zM11 8h4M13 6l2 2-2 2",
+  mutualTrim: "M2 5l12 6M2 11l12-6M8 2v3M8 11v3",
+  helix: "M4 3c10 0 10 3 0 3s-10 3 0 3 10 3 0 3h8",
+  spline: "M2 12C3 2 13 14 14 4M2 12h.01M14 4h.01M8 8h.01",
+  projected: "M2 4c4-4 8 4 12 0M2 12h12M8 6v3M6.5 8L8 9.5 9.5 8",
+  bridging: "M2 13c4 0 4-2 4-4M14 3c-4 0-4 2-4 4M6 9c1-2 3 0 4-2",
+  intersection: "M2 3c8 2 10 6 12 10M2 13c6-2 10-6 12-10M9 8h.01",
+  trim: "M2 13C5 6 10 4 14 3M8 3l3 8M5 11h.01",
+  isocline: "M8 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12M2.5 10c3-2 8-4 11-4",
+  offsetCurve: "M2 9c3-7 9-7 12 0M4 13c2-4 6-4 8 0",
+  isoparametric: "M2 4h12v8H2zM2 8c4-3 8 3 12 0",
+  editCurve: "M2 13c2-6 5-8 8-8M10 9l4-4-2-2-4 4v2z",
+  routing: "M2 13V8h6V3h6M2 13h.01M14 3h.01",
+  frame: "M3 14V3h10v11",
+  endCap: "M3 3h7v10H3zM12 3v10",
+  gusset: "M3 14V2M3 14h11M3 5l8 9",
+  sheetMetal: "M2 4h8l4 4v4M2 4v8h12",
+  flange: "M2 12h9V3",
+  hem: "M2 11h9a2.5 2.5 0 0 0 0-5H6",
+  jog: "M2 12h4l4-7h4",
+};
