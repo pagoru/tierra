@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0055
+Next id: 0056
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -58,3 +58,4 @@ Next id: 0055
 | 0052 | feature | done | p2 | app | modify project properties |
 | 0053 | bug | done | p2 | app | crash on closing app |
 | 0054 | feature | done | p2 | app | materials |
+| 0055 | feature | open | p2 | cad | on adding when extruding |
