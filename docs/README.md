@@ -11,12 +11,15 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [filament.md](filament.md) | Spools, what is left on them, printing |
 | [klipper.md](klipper.md) | Klipper notes and integration |
 | [moonraker.md](moonraker.md) | The printer in the app |
+| [slicing.md](slicing.md) | Slicer and license |
 | [architecture.md](architecture.md) | How the app is built, projects on disk, accuracy |
 | [projects.md](projects.md) | New projects, their settings and GitHub repos |
 | [scripts.md](scripts.md) | TypeScript actions and menus |
 | [view.md](view.md) | The 3D view: turning, views, the view cube |
-| [sketches.md](sketches.md) | Sketch mode, dimensions, extruding |
+| [sketches.md](sketches.md) | Sketch mode and dimensions |
+| [solids.md](solids.md) | Extrude, revolve, sweep, loft, thicken, enclose, rib |
 | [surfaces.md](surfaces.md) | Curves and surfaces |
+| [fabrication.md](fabrication.md) | Frames and sheet metal |
 | [features.md](features.md) | Holes, threads, blends, shells, draft, direct editing |
 | [menus.md](menus.md) | Right-click menus |
 | [shapes.md](shapes.md) | Patterns, mirror, boolean, split, planes, mate connectors, derived, composite |
