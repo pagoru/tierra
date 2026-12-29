@@ -17,6 +17,7 @@ env:
   # No debug symbols: they make the build slower and its cache several times larger.
   CARGO_PROFILE_DEV_DEBUG: "0"
 
+# Two jobs, side by side. The window test fails on a busy machine, so it shares its own with nothing.
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -25,12 +26,16 @@ jobs:
       - name: Docs stay small
         run: test -z "$(find docs -name '*.md' -size +4k)"
       - uses: ./.github/actions/setup
-      - run: cargo fmt --manifest-path app/Cargo.toml --all --check
       - run: npx tauri build --debug --no-bundle
-      # The window test only needs the app built above, so it runs while the rest compiles.
-      - id: window
-        run: npm run test:window
-        background: true
+      - run: npm run test:window
+
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: cargo fmt --manifest-path app/Cargo.toml --all --check
+      # The app embeds the client, so clippy needs it built.
+      - run: npm run build
       - run: cargo clippy --manifest-path app/Cargo.toml --all-targets -- -D warnings
       - run: npm test
-      - wait: window

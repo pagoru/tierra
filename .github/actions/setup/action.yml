@@ -26,7 +26,7 @@ runs:
     - uses: Swatinem/rust-cache@v2
       with:
         workspaces: app
-        shared-key: ${{ github.workflow }}
+        shared-key: ${{ github.workflow }}${{ github.job == 'test' && '-test' || '' }}
         # Keeping our own crates too saves about 40 seconds of a release build.
         cache-workspace-crates: true
     - shell: bash
