@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0047
+Next id: 0048
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -50,3 +50,4 @@ Next id: 0047
 | 0044 | feature | open | p3 | cad | Variable, Derived and Composite part |
 | 0045 | feature | open | p3 | cad | Sheet metal and Frames |
 | 0046 | bug | open | p2 | cad | intersections between lines on an sketch |
+| 0047 | feature | in-progress | p2 | app | Refresh issues, show the last fetch and set auto fetch |
