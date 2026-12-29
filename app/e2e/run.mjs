@@ -300,6 +300,7 @@ try {
   await field("Depth", "2");
   await shot("extrude-face");
   await click("button.primary", "Accept");
+  await text("Cut Wide carriage");
   await until("the cut", () => git("log", "-1", "--format=%s") === "Cut Wide carriage");
   same([project().parts[0].features.at(-1).op, git("log", "-1", "--format=%s")], ["remove", "Cut Wide carriage"], "a face is cut into its part");
   same(git("status", "--porcelain"), "", "the repo is clean at the end");
