@@ -327,8 +327,15 @@ try {
 
   await click("[role=tab]", "Print");
   same(await bars(), ["Print history"], "Print has a history of its own");
+  await js("window.seen = []; for (const t of ['pointerdown', 'pointerup', 'click']) addEventListener(t, (e) => window.seen.push(`${t} ${e.target.tagName} ${e.target.textContent.slice(0, 30)} ${e.clientX},${e.clientY}`), true)");
   await click("button", "STL");
-  await text("Saved to");
+  await text("Saved to").catch(async (e) => {
+    console.log("DEBUG events", await js("return window.seen"));
+    console.log("DEBUG button", await js("const b = [...document.querySelectorAll('button')].find((b) => b.innerText === 'STL'); if (!b) return null; const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return [r.x, r.y, r.width, r.height, b.disabled, at?.outerHTML.slice(0, 200)]"));
+    console.log("DEBUG toast", await js("return document.querySelector('.toast')?.innerText ?? null"));
+    try { console.log("DEBUG exports", readdirSync(join(home, "z-axis", "exports"))); } catch { console.log("DEBUG no exports folder"); }
+    throw e;
+  });
   await find(".strip button", "Current: ");
   await shot("print");
   same(readdirSync(join(home, "z-axis", "exports")).length, 1, "a part is saved as STL");
