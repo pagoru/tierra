@@ -6,10 +6,12 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | --- | --- |
 | [info.md](info.md) | Project overview |
 | [plan/](plan/README.md) | Decisions and features |
+| [onshape/](onshape/README.md) | Feature spec taken from the Onshape help |
 | [printer.md](printer.md) | Printer plan and firmware options |
 | [klipper.md](klipper.md) | Klipper notes and integration |
 | [architecture.md](architecture.md) | How the app is built, projects on disk, accuracy |
 | [scripts.md](scripts.md) | TypeScript actions and menus |
+| [sketches.md](sketches.md) | Sketch mode, dimensions, extruding |
 | [history.md](history.md) | Rollback, forward and named versions |
 | [development.md](development.md) | Run, test, code layout |
 | [agents.md](agents.md) | Rules for agents |

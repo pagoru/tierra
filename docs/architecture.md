@@ -1,6 +1,6 @@
 # Architecture
 
-The window never does geometry. It sends a command and shows the snapshot that comes back.
+The window never builds solids. It sends a command and shows the snapshot that comes back. It does place the points of a [sketch](sketches.md).
 
 ```
 app/client (React, three.js) -> app/core (Tauri) -> app/cad (Rust) -> OpenCascade, git
@@ -14,6 +14,7 @@ app/client (React, three.js) -> app/core (Tauri) -> app/cad (Rust) -> OpenCascad
 | `solid.rs` | The only Rust that calls it |
 | `value.rs` | Typed sizes: numbers and formulas such as `rod + 0.2`, kept as typed |
 | `model.rs` | The recipe, and how it becomes solids |
+| `sketch.rs` | [Sketches](sketches.md) |
 | `command.rs` | Every possible change. Scripts will use the same ones |
 | `repo.rs` | Runs `git` |
 | `steps.rs` | Rollback and forward: see [history.md](history.md) |
@@ -26,7 +27,7 @@ app/client (React, three.js) -> app/core (Tauri) -> app/cad (Rust) -> OpenCascad
 
 ## A project
 
-A folder in `~/Tierra` that is a git repo. `tierra.json` holds the recipe: variables, and parts with their features. Solids are always rebuilt from it. `scripts/` holds its scripts. `exports/` is ignored by git.
+A folder in `~/Tierra` that is a git repo. `tierra.json` holds the recipe: variables, sketches, and parts with their features. Solids are always rebuilt from it. `scripts/` holds its scripts. `exports/` is ignored by git.
 
 - **One change, one commit**, with a readable message. A command that fails changes nothing.
 - **Rollback, forward and named versions**: see [history.md](history.md).

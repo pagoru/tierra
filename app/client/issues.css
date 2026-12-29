@@ -17,7 +17,10 @@
 .issues p { white-space: pre-wrap; }
 .issues .sent { padding: 8px 10px; border-radius: var(--radius); background: var(--selection); }
 .picking { position: fixed; top: 48px; left: 50%; z-index: 30; transform: translateX(-50%); padding: 6px 12px; border-radius: var(--radius); background: var(--button); color: #fff; }
-.picked { outline: 2px solid var(--accent) !important; outline-offset: -2px; cursor: crosshair; }
+.pick-layer { position: fixed; inset: 0; z-index: 200; cursor: crosshair; }
+.pick-layer.through { pointer-events: none; }
+.pick-box { position: fixed; border: 2px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 15%, transparent); pointer-events: none; }
+.pick-name { position: fixed; max-width: 312px; padding: 2px 8px; border-radius: var(--radius); background: var(--button); color: #fff; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .withIssues { display: flex; flex: 1; gap: 6px; min-height: 0; min-width: 0; }
 .withIssues > main { min-width: 0; }
 .issues .field-set { display: flex; flex-direction: column; gap: 3px; }

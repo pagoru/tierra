@@ -1,4 +1,4 @@
-/** Where the pointer lands: on geometry that is there, or on the 1 mm grid. */
+/** Where the pointer lands: on geometry that is there, or on the grid. */
 import { crossing, dist, onSegment, round, type Model, type P } from "./model";
 
 export const SNAPS = [
@@ -7,7 +7,7 @@ export const SNAPS = [
   ["center", "Center"],
   ["inter", "Intersection"],
   ["curve", "On curve"],
-  ["grid", "Grid (1 mm)"],
+  ["grid", "Grid"],
   ["hv", "Auto horizontal / vertical"],
   ["move", "Always snap while moving (or hold Ctrl)"],
 ] as const;
@@ -18,7 +18,7 @@ export const DEFAULT_SNAPS: Snaps = { vertex: true, mid: true, center: true, int
 export type Snapped = { p: P; kind: "vertex" | "center" | "origin" | "mid" | "inter" | "curve" | "grid" | "free"; id?: number; rank: number };
 
 /** `skip` holds points that are being moved. `reach` is in mm. */
-export function snap(model: Model, on: Snaps, m: P, reach: number, skip = new Set<number>()): Snapped {
+export function snap(model: Model, on: Snaps, m: P, reach: number, skip = new Set<number>(), cell = 1): Snapped {
   const found: (Snapped & { d: number })[] = [];
   const add = (kind: Snapped["kind"], p: P, rank: number, id?: number) => {
     const d = dist(p, m);
@@ -51,7 +51,11 @@ export function snap(model: Model, on: Snaps, m: P, reach: number, skip = new Se
     );
   }
   found.sort((a, b) => a.rank - b.rank || a.d - b.d);
-  return found[0] ?? free(m, on.grid);
+  return found[0] ?? free(m, on.grid ? cell : 0);
 }
 
-export const free = (m: P, grid = false): Snapped => ({ p: grid ? [Math.round(m[0]), Math.round(m[1])] : [round(m[0]), round(m[1])], kind: grid ? "grid" : "free", rank: 9 });
+/** The pointer on nothing: on the grid of `cell` mm, or where it is. */
+export const free = (m: P, cell = 0): Snapped => {
+  const on = (n: number) => (cell ? round(Math.round(n / cell) * cell, 1e4) : round(n));
+  return { p: [on(m[0]), on(m[1])], kind: cell ? "grid" : "free", rank: 9 };
+};

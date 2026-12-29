@@ -1,4 +1,5 @@
 /** Placing new geometry: what each tool asks for, step by step, and what it makes. */
+import { arithmetic } from "../units";
 import type { DistributiveEntity } from "./types";
 import { angle, degrees, dist, offLine, polar, RAD, round, side, through, turn, type Model, type P } from "./model";
 import type { Snapped, Snaps } from "./snap";
@@ -12,30 +13,11 @@ export const CLICKS: Record<string, number> = {
   line: 2, mid: 2, rect: 2, crect: 2, arect: 3, circle: 2, circle3: 3, ellipse: 3, arc3: 3, carc: 3, tarc: 2, poly: 2, poly2: 2, slot: 3, point: 1, spline: 99, bez: 99,
 };
 
-/** A typed number or a simple sum, such as 40/2. Read here: the window does not run text as code. */
-export function typed(text: string): number {
-  const parts = text.replace(/,/g, ".").match(/\d*\.?\d+\.?|[-+*/()]|\S/g) ?? [];
-  let i = 0;
-  const single = (): number => {
-    const t = parts[i++];
-    if (t === "-") return -single();
-    if (t !== "(") return Number(t);
-    const v = sum();
-    return parts[i++] === ")" ? v : NaN;
-  };
-  const product = () => {
-    let v = single();
-    while (parts[i] === "*" || parts[i] === "/") v = parts[i++] === "*" ? v * single() : v / single();
-    return v;
-  };
-  const sum = (): number => {
-    let v = product();
-    while (parts[i] === "+" || parts[i] === "-") v = parts[i++] === "+" ? v + product() : v - product();
-    return v;
-  };
-  const v = parts.length && parts.length < 100 ? sum() : NaN;
-  return i === parts.length && Number.isFinite(v) ? v : NaN;
-}
+/** A typed number or a simple sum, such as 40/2, or NaN. */
+export const typed = (text: string): number => arithmetic(text.replace(/,/g, ".")) ?? NaN;
+
+/** The fields that are lengths, typed in the chosen unit and worked with in mm. */
+export const LENGTHS = new Set(["x", "y", "w", "h", "d", "r", "l", "b", "p", "dx", "dy"]);
 
 /** The direction of the line that ends at the point. */
 export function tangentAt(model: Model, id: number) {

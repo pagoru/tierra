@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { api, type Point, type ScriptAction, type ScriptView, type ViewItem, type Views } from "./api";
 import type { Viewport } from "./scene";
+import { useUnits } from "./units";
 
 export type Ask = { action: ScriptAction; run: (values: Record<string, string>) => Promise<boolean> };
 
@@ -24,6 +25,7 @@ export const ViewsContext = createContext<ScriptViews | undefined>(undefined);
 const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
 
 export function Overlay({ viewport, part }: { viewport: Viewport | undefined; part: string | null }) {
+  const u = useUnits();
   const context = useContext(ViewsContext);
   const [views, setViews] = useState<Views>();
   const anchors = useRef<HTMLDivElement>(null);
@@ -93,7 +95,7 @@ export function Overlay({ viewport, part }: { viewport: Viewport | undefined; pa
           if (item.kind === "label") return <span key={key} className="anchored" data-at={JSON.stringify(item.at)}>{item.text}</span>;
           if (item.kind === "dimension") {
             const middle = item.from.map((n, axis) => (n + item.to[axis]) / 2);
-            return <span key={key} className="anchored size" data-at={JSON.stringify(middle)}>{item.text}</span>;
+            return <span key={key} className="anchored size" data-at={JSON.stringify(middle)}>{u.label(item.text)}</span>;
           }
           if (item.kind === "pin") {
             return (

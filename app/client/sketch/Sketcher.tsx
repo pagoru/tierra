@@ -1,9 +1,10 @@
 /** Draws one sketch on its plane, with typed sizes, snapping and dimensions. */
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Pointer } from "react";
 import type { ConstraintKind, Dimension, Sketch } from "../api";
-import { Field } from "../ui";
+import { Field, Length } from "../ui";
+import { useUnits } from "../units";
 import { AngleMark, Canvas, Measure, path, toPlane, toScreen, type View } from "./Canvas";
-import { alignedCorners, CLICKS, commit, step, tangentArc, tangentAt, typed, type Locked } from "./draw";
+import { alignedCorners, CLICKS, commit, LENGTHS, step, tangentArc, tangentAt, typed, type Locked } from "./draw";
 import { angle, degrees, dist, onSegment, offLine, polar, pointsOf, RAD, round, through, turn, TAU, Model, arcPoints, bezierPoints, ellipsePoints, splinePoints, type P } from "./model";
 import * as modify from "./modify";
 import { DEFAULT_SNAPS, free, snap, SNAPS, type SnapKind, type Snapped } from "./snap";
@@ -59,6 +60,9 @@ type Props = {
 };
 
 export function Sketcher({ start, onDone, onCancel }: Props) {
+  const u = useUnits();
+  /** What was typed, with the lengths in mm. */
+  const inMm = (set: Locked): Locked => Object.fromEntries(Object.entries(set).map(([k, v]) => [k, LENGTHS.has(k) ? u.read(v) : v]));
   const [, setTick] = useState(0);
   const redraw = () => setTick((n) => n + 1);
   const state = useRef({
@@ -126,7 +130,7 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
   const save = () => void s.undo.push(model.data());
   const picked = () => s.selected.flatMap((p) => (p.e !== undefined && model.entity(p.e) ? [p.e] : []));
   const skipped = () => new Set(s.drag?.kind === "points" ? s.drag.ids : []);
-  const snapped = () => snap(model, s.snaps, s.mouse, 10 / view.z, skipped());
+  const snapped = () => snap(model, s.snaps, s.mouse, 10 / view.z, skipped(), u.snap);
 
   const reset = () => {
     s.clicks = [];
@@ -187,7 +191,7 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
 
   const place = (click: Snapped, set: Locked) => {
     s.clicks.push(click);
-    Object.assign(s.kept, set);
+    Object.assign(s.kept, inMm(set));
     s.typed = {};
     if (s.clicks.length >= CLICKS[s.tool]) finishShape();
     redraw();
@@ -211,7 +215,7 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
       if (s.clicks.length > 1) finishShape();
       return redraw();
     }
-    const now = step(model, s.tool, s.clicks, s.typed, snapped().p);
+    const now = step(model, s.tool, s.clicks, inMm(s.typed), snapped().p);
     if (!now) return;
     if (s.tool === "tarc" && !s.clicks.length) return say("Click the end of a line to start.");
     const there = [...model.points.keys()].find((id) => dist(model.at(id), now.point) < 0.01);
@@ -220,7 +224,7 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
 
   const change = () => {
     const before = model.data();
-    const why = modify.apply(model, s.tool, s.target, picked(), s.typed, s.mouse);
+    const why = modify.apply(model, s.tool, s.target, picked(), inMm(s.typed), s.mouse);
     if (why) return say(why);
     s.undo.push(before);
     reset();
@@ -351,7 +355,7 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
     if (s.tool === "tarc" && !s.clicks.length && (at.id === undefined || !model.linesAt(at.id).length)) return say("Start the tangent arc on the end of a line.");
     const set = s.typed;
     if (Object.keys(set).length) {
-      const now = step(model, s.tool, s.clicks, set, at.p)!;
+      const now = step(model, s.tool, s.clicks, inMm(set), at.p)!;
       return place(free(now.point), set);
     }
     place(at, set);
@@ -367,7 +371,7 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
     drag.to = undefined;
     if (s.snaps.move || s.ctrl) {
       if (drag.single) {
-        const to = snap(model, s.snaps, s.mouse, 10 / view.z, skipped());
+        const to = snap(model, s.snaps, s.mouse, 10 / view.z, skipped(), u.snap);
         drag.to = to.id;
         d = [to.p[0] - drag.at[0][0], to.p[1] - drag.at[0][1]];
       } else {
@@ -381,7 +385,7 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
         let best: { rank: number; off: P } | undefined;
         [...drag.at, ...mids, drag.from].forEach((a, i) => {
           const to: P = [a[0] + d[0], a[1] + d[1]];
-          const found = snap(model, s.snaps, to, 10 / view.z, skipped());
+          const found = snap(model, s.snaps, to, 10 / view.z, skipped(), u.snap);
           if (i >= drag.at.length && (found.kind === "grid" || found.kind === "free")) return;
           const off: P = [found.p[0] - to[0], found.p[1] - to[1]];
           const rank = found.rank * 1e6 + Math.hypot(...off);
@@ -447,7 +451,7 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
     // Cancel takes all of the typing back in one step.
     if (m.vertex && !Object.keys(m.typed).length) save();
     m.typed[k] = text;
-    const i = k === "x" ? 0 : 1, v = typed(text);
+    const i = k === "x" ? 0 : 1, v = typed(u.read(text));
     if (!Number.isNaN(v)) {
       m.d[i] = v - (m.vertex ? m.at[0][i] : 0);
       movePoints(m.ids, m.at, m.d);
@@ -466,6 +470,14 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
     save();
     model.removePoint(id);
     s.selected = [];
+    redraw();
+  };
+
+  const setDimension = (id: number, v: number) => {
+    if (!(v > 0)) return say("It has to be a number more than 0.");
+    save();
+    model.dimensions.find((d) => d.id === id)!.v = v;
+    model.solve();
     redraw();
   };
 
@@ -567,8 +579,8 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
   const at = snapped();
   const mouse = toScreen(view, s.mouse);
   const modifying = modify.MODIFY.includes(s.tool);
-  const current = modifying || s.moved ? undefined : step(model, s.tool, s.clicks, s.typed, at.p);
-  const changeFields = modifying && !s.moved ? modify.fields(s.tool, s.target, picked().length, s.typed) : [];
+  const current = modifying || s.moved ? undefined : step(model, s.tool, s.clicks, inMm(s.typed), at.p);
+  const changeFields = modifying && !s.moved ? modify.fields(s.tool, s.target, picked().length, inMm(s.typed)) : [];
   const set = Object.keys(s.typed).length > 0;
   const showSnap = !set && (!!current || s.tool === "dim" || (s.drag?.kind === "points" && s.drag.moved && (s.snaps.move || s.ctrl)));
   const editing = model.dimensions.find((d) => d.id === s.editing);
@@ -597,7 +609,7 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
           >
             <Canvas view={view} model={model} mouse={s.mouse} selected={s.selected}>
               {current && <Ghost view={view} model={model} tool={s.tool} clicks={s.clicks} point={current.point} sides={current.fields.find((f) => f.k === "n")?.v} sweep={current.fields.find((f) => f.k === "s")?.v} radius={current.fields.find((f) => f.k === "r")?.v} />}
-              {modifying && <ModifyPreview view={view} model={model} state={s} ids={picked()} />}
+              {modifying && <ModifyPreview view={view} model={model} state={{ ...s, typed: inMm(s.typed) }} ids={picked()} />}
               {showSnap && at.kind !== "grid" && at.kind !== "free" && <SnapMark view={view} at={at} />}
             </Canvas>
           </svg>
@@ -640,9 +652,10 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
           {editing && (
             <DimensionInput
               key={editing.id}
-              value={editing.v}
+              value={editing.t === "angle" ? String(editing.v) : u.show(String(editing.v))}
               at={toScreen(view, editing.at)}
-              onDone={(v) => {
+              onDone={(text) => {
+                const v = text === undefined ? undefined : typed(editing.t === "angle" ? text : u.read(text));
                 s.editing = undefined;
                 if (v !== undefined && v > 0 && v !== editing.v) {
                   save();
@@ -661,19 +674,9 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
           {model.dimensions.map((d) => (
             <div className="row" key={d.id}>
               <div className="grow">
-                <Field
-                  label={{ len: "Length", pp: "Distance", dia: "Diameter", rad: "Radius", angle: "Angle" }[d.t]}
-                  unit={d.t === "angle" ? "°" : "mm"}
-                  value={String(d.v)}
-                  onCommit={(text) => {
-                    const v = typed(text);
-                    if (!(v > 0)) return say("It has to be a number more than 0.");
-                    save();
-                    model.dimensions.find((x) => x.id === d.id)!.v = v;
-                    model.solve();
-                    redraw();
-                  }}
-                />
+                {d.t === "angle"
+                  ? <Field label="Angle" unit="°" value={String(d.v)} onCommit={(text) => setDimension(d.id, typed(text))} />
+                  : <Length label={{ len: "Length", pp: "Distance", dia: "Diameter", rad: "Radius" }[d.t]} value={String(d.v)} onCommit={(text) => setDimension(d.id, typed(text))} />}
               </div>
               <button title="Delete dimension" aria-label="Delete dimension" onClick={() => (save(), (model.dimensions = model.dimensions.filter((x) => x.id !== d.id)), redraw())}>{icon("close")}</button>
             </div>
@@ -692,15 +695,16 @@ export function Sketcher({ start, onDone, onCancel }: Props) {
   );
 }
 
-function DimensionInput({ value, at, onDone }: { value: number; at: P; onDone: (v?: number) => void }) {
-  const [text, setText] = useState(String(value));
+/** `onDone` gets the new text, or nothing if it was left as it was. */
+function DimensionInput({ value, at, onDone }: { value: string; at: P; onDone: (text?: string) => void }) {
+  const [text, setText] = useState(value);
   const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   useEffect(() => input.current?.select(), []);
-  const end = (v?: number) => {
+  const end = (keep: boolean) => {
     if (done.current) return;
     done.current = true;
-    onDone(v);
+    onDone(keep && text !== value ? text : undefined);
   };
   return (
     <input
@@ -711,10 +715,10 @@ function DimensionInput({ value, at, onDone }: { value: number; at: P; onDone: (
       value={text}
       onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") end(typed(text));
-        if (e.key === "Escape") end();
+        if (e.key === "Enter") end(true);
+        if (e.key === "Escape") end(false);
       }}
-      onBlur={() => end(typed(text))}
+      onBlur={() => end(true)}
     />
   );
 }
@@ -734,11 +738,13 @@ type GhostProps = { view: View; model: Model; tool: string; clicks: Snapped[]; p
 
 /** What the next click would give, with its sizes on the plane. */
 function Ghost({ view, model, tool, clicks, point: q, sides, sweep, radius }: GhostProps) {
+  const u = useUnits();
+  const len = (mm: number) => u.show(String(round(mm)));
   const p = clicks.map((c) => c.p), a = p[0], k = p.length;
   const curves: { points: P[]; close?: boolean }[] = [];
   const sizes: React.ReactNode[] = [];
   const add = (points: P[], close = false) => curves.push({ points, close });
-  const size = (from: P, to: P, text?: string, off?: number) => sizes.push(<Measure key={sizes.length} view={view} a={from} b={to} text={text ?? String(round(dist(from, to)))} off={off} />);
+  const size = (from: P, to: P, text?: string, off?: number) => sizes.push(<Measure key={sizes.length} view={view} a={from} b={to} text={text ?? len(dist(from, to))} off={off} />);
   const line = (from: P, to: P) => {
     size(from, to);
     sizes.push(<AngleMark key={sizes.length} view={view} at={from} degrees={degrees(from, to)} />);
@@ -758,13 +764,13 @@ function Ghost({ view, model, tool, clicks, point: q, sides, sweep, radius }: Gh
     } else if (tool === "circle") {
       const r = dist(a, q);
       circle(a, r);
-      size(polar(a, r, Math.PI), polar(a, r, 0), `⌀${round(2 * r)}`, 0);
+      size(polar(a, r, Math.PI), polar(a, r, 0), `⌀${len(2 * r)}`, 0);
     } else if (tool === "poly" || tool === "poly2") {
       const n = Math.min(100, Math.max(3, Math.round(sides ?? 6))), outer = tool === "poly2";
       const r = dist(a, q) / (outer ? Math.cos(Math.PI / n) : 1), a0 = angle(a, q) + (outer ? Math.PI / n : 0);
       add(Array.from({ length: n }, (_, i) => polar(a, r, a0 + (i * TAU) / n)), true);
       circle(a, dist(a, q));
-      size(polar(a, -dist(a, q), angle(a, q)), q, `⌀${round(2 * dist(a, q))}`, 0);
+      size(polar(a, -dist(a, q), angle(a, q)), q, `⌀${len(2 * dist(a, q))}`, 0);
     } else if (tool === "arect") {
       if (k === 1) {
         add([a, q]);
@@ -779,7 +785,7 @@ function Ghost({ view, model, tool, clicks, point: q, sides, sweep, radius }: Gh
       const c = k === 2 ? through(a, p[1], q) : undefined;
       if (c) {
         circle(c.c, c.r);
-        size(c.c, q, `⌀${round(2 * c.r)}`, 0);
+        size(c.c, q, `⌀${len(2 * c.r)}`, 0);
       } else {
         add([a, q]);
         line(a, q);
@@ -790,7 +796,7 @@ function Ghost({ view, model, tool, clicks, point: q, sides, sweep, radius }: Gh
         let from = angle(c.c, a), to = angle(c.c, p[1]);
         if (turn(angle(c.c, q) - from) > turn(to - from)) [from, to] = [to, from];
         add(arcPoints(c.c, c.r, from, turn(to - from)));
-        size(c.c, q, `R${round(c.r)}`, 0);
+        size(c.c, q, `R${len(c.r)}`, 0);
       } else {
         add([a, q]);
         line(a, q);
@@ -802,14 +808,14 @@ function Ghost({ view, model, tool, clicks, point: q, sides, sweep, radius }: Gh
       } else {
         const r = dist(a, p[1]);
         add(arcPoints(a, r, angle(a, p[1]), (sweep ?? 0) * RAD));
-        size(a, p[1], `R${round(r)}`, 0);
+        size(a, p[1], `R${len(r)}`, 0);
         size(a, q, `${round(sweep ?? 0)}°`, 0);
       }
     } else if (tool === "tarc") {
       const th = tangentAt(model, clicks[0].id!), h = (q[0] - a[0]) * -Math.sin(th) + (q[1] - a[1]) * Math.cos(th);
       const t = tangentArc(a, th, radius ?? 1, sweep ?? 0, h > 0);
       add(arcPoints(t.c, t.r, angle(t.c, t.from), (sweep ?? 0) * RAD));
-      size(t.c, t.end, `R${round(t.r)} · ${round(sweep ?? 0)}°`, 0);
+      size(t.c, t.end, `R${len(t.r)} · ${round(sweep ?? 0)}°`, 0);
     } else if (tool === "ellipse") {
       if (k === 1) {
         add([a, q]);
@@ -829,7 +835,7 @@ function Ghost({ view, model, tool, clicks, point: q, sides, sweep, radius }: Gh
         add([polar(a, -h, th), polar(b, -h, th)]);
         add(arcPoints(b, h, th - Math.PI, Math.PI));
         add(arcPoints(a, h, th, Math.PI));
-        size(polar(b, h, th), polar(b, -h, th), String(round(2 * h)));
+        size(polar(b, h, th), polar(b, -h, th), len(2 * h));
       }
     } else if (tool === "spline" || tool === "bez") {
       add(tool === "spline" ? splinePoints([...p, q]) : bezierPoints([...p, q]));

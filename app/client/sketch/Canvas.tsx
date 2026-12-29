@@ -1,6 +1,7 @@
 /** The drawing itself: grid, rulers, geometry, constraints, dimensions, and what the pointer is about to do. */
 import type { ReactNode } from "react";
 import type { Dimension } from "../api";
+import { useUnits } from "../units";
 import { angle, dist, polar, type Model, type P } from "./model";
 
 export type View = { x: number; y: number; z: number; w: number; h: number };
@@ -40,6 +41,7 @@ export function AngleMark({ view, at, degrees }: { view: View; at: P; degrees: n
 }
 
 function DimensionMark({ view, model, d }: { view: View; model: Model; d: Dimension }) {
+  const u = useUnits();
   const e = d.e === undefined ? undefined : model.entity(d.e);
   const [tx, ty] = toScreen(view, d.at);
   if (d.t === "angle") return <text data-dim={d.id} x={tx} y={ty}>{d.v}°</text>;
@@ -52,7 +54,7 @@ function DimensionMark({ view, model, d }: { view: View; model: Model; d: Dimens
       <>
         <line x1={near[0]} y1={near[1]} x2={far[0]} y2={far[1]} markerEnd="url(#arrow)" />
         <line x1={far[0]} y1={far[1]} x2={tx} y2={ty} />
-        <text data-dim={d.id} x={tx} y={ty + 4}>{d.t === "dia" ? "⌀" : "R"}{d.v}</text>
+        <text data-dim={d.id} x={tx} y={ty + 4}>{d.t === "dia" ? "⌀" : "R"}{u.show(String(d.v))}</text>
       </>
     );
   }
@@ -65,11 +67,13 @@ function DimensionMark({ view, model, d }: { view: View; model: Model; d: Dimens
   const h = (d.at[0] - a[0]) * (-(b[1] - a[1]) / L) + (d.at[1] - a[1]) * ((b[0] - a[0]) / L);
   const off = Math.abs(h) * view.z < 14 ? 18 * (h < 0 ? -1 : 1) : h * view.z;
   // Screen y points down, so the side flips.
-  return <Measure view={view} a={a} b={b} off={-off} text={String(d.v)} id={d.id} />;
+  return <Measure view={view} a={a} b={b} off={-off} text={u.show(String(d.v))} id={d.id} />;
 }
 
 function Rulers({ view, mouse }: { view: View; mouse: P }) {
-  const major = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((s) => s * view.z >= 48) ?? 1000, minor = major / 5;
+  const u = useUnits();
+  // Ticks are round numbers of the chosen unit.
+  const major = ([0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((s) => s * u.factor * view.z >= 48) ?? 1000) * u.factor, minor = major / 5;
   const m = toScreen(view, mouse);
   let ticks = "";
   const labels: ReactNode[] = [];
@@ -77,12 +81,12 @@ function Rulers({ view, mouse }: { view: View; mouse: P }) {
   for (let i = Math.ceil(from[0] / minor); i * minor < to[0]; i++) {
     const x = toScreen(view, [i * minor, 0])[0], big = i % 5 === 0;
     ticks += `M${x} ${RULER}v${big ? -9 : -4}`;
-    if (big && x > RULER + 8) labels.push(<text key={`x${i}`} x={x + 2} y={9}>{Math.round(i * minor * 100) / 100}</text>);
+    if (big && x > RULER + 8) labels.push(<text key={`x${i}`} x={x + 2} y={9}>{u.show(String(i * minor))}</text>);
   }
   for (let i = Math.ceil(from[1] / minor); i * minor < to[1]; i++) {
     const y = toScreen(view, [0, i * minor])[1], big = i % 5 === 0;
     ticks += `M${RULER} ${y}h${big ? -9 : -4}`;
-    if (big && y > RULER + 8) labels.push(<text key={`y${i}`} transform={`translate(9 ${y - 2}) rotate(-90)`}>{Math.round(i * minor * 100) / 100}</text>);
+    if (big && y > RULER + 8) labels.push(<text key={`y${i}`} transform={`translate(9 ${y - 2}) rotate(-90)`}>{u.show(String(i * minor))}</text>);
   }
   return (
     <g className="ruler">
@@ -91,7 +95,7 @@ function Rulers({ view, mouse }: { view: View; mouse: P }) {
       <path d={ticks} />
       {labels}
       <path className="at" d={`M${m[0]} 0v${RULER}M0 ${m[1]}h${RULER}`} />
-      <text x={3} y={13}>mm</text>
+      <text x={3} y={13}>{u.unit}</text>
     </g>
   );
 }
@@ -99,7 +103,8 @@ function Rulers({ view, mouse }: { view: View; mouse: P }) {
 type Props = { view: View; model: Model; mouse: P; selected: { e?: number; pt?: number }[]; children?: ReactNode };
 
 export function Canvas({ view, model, mouse, selected, children }: Props) {
-  let step = 10 * view.z;
+  const u = useUnits();
+  let step = u.grid(0) * view.z;
   while (step < 12) step *= 5;
   const [ox, oy] = toScreen(view, [0, 0]);
   let grid = "";

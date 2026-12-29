@@ -1,5 +1,6 @@
 /** The boxes on the plane: numbers only, the text cursor in the first one, and a way to confirm. */
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useUnits } from "../units";
 import type { Field, Locked } from "./draw";
 
 type Props = {
@@ -16,6 +17,7 @@ type Props = {
 };
 
 export function Values({ fields, typed, at, setting, onType, onOk, onCancel, children }: Props) {
+  const u = useUnits();
   const box = useRef<HTMLDivElement>(null);
   const keys = fields.map((f) => f.k).join();
 
@@ -43,8 +45,8 @@ export function Values({ fields, typed, at, setting, onType, onOk, onCancel, chi
       {fields.map((f) => (
         <label key={f.k} title={f.label}>
           {(f.k === "x" || f.k === "y") && <span>{f.label}</span>}
-          <input data-k={f.k} aria-label={f.label} autoComplete="off" spellCheck={false} className={f.k in typed ? "set" : ""} value={typed[f.k] ?? String(f.v)} onChange={(e) => onType(f.k, e.target.value)} />
-          <span>{f.unit}</span>
+          <input data-k={f.k} aria-label={f.label} autoComplete="off" spellCheck={false} className={f.k in typed ? "set" : ""} value={typed[f.k] ?? (f.unit === "mm" ? u.show(String(f.v)) : String(f.v))} onChange={(e) => onType(f.k, e.target.value)} />
+          <span>{f.unit === "mm" ? u.unit : f.unit}</span>
         </label>
       ))}
       <button className="ok" title="Confirm (Enter)" aria-label="Confirm" onClick={onOk}>✓</button>

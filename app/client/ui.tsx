@@ -1,5 +1,6 @@
 /** Small pieces that every screen uses. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useUnits } from "./units";
 
 /** The same name always gives the same color (FNV-1a), like Brisa's project badges. */
 function hue(name: string) {
@@ -44,6 +45,19 @@ export function Dropdown({ label, title, right, children }: { label: ReactNode; 
 }
 
 type FieldProps = { label: string; value: string; onCommit: (value: string) => void; unit?: string; wide?: boolean };
+
+/** A field for a length: shown and typed in the chosen unit, saved in mm. */
+export function Length({ value, onCommit, ...rest }: Omit<FieldProps, "unit">) {
+  const u = useUnits();
+  return <Field {...rest} unit={u.unit} value={u.show(value)} onCommit={(text) => onCommit(u.read(text))} />;
+}
+
+/** A field for the size of a circle, given and returned as its diameter. */
+export function Diameter({ value, onCommit }: { value: string; onCommit: (diameter: string) => void }) {
+  const u = useUnits();
+  const circle = u.circle(value);
+  return <Field label={circle.label} unit={u.unit} value={circle.value} onCommit={(text) => onCommit(circle.save(text))} />;
+}
 
 /** Typed text that counts on Enter or when the field is left. Escape takes it back. */
 export function Field({ label, value, onCommit, unit, wide }: FieldProps) {

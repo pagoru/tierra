@@ -70,6 +70,18 @@ const hover = ([x, y]) =>
   on("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", duration: 40, x, y }] }] });
 const keys = (value) =>
   on("POST", "/actions", { actions: [{ type: "key", id: "keys", actions: [...value].flatMap((v) => [{ type: "keyDown", value: v }, { type: "keyUp", value: v }]) }] });
+const drag = (a, b) =>
+  on("POST", "/actions", {
+    actions: [{
+      type: "pointer", id: "mouse", parameters: { pointerType: "mouse" },
+      actions: [
+        { type: "pointerMove", duration: 0, x: a[0], y: a[1] },
+        { type: "pointerDown", button: 0 },
+        { type: "pointerMove", duration: 80, x: b[0], y: b[1] },
+        { type: "pointerUp", button: 0 },
+      ],
+    }],
+  });
 async function shot(name) {
   if (!shots) return;
   await pause(400);
@@ -286,7 +298,11 @@ try {
   await click(".issues button.primary", "New Issue");
   await type(await find(".issues form input"), "Roll back skips a change");
   await click(".issues .pick");
-  await click("[role=tab]", "Assembly");
+  await on("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", duration: 0, x: 200, y: 300 }] }] });
+  await until("a framed spot", () => js("return !!document.querySelector('.pick-box')"));
+  await shot("issue-pointing");
+  const tabAt = await js("const b = [...document.querySelectorAll('[role=tab]')].find((e) => e.innerText === 'Assembly').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map(Math.round)");
+  await drag(tabAt, tabAt);
   await gone("Click the spot you mean");
   same(await js("return document.querySelector('.issues .place').innerText"), "Header › Assembly", "a click names the spot and does nothing else");
   same(await js("return document.querySelector('[role=tab][aria-selected=true]').innerText"), "Design", "the pointed tab did not open");
@@ -299,6 +315,35 @@ try {
   await click(".issues button", "Issues");
   await text("Open · 1");
   await shot("issue-list");
+  await click(".issues .issue-row", "Roll back skips a change");
+  await click(".issues button", "Edit");
+  await type(await find(".issues form input"), "Roll back skips two changes");
+  await js("const s = [...document.querySelectorAll('.issues select')].at(-1); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'done'); s.dispatchEvent(new Event('change', { bubbles: true }))");
+  await shot("issue-edit");
+  await click(".issues button.primary", "Save Issue");
+  await text("Saved to the issues branch");
+  same(execFileSync("git", ["-C", remote, "ls-tree", "-r", "--name-only", "issues", "open", "closed"], { encoding: "utf8" }).trim(), "closed/0001-roll-back-skips-a-change.md", "a closed issue moves to closed/");
+  await js("document.querySelector('.issues [aria-label=Close]')?.click()");
+  await click("[aria-label=Settings]");
+  await click(".settings nav button", "Units");
+  await js("const s = document.querySelector('.settings select[aria-label=System]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'imperial'); s.dispatchEvent(new Event('change', { bubbles: true }))");
+  await until("inches", () => {
+    try {
+      return JSON.parse(readFileSync(join(settings, "settings.json"), "utf8"))["units.temperature"] === "fahrenheit";
+    } catch {
+      return false;
+    }
+  });
+  await shot("units");
+  await js("document.querySelector('.settings .close').click()");
+  await click("[role=tab]", "Assembly");
+  await click(".item button", "Spacer 2");
+  await field("X", "1/2");
+  await until("half an inch in mm", () => project().parts.some((p) => p.at[0] === "12.7"));
+  await field("X", "20 mm");
+  await until("a typed unit", () => project().parts.some((p) => p.at[0] === "20"));
+  console.log("ok: lengths are typed in the chosen unit and saved in mm");
+  await shot("units-inches");
   console.log("all passed");
 } catch (e) {
   console.error(e);

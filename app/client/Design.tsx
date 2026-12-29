@@ -10,7 +10,8 @@ import { setting } from "./settings/store";
 import { Sketch } from "./Sketch";
 import { wires } from "./sketch/model";
 import { blank, Sketcher } from "./sketch/Sketcher";
-import { Choice, Field, number } from "./ui";
+import { Choice, Diameter, Field, Length } from "./ui";
+import { useUnits, type units } from "./units";
 import { View3D } from "./View3D";
 
 const COLORS = ["#e8a21c", "#6fa8d6", "#a5c261", "#b58ac9", "#e5786f", "#c9ccd1"];
@@ -30,13 +31,13 @@ function title(f: Feature) {
   return f.kind === "script" ? f.name : NEW.find((n) => n.feature.kind === f.kind)!.name;
 }
 
-function summary(f: Feature) {
+function summary(f: Feature, u: ReturnType<typeof units>) {
   switch (f.kind) {
-    case "extrude": case "sketchExtrude": return `${f.depth} mm`;
-    case "hole": return `⌀ ${f.diameter} mm`;
-    case "fillet": return `${f.radius} mm, ${f.edges}`;
-    case "chamfer": return `${f.size} mm, ${f.edges}`;
-    case "shell": return `${f.thickness} mm`;
+    case "extrude": case "sketchExtrude": return u.typed(f.depth);
+    case "hole": return u.round(f.diameter);
+    case "fillet": return `${u.typed(f.radius)}, ${f.edges}`;
+    case "chamfer": return `${u.typed(f.size)}, ${f.edges}`;
+    case "shell": return u.typed(f.thickness);
     case "script": return f.file;
   }
 }
@@ -224,7 +225,7 @@ function VariableList({ variables, act }: { variables: Record<string, string>; a
       <h2 className="next">Variables</h2>
       {Object.entries(variables).map(([n, v]) => (
         <div className="row" key={n}>
-          <div className="grow"><Field label={n} unit="mm" value={v} onCommit={(value) => void act({ do: "setVariable", name: n, value })} /></div>
+          <div className="grow"><Length label={n} value={v} onCommit={(value) => void act({ do: "setVariable", name: n, value })} /></div>
           <button title={`Delete ${n}`} aria-label={`Delete ${n}`} onClick={() => void act({ do: "removeVariable", name: n })}>{icons.close}</button>
         </div>
       ))}
@@ -246,6 +247,7 @@ function VariableList({ variables, act }: { variables: Record<string, string>; a
 }
 
 function ProjectForm({ open, act }: { open: Snapshot; act: Act }) {
+  const u = useUnits();
   const { name, description } = open.document;
   const mass = open.parts.reduce((sum, p) => sum + p.mass, 0);
   return (
@@ -253,7 +255,7 @@ function ProjectForm({ open, act }: { open: Snapshot; act: Act }) {
       <h2>Project</h2>
       <Field wide label="Name" value={name} onCommit={(name) => void act({ do: "describe", name, description })} />
       <Field wide label="Description" value={description} onCommit={(description) => void act({ do: "describe", name, description })} />
-      <Fact name="Total mass, solid" value={`${number(mass)} g`} />
+      <Fact name="Total mass, solid" value={u.mass(mass)} />
       <p className="dim path">{open.path}</p>
       <p className="dim">Select a part to change it.</p>
     </>
@@ -287,8 +289,8 @@ function SketchPanel({ sketch, parts, act, onEdit, onExtruded, newPart }: PanelP
       <Fact name="Plane" value={sketch.plane[0].toUpperCase() + sketch.plane.slice(1)} />
       <button onClick={onEdit}>Edit sketch</button>
       <h2 className="next">Extrude</h2>
-      <Field label="Depth" unit="mm" value={depth} onCommit={setDepth} />
-      <Field label="Starts at" unit="mm" value={from} onCommit={setFrom} />
+      <Length label="Depth" value={depth} onCommit={setDepth} />
+      <Length label="Starts at" value={from} onCommit={setFrom} />
       <Choice label="Into" value={into} options={[["new", "A new part"], ...parts.flatMap((p) => [[`add:${p.id}`, `Add to ${p.name}`], [`cut:${p.id}`, `Cut from ${p.name}`]] as const)]} onChange={setInto} />
       <button className="primary" onClick={() => void extrude()}>Extrude</button>
       <button className="danger" onClick={() => void act({ do: "removeSketch", sketch: sketch.id })}>Delete sketch</button>
@@ -299,6 +301,7 @@ function SketchPanel({ sketch, parts, act, onEdit, onExtruded, newPart }: PanelP
 type InspectorProps = { part: Part; view: View; act: Act; sketches: Drawing[]; onShapes: (index: number) => void; onDraw: (sketch: Drawing) => void };
 
 function Inspector({ part, view, act, sketches, onShapes, onDraw }: InspectorProps) {
+  const u = useUnits();
   const [step, setStep] = useState<number>();
   const [adding, setAdding] = useState<Feature>();
   const scripted = useContext(ViewsContext);
@@ -334,7 +337,7 @@ function Inspector({ part, view, act, sketches, onShapes, onDraw }: InspectorPro
             <div className={step === i ? "item on" : "item"}>
               <button className={after ? "grow off" : "grow"} onClick={() => (setAdding(undefined), f.kind === "extrude" ? onShapes(i) : f.kind === "script" ? askScript(f.file, i, f.values) : setStep(step === i ? undefined : i))}>
                 <span className="grow">{title(f)}</span>
-                <span className={failed ? "bad" : "dim"}>{failed ? "Error" : after ? "Not built" : summary(f)}</span>
+                <span className={failed ? "bad" : "dim"}>{failed ? "Error" : after ? "Not built" : summary(f, u)}</span>
               </button>
               {i > 0 && <button title="Delete" aria-label={`Delete ${title(f)}`} onClick={() => (setStep(undefined), void act({ do: "removeFeature", part: id, index: i }))}>{icons.close}</button>}
             </div>
@@ -342,8 +345,8 @@ function Inspector({ part, view, act, sketches, onShapes, onDraw }: InspectorPro
             {step === i && f.kind !== "extrude" && f.kind !== "sketchExtrude" && f.kind !== "script" && <FeatureForm feature={f} onChange={(feature) => void act({ do: "setFeature", part: id, index: i, feature })} />}
             {step === i && f.kind === "sketchExtrude" && (
               <div className="form">
-                <Field label="Depth" unit="mm" value={f.depth} onCommit={(depth) => void act({ do: "setFeature", part: id, index: i, feature: { ...f, depth } })} />
-                <Field label="Starts at" unit="mm" value={f.from} onCommit={(from) => void act({ do: "setFeature", part: id, index: i, feature: { ...f, from } })} />
+                <Length label="Depth" value={f.depth} onCommit={(depth) => void act({ do: "setFeature", part: id, index: i, feature: { ...f, depth } })} />
+                <Length label="Starts at" value={f.from} onCommit={(from) => void act({ do: "setFeature", part: id, index: i, feature: { ...f, from } })} />
                 {sketches.filter((k) => k.id === f.sketch).map((k) => <button key={k.id} onClick={() => onDraw(k)}>Edit {k.name}</button>)}
               </div>
             )}
@@ -366,9 +369,9 @@ function Inspector({ part, view, act, sketches, onShapes, onDraw }: InspectorPro
       )}
 
       <h2 className="next">Measured</h2>
-      <Fact name="Size" value={view.size.map((n) => number(n, 3)).join(" × ") + " mm"} />
-      <Fact name="Volume" value={`${number(view.volume, 3)} mm³`} />
-      <Fact name="Mass, solid" value={`${number(view.mass)} g`} />
+      <Fact name="Size" value={u.size(view.size)} />
+      <Fact name="Volume" value={u.volume(view.volume)} />
+      <Fact name="Mass, solid" value={u.mass(view.mass)} />
       <button className="danger" onClick={() => void act({ do: "removePart", part: id })}>Delete part</button>
     </>
   );
@@ -392,30 +395,30 @@ function FeatureForm({ feature: f, onChange }: { feature: Plain; onChange: (feat
     case "hole":
       return (
         <div className="form">
-          <Field label="Diameter" unit="mm" value={f.diameter} onCommit={(diameter) => onChange({ ...f, diameter })} />
-          <Field label="Center X" unit="mm" value={f.x} onCommit={(x) => onChange({ ...f, x })} />
-          <Field label="Center Y" unit="mm" value={f.y} onCommit={(y) => onChange({ ...f, y })} />
+          <Diameter value={f.diameter} onCommit={(diameter) => onChange({ ...f, diameter })} />
+          <Length label="Center X" value={f.x} onCommit={(x) => onChange({ ...f, x })} />
+          <Length label="Center Y" value={f.y} onCommit={(y) => onChange({ ...f, y })} />
         </div>
       );
     case "fillet":
       return (
         <div className="form">
           {edges(f.edges, (edges) => onChange({ ...f, edges }))}
-          <Field label="Radius" unit="mm" value={f.radius} onCommit={(radius) => onChange({ ...f, radius })} />
+          <Length label="Radius" value={f.radius} onCommit={(radius) => onChange({ ...f, radius })} />
         </div>
       );
     case "chamfer":
       return (
         <div className="form">
           {edges(f.edges, (edges) => onChange({ ...f, edges }))}
-          <Field label="Size" unit="mm" value={f.size} onCommit={(size) => onChange({ ...f, size })} />
+          <Length label="Size" value={f.size} onCommit={(size) => onChange({ ...f, size })} />
         </div>
       );
     case "shell":
       return (
         <div className="form">
           <Choice label="Open side" value={f.open} options={[["top", "Top"], ["bottom", "Bottom"]]} onChange={(open) => onChange({ ...f, open })} />
-          <Field label="Wall thickness" unit="mm" value={f.thickness} onCommit={(thickness) => onChange({ ...f, thickness })} />
+          <Length label="Wall thickness" value={f.thickness} onCommit={(thickness) => onChange({ ...f, thickness })} />
         </div>
       );
   }

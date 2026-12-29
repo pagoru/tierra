@@ -5,7 +5,7 @@ import { api, type Motion, type Part, type Snapshot } from "./api";
 import { icons } from "./icons";
 import { shownOf } from "./scene";
 import { useScripts } from "./Scripts";
-import { Field } from "./ui";
+import { Length } from "./ui";
 import { View3D } from "./View3D";
 
 export function Assembly({ open, act, onError }: { open: Snapshot; act: Act; onError: (why: string) => void }) {
@@ -73,7 +73,7 @@ export function Assembly({ open, act, onError }: { open: Snapshot; act: Act; onE
         {part && at ? (
           <>
             <h2 className="cut">Position of {copy ? "a copy of " : ""}{part.name}</h2>
-            {["X", "Y", "Z"].map((axis, i) => <Field key={picked + axis} label={axis} unit="mm" value={at[i]} onCommit={(v) => move(i, v)} />)}
+            {["X", "Y", "Z"].map((axis, i) => <Length key={picked + axis} label={axis} value={at[i]} onCommit={(v) => move(i, v)} />)}
             {view?.failure?.feature === null && <p className="bad">{view.failure.why}</p>}
             {view && <button onClick={addCopy}>{icons.plus}Add a copy</button>}
             {copy && <button className="danger" onClick={() => (setPicked(part.id), void act({ do: "removeCopy", copy: copy.id }))}>Delete copy</button>}

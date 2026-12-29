@@ -54,6 +54,24 @@ pub struct Draft {
     pub project: String,
 }
 
+/// A change to an issue that is already there.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Edit {
+    pub path: String,
+    /// The text that was edited. One that changed meanwhile is not overwritten.
+    pub base: String,
+    pub kind: String,
+    pub status: String,
+    pub priority: String,
+    pub area: String,
+    pub summary: String,
+    pub resolution: String,
+    pub description: String,
+    pub steps: String,
+    pub expected: String,
+    pub actual: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Filed {
     /// The file on the branch, or the name it waits under.
@@ -125,6 +143,54 @@ impl Issues {
         }
     }
 
+    /// Rewrites an issue. A closed one moves to `closed/`, a reopened one back to `open/`. One that
+    /// still waits is changed where it waits. Nothing is saved without the repository.
+    pub fn update(&self, edit: &Edit) -> Result<Filed, String> {
+        if edit.summary.trim().is_empty() {
+            return Err("An issue needs a summary".into());
+        }
+        self.prepare()?;
+        if !edit.path.contains('/') {
+            let file = self
+                .waiting()
+                .into_iter()
+                .find(|f| f.path == edit.path)
+                .ok_or("This issue was sent meanwhile. Open it again.")?;
+            fs::write(self.data.join("waiting").join(&file.path), rewrite(&file.text, edit))
+                .map_err(|e| format!("The issue could not be kept: {e}"))?;
+            return Ok(Filed { path: file.path, id: None });
+        }
+        self.fetch().map_err(|why| format!("Not saved, the repository could not be read. {why}"))?;
+        let mut last = String::new();
+        for _ in 0..TRIES {
+            let base = self.git(&["rev-parse", TRACKED], None)?;
+            let text = self
+                .git(&["show", &format!("{base}:{}", edit.path)], None)
+                .ok()
+                .filter(|t| t.trim_end() == edit.base.trim_end())
+                .ok_or("This issue changed meanwhile. Open it again.")?;
+            let issue = rewrite(&text, edit);
+            let id = field(&issue, "id");
+            let name = edit.path.rsplit('/').next().unwrap_or_default();
+            let folder = if closed(&field(&issue, "status")) { "closed" } else { "open" };
+            let path = format!("{folder}/{name}");
+            if path == edit.path && issue.trim_end() == text.trim_end() {
+                return Ok(Filed { path, id: Some(id) });
+            }
+            let index = self.git(&["show", &format!("{base}:INDEX.md")], None).unwrap_or_default();
+            let mut files =
+                vec![(path.as_str(), Some(issue.clone())), ("INDEX.md", Some(with_changed_row(&index, &id, &row(&id, &issue))))];
+            if path != edit.path {
+                files.push((edit.path.as_str(), None));
+            }
+            match self.commit_and_push(&base, &files, &format!("Edit {id}: {}", field(&issue, "summary")))? {
+                None => return Ok(Filed { path, id: Some(id) }),
+                Some(why) => last = why,
+            }
+        }
+        Err(last)
+    }
+
     fn waiting(&self) -> Vec<File> {
         let Ok(entries) = fs::read_dir(self.data.join("waiting")) else { return Vec::new() };
         let mut files: Vec<File> = entries
@@ -182,38 +248,49 @@ impl Issues {
             let summary = field(text, "summary");
             let path = format!("open/{id}-{}.md", slug(&summary));
             let issue = text.replacen("id: \"\"", &format!("id: \"{id}\""), 1);
-            let row = format!(
-                "| {id} | {} | open | {} | {} | {} |",
-                field(text, "type"),
-                field(text, "priority"),
-                field(text, "area"),
-                summary.replace('|', "\\|")
-            );
-
-            self.git(&["read-tree", &base], None)?;
-            for (name, content) in [(path.as_str(), issue), ("INDEX.md", with_row(&index, &row, number + 1))] {
-                let blob = self.git(&["hash-object", "-w", "--stdin"], Some(&content))?;
-                self.git(&["update-index", "--add", "--cacheinfo", &format!("100644,{blob},{name}")], None)?;
-            }
-            let tree = self.git(&["write-tree"], None)?;
-            let message = format!("File {id}: {summary}");
-            let commit = self.commit(&tree, &base, &message)?;
-            match self.git(&["push", "-q", &self.remote, &format!("{commit}:refs/heads/{BRANCH}")], None) {
-                Ok(_) => {
-                    self.git(&["update-ref", TRACKED, &commit], None)?;
-                    return Ok((id, path));
-                }
-                Err(why) => {
-                    last = why;
-                    self.fetch()?;
-                    // Nobody else pushed, so trying again would not help.
-                    if self.git(&["rev-parse", TRACKED], None)? == base {
-                        break;
-                    }
-                }
+            let index = with_row(&index, &row(&id, &issue), number + 1);
+            let files = [(path.as_str(), Some(issue)), ("INDEX.md", Some(index))];
+            match self.commit_and_push(&base, &files, &format!("File {id}: {summary}"))? {
+                None => return Ok((id, path)),
+                Some(why) => last = why,
             }
         }
         Err(last)
+    }
+
+    /// Commits the files on top of `base` (None removes one) and pushes. `Some` says why the push was
+    /// refused when someone else pushed first, so that it is worth trying again.
+    fn commit_and_push(&self, base: &str, files: &[(&str, Option<String>)], message: &str) -> Result<Option<String>, String> {
+        self.git(&["read-tree", base], None)?;
+        for (name, content) in files {
+            match content {
+                Some(content) => {
+                    let blob = self.git(&["hash-object", "-w", "--stdin"], Some(content))?;
+                    self.git(&["update-index", "--add", "--cacheinfo", &format!("100644,{blob},{name}")], None)?;
+                }
+                // A bare repository has no work tree, so the entry is dropped by its mode.
+                None => {
+                    let none = format!("0 {}\t{name}\n", "0".repeat(40));
+                    self.git(&["update-index", "--index-info"], Some(&none))?;
+                }
+            }
+        }
+        let tree = self.git(&["write-tree"], None)?;
+        let commit = self.commit(&tree, base, message)?;
+        match self.git(&["push", "-q", &self.remote, &format!("{commit}:refs/heads/{BRANCH}")], None) {
+            Ok(_) => {
+                self.git(&["update-ref", TRACKED, &commit], None)?;
+                Ok(None)
+            }
+            Err(why) => {
+                self.fetch()?;
+                // Nobody else pushed, so trying again would not help.
+                if self.git(&["rev-parse", TRACKED], None)? == base {
+                    return Err(why);
+                }
+                Ok(Some(why))
+            }
+        }
     }
 
     fn commit(&self, tree: &str, parent: &str, message: &str) -> Result<String, String> {
@@ -268,6 +345,80 @@ fn with_row(index: &str, row: &str, next: u32) -> String {
     let at = lines.iter().rposition(|l| l.starts_with('|')).map_or(lines.len(), |i| i + 1);
     lines.insert(at, row.into());
     lines.join("\n") + "\n"
+}
+
+fn closed(status: &str) -> bool {
+    matches!(status, "done" | "wontfix" | "duplicate")
+}
+
+/// The issue's row in the index.
+fn row(id: &str, issue: &str) -> String {
+    format!(
+        "| {id} | {} | {} | {} | {} | {} |",
+        field(issue, "type"),
+        field(issue, "status"),
+        field(issue, "priority"),
+        field(issue, "area"),
+        field(issue, "summary").replace('|', "\\|")
+    )
+}
+
+fn with_changed_row(index: &str, id: &str, row: &str) -> String {
+    let start = format!("| {id} |");
+    let lines: Vec<&str> = index.lines().map(|l| if l.starts_with(&start) { row } else { l }).collect();
+    lines.join("\n") + "\n"
+}
+
+/// The issue with the edited fields and sections. All else stays as it was.
+fn rewrite(text: &str, edit: &Edit) -> String {
+    let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let resolution = if closed(&edit.status) { line(&edit.resolution) } else { String::new() };
+    let fields = [
+        ("type", line(&edit.kind)),
+        ("status", line(&edit.status)),
+        ("priority", line(&edit.priority)),
+        ("area", line(&edit.area)),
+        ("summary", quoted(&line(&edit.summary))),
+        ("resolution", if resolution.is_empty() { "\"\"".into() } else { quoted(&resolution) }),
+    ];
+    let mut lines = text.lines();
+    let mut out: Vec<String> = lines.next().map(String::from).into_iter().collect();
+    for old in lines.by_ref() {
+        if old == "---" {
+            out.push(old.into());
+            break;
+        }
+        let new = fields.iter().find(|(name, _)| old.split_once(':').is_some_and(|(n, _)| n == *name));
+        out.push(new.map_or_else(|| old.into(), |(name, value)| format!("{name}: {value}")));
+    }
+    let mut body = out.join("\n") + "\n" + &lines.collect::<Vec<_>>().join("\n");
+    for (title, value) in [
+        ("Description", &edit.description),
+        ("Steps to reproduce", &edit.steps),
+        ("Expected", &edit.expected),
+        ("Actual", &edit.actual),
+    ] {
+        body = with_section(&body, title, value);
+    }
+    body.trim_end().to_string() + "\n"
+}
+
+fn with_section(text: &str, title: &str, value: &str) -> String {
+    // A typed `## ` line would start a section of its own.
+    let value = value
+        .trim()
+        .lines()
+        .map(|l| if l.starts_with("## ") { format!("#{l}") } else { l.into() })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let head = format!("\n## {title}\n");
+    let Some(at) = text.find(&head) else {
+        return if value.is_empty() { text.into() } else { format!("{}\n{head}\n{value}\n", text.trim_end()) };
+    };
+    let from = at + head.len();
+    let to = text[from..].find("\n## ").map_or(text.len(), |i| from + i);
+    let value = if value.is_empty() { "n/a" } else { &value };
+    format!("{}\n{value}\n{}", &text[..from], &text[to..])
 }
 
 /// The value of a front matter line, without quotes and without the template's note.
