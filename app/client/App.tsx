@@ -393,7 +393,7 @@ export function App() {
       {connecting && <SetupDialog onClose={() => setConnecting(false)} />}
       <ContextMenu />
       {editing && (
-        <div className="shade" onKeyDown={(e) => e.key === "Escape" && setEditing(undefined)}>
+        <div className="shade" onMouseDown={(e) => e.target === e.currentTarget && setEditing(undefined)} onKeyDown={(e) => e.key === "Escape" && setEditing(undefined)}>
           <ProjectDialog card={editing} onSubmit={(details, place) => configure(editing, details, place).then(() => setEditing(undefined))} onCancel={() => setEditing(undefined)} />
         </div>
       )}

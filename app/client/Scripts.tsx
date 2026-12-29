@@ -104,7 +104,7 @@ export function Params({ action, onRun, onCancel }: { action: ScriptAction; onRu
   const [busy, setBusy] = useState(false);
   const set = (name: string, value: string) => setValues((all) => ({ ...all, [name]: value }));
   return (
-    <div className="shade" onKeyDown={(e) => (e.key === "Escape" && onCancel(), e.stopPropagation())}>
+    <div className="shade" onMouseDown={(e) => e.target === e.currentTarget && onCancel()} onKeyDown={(e) => (e.key === "Escape" && onCancel(), e.stopPropagation())}>
       <form
         className="card dialog"
         role="dialog"

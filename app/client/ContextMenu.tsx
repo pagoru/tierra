@@ -95,7 +95,7 @@ function Dialog({ question }: { question: Question }) {
   const [value, setValue] = useState(question.value ?? "");
   const done = (answer: string | undefined) => (set({ ...state, question: undefined }), question.done(answer));
   return (
-    <div className="shade" onKeyDown={(e) => (e.key === "Escape" && done(undefined), e.stopPropagation())}>
+    <div className="shade" onMouseDown={(e) => e.target === e.currentTarget && done(undefined)} onKeyDown={(e) => (e.key === "Escape" && done(undefined), e.stopPropagation())}>
       <form className="card dialog" role="dialog" aria-modal aria-label={question.title} onSubmit={(e) => (e.preventDefault(), done(value))}>
         <h2>{question.title}</h2>
         {question.value !== undefined && <input autoFocus onFocus={(e) => e.target.select()} aria-label={question.title} spellCheck={false} value={value} onChange={(e) => setValue(e.target.value)} />}

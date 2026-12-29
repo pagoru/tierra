@@ -20,7 +20,7 @@ export function Filament({ onClose }: { onClose: () => void }) {
 
   const back = () => (editing ? setEditing(undefined) : onClose());
   return (
-    <div className="shade" onKeyDown={(e) => e.key === "Escape" && back()}>
+    <div className="shade" onMouseDown={(e) => e.target === e.currentTarget && back()} onKeyDown={(e) => e.key === "Escape" && back()}>
       <div className="dialog filament card" role="dialog" aria-modal="true" aria-label="Filament">
         {error && <p className="bad" role="alert">{error}</p>}
         {editing ? (

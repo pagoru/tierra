@@ -705,6 +705,11 @@ try {
   const home_ = async () => (await click("[title]:has(.badge)"), await click(".menu button", "All projects"));
   await home_();
   await click(".printer button", "Set up printer");
+  await find(".shade .dialog");
+  await drag([8, 400], [8, 400]);
+  await until("the dialog to close", () => js("return !document.querySelector('.shade')"));
+  console.log("ok: a press outside closes a dialog");
+  await click(".printer button", "Set up printer");
   await type(await find(".dialog input"), `127.0.0.1:${moonraker.address().port}\uE007`);
   await text("spacer.gcode");
   await text("20 min left");
