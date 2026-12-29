@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0030
+Next id: 0031
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -33,3 +33,4 @@ Next id: 0030
 | 0027 | feature | open | p1 | cad | sketch edit |
 | 0028 | feature | open | p1 | cad | tools on design |
 | 0029 | feature | open | p2 | cad | bifurcations of work |
+| 0030 | feature | open | p1 | cad | better cameras + orbital controls + faces |
