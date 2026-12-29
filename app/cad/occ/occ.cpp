@@ -1097,6 +1097,8 @@ static std::vector<gp_Trsf> stations(const BRepAdaptor_CompCurve &path, int coun
 static TopoDS_Shape swept(const TopoDS_Wire &profile, const TopoDS_Wire &path, const Sweep &how, bool solid) {
   if (how.twist != 0) {
     BRepOffsetAPI_ThruSections op(solid, Standard_False, 1e-6);
+    // The sections are one outline, moved: they match as they are. Matching them again fails on macOS.
+    op.CheckCompatibility(Standard_False);
     for (const gp_Trsf &t : stations(BRepAdaptor_CompCurve(path), 48, how))
       op.AddWire(TopoDS::Wire(BRepBuilderAPI_Transform(profile, t, Standard_True).Shape()));
     op.Build();

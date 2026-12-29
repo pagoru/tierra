@@ -70,7 +70,8 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name != 'pull_request' && (inputs.tag != '' && inputs.tag != null || github.ref_type == 'tag')
+    # A Mac runner is not always there to be had. Linux's is published anyway.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (inputs.tag != '' && inputs.tag != null || github.ref_type == 'tag') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -82,4 +83,6 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+        run: |
+          test -f files/tierra-linux-x64.tar.gz
+          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
