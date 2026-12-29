@@ -11,7 +11,7 @@ runs:
     - uses: actions/cache@v4
       with:
         path: ~/apt-cache
-        key: apt-${{ runner.os }}-${{ hashFiles('app/apt.txt', '.github/actions/setup/action.yml', '.github/actions/setup/apt.sh') }}
+        key: apt-${{ runner.os }}-${{ github.workflow }}-${{ hashFiles('app/apt.txt', '.github/actions/setup/action.yml', '.github/actions/setup/apt.sh') }}
     # Installs while the Rust cache and npm are fetched. The last step waits for it.
     - name: Start installing system libraries
       shell: bash

@@ -26,7 +26,8 @@ jobs:
       - name: Docs stay small
         run: test -z "$(find docs -name '*.md' -size +4k)"
       - uses: ./.github/actions/setup
-      - run: npx tauri build --debug --no-bundle
+      # Without the typecheck of `npm run build`, which the test job runs.
+      - run: npx tauri build --debug --no-bundle --config '{ "build": { "beforeBuildCommand": "npx vite build --config app/client/vite.config.ts" } }'
       - run: npm run test:window
 
   test:
