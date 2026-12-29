@@ -285,7 +285,11 @@ try {
   await click(".issues button.primary", "New Issue");
   await type(await find(".issues form input"), "Roll back skips a change");
   await click(".issues .pick");
-  await click("[role=tab]", "Assembly");
+  await on("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", duration: 0, x: 200, y: 300 }] }] });
+  await until("a framed spot", () => js("return !!document.querySelector('.pick-box')"));
+  await shot("issue-pointing");
+  const tabAt = await js("const b = [...document.querySelectorAll('[role=tab]')].find((e) => e.innerText === 'Assembly').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map(Math.round)");
+  await drag(tabAt, tabAt);
   await gone("Click the spot you mean");
   same(await js("return document.querySelector('.issues .place').innerText"), "Header › Assembly", "a click names the spot and does nothing else");
   same(await js("return document.querySelector('[role=tab][aria-selected=true]').innerText"), "Design", "the pointed tab did not open");
@@ -298,6 +302,14 @@ try {
   await click(".issues button", "Issues");
   await text("Open · 1");
   await shot("issue-list");
+  await click(".issues .issue-row", "Roll back skips a change");
+  await click(".issues button", "Edit");
+  await type(await find(".issues form input"), "Roll back skips two changes");
+  await js("const s = [...document.querySelectorAll('.issues select')].at(-1); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'done'); s.dispatchEvent(new Event('change', { bubbles: true }))");
+  await shot("issue-edit");
+  await click(".issues button.primary", "Save Issue");
+  await text("Saved to the issues branch");
+  same(execFileSync("git", ["-C", remote, "ls-tree", "-r", "--name-only", "issues", "open", "closed"], { encoding: "utf8" }).trim(), "closed/0001-roll-back-skips-a-change.md", "a closed issue moves to closed/");
   console.log("all passed");
 } catch (e) {
   console.error(e);

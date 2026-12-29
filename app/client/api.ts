@@ -109,11 +109,13 @@ export type Motion = { seconds: number; frames: Record<string, [number, number, 
 export type IssueFile = { path: string; text: string };
 export type Board = { repository: string; issues: IssueFile[]; waiting: IssueFile[]; offline: string | null };
 export type Draft = { kind: string; priority: string; area: string; summary: string; description: string; steps: string; expected: string; actual: string; place: string; tab: string; project: string };
+export type Edit = { path: string; base: string; kind: string; status: string; priority: string; area: string; summary: string; resolution: string; description: string; steps: string; expected: string; actual: string };
 export type Filed = { path: string; id: string | null };
 
 export const api = {
   issues: (fetch: boolean) => invoke<Board>("issues_board", { fetch }),
   createIssue: (draft: Draft) => invoke<Filed>("issues_create", { draft }),
+  updateIssue: (edit: Edit) => invoke<Filed>("issues_update", { edit }),
   environment: () => invoke<string>("issues_environment"),
   scriptMotion: (id: string, file: string) => invoke<Motion>("script_motion", { id, file }),
   scriptFeature: (id: string, seen: string, part: string, index: number | null, file: string, values: Record<string, string>) =>

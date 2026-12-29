@@ -1,6 +1,6 @@
 /** Tierra's own issues, filed from inside it: Brisa's Issues card, beside the work (app/cad/src/issues.rs). */
 import { useCallback, useEffect, useState, type KeyboardEvent as Key } from "react";
-import { api, type Board, type Draft, type IssueFile } from "./api";
+import { api, type Board, type Draft, type Edit, type IssueFile } from "./api";
 import { icons } from "./icons";
 
 const PRIORITIES: [string, string, string][] = [
@@ -10,6 +10,8 @@ const PRIORITIES: [string, string, string][] = [
   ["p3", "Low", "M3.5 6L8 10.5L12.5 6"],
 ];
 const AREAS = ["app", "geometry", "cad", "print", "docs", "other"];
+const STATUSES = ["open", "in-progress", "done", "wontfix", "duplicate"];
+const CLOSED = STATUSES.slice(2);
 const EVERY_MS = 5 * 60_000;
 
 const areaOf = (tab: string) => (tab === "Design" || tab === "Assembly" || tab === "Code" ? "cad" : tab === "Print" ? "print" : "app");
@@ -24,7 +26,7 @@ function Priority({ p, named }: { p: string; named?: boolean }) {
   );
 }
 
-type Issue = { path: string; id: string; type: string; status: string; priority: string; area: string; summary: string; sections: [string, string][] };
+type Issue = { path: string; text: string; resolution: string; id: string; type: string; status: string; priority: string; area: string; summary: string; sections: [string, string][] };
 
 /** Front matter with one `name: value` per line, then `## ` sections. */
 function parse({ path, text }: IssueFile): Issue {
@@ -47,52 +49,78 @@ function parse({ path, text }: IssueFile): Issue {
     const at = part.indexOf("\n");
     return [part.slice(0, at).trim(), part.slice(at + 1).trim()];
   });
-  const { id = "", type = "", status = "open", priority = "p2", area = "", summary = path } = fields;
-  return { path, id, type, status, priority, area, summary, sections: sections.filter(([, value]) => value && value !== "n/a") };
+  const { id = "", type = "", status = "open", priority = "p2", area = "", summary = path, resolution = "" } = fields;
+  return { path, text, resolution, id, type, status, priority, area, summary, sections: sections.filter(([, value]) => value && value !== "n/a") };
 }
 
-/** What a click on the app is called in an issue. */
-function placeOf(el: HTMLElement) {
-  const button = el.closest("button, label, .item");
-  const name = button?.getAttribute("aria-label") || button?.textContent?.trim() || button?.getAttribute("title");
-  const zone = el.closest(".titlebar") ? "Header" : el.closest(".steps") ? "History bar" : el.closest(".view") ? "3D view" : el.closest(".side.right") ? "Right panel" : el.closest(".side") ? "Left panel" : "Window";
-  return [zone, name && name.slice(0, 40)].filter(Boolean).join(" › ");
+/** What can be pointed at. Anything else counts as itself. */
+const SPOTS = "button, label, input, select, textarea, a, li, p, h1, h2, h3, canvas, [role=tab], [role=menuitem], .item, .badge, .location, .card";
+
+/** What a spot of the app is called in an issue. */
+function placeOf(el: Element) {
+  const zones = [[".titlebar", "Header"], [".steps", "History bar"], [".menu", "Menu"], [".dialog", "Dialog"], [".issues", "Issues panel"], [".view", "3D view"], [".side.right", "Right panel"], [".side", "Left panel"]];
+  const zone = zones.find(([css]) => el.closest(css))?.[1] ?? "Window";
+  const field = el.matches("input, select, textarea") ? el.closest("label")?.firstChild?.textContent || el.getAttribute("placeholder") : "";
+  const inside = el.matches(".card, .side") ? el.querySelector("h1, h2, h3, .heading, strong")?.textContent : el.textContent;
+  const name = (el.getAttribute("aria-label") || field || inside || el.getAttribute("title") || el.tagName.toLowerCase()).replace(/\s+/g, " ").trim();
+  return [zone, name.slice(0, 40)].filter(Boolean).join(" › ");
 }
 
-/** While `picking`, a click names the spot and does nothing else. */
-function usePick(picking: boolean, done: (place?: string) => void) {
+type Spot = { place: string; box: DOMRect };
+
+/** A layer over the whole window: it frames what is under the pointer and takes the click, so that
+ *  disabled buttons and the 3D view can be named too. Shift lets the app be used, to open a menu. */
+function Picker({ done }: { done: (place?: string) => void }) {
+  const [spot, setSpot] = useState<Spot>();
+  const [through, setThrough] = useState(false);
   useEffect(() => {
-    if (!picking) return;
-    let last: Element | undefined;
-    const own = (e: Event) => !!(e.target as HTMLElement).closest(".picking");
-    const move = (e: Event) => {
-      last?.classList.remove("picked");
-      const t = e.target as HTMLElement;
-      if (t.closest(".issues")) return;
-      last = t.closest("button, label, .item, .view, .side, .steps") ?? t;
-      last.classList.add("picked");
+    const under = (e: MouseEvent): Spot | undefined => {
+      const el = document.elementsFromPoint(e.clientX, e.clientY).find((el) => !el.closest(".pick-layer"));
+      if (!el) return;
+      const target = el.closest(SPOTS) ?? el;
+      return { place: placeOf(target), box: target.getBoundingClientRect() };
     };
-    const stop = (e: Event) => {
-      if (own(e)) return;
+    const move = (e: PointerEvent) => {
+      setThrough(e.shiftKey);
+      setSpot(e.shiftKey ? undefined : under(e));
+    };
+    const take = (e: MouseEvent) => {
+      if (e.shiftKey) return;
       e.preventDefault();
       e.stopPropagation();
-    };
-    const click = (e: Event) => {
-      stop(e);
-      if (!own(e)) done(placeOf(e.target as HTMLElement));
+      if (e.type === "click") done(under(e)?.place);
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") done();
+      if (e.key === "Shift") {
+        setThrough(e.type === "keydown");
+        setSpot(undefined);
+      }
     };
-    const events = [["mouseover", move], ["pointerdown", stop], ["mousedown", stop], ["pointerup", stop], ["mouseup", stop], ["click", click], ["contextmenu", stop]] as const;
-    for (const [name, run] of events) window.addEventListener(name, run, true);
-    window.addEventListener("keydown", key);
+    const taken = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "contextmenu"] as const;
+    for (const name of taken) window.addEventListener(name, take, true);
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("keyup", key, true);
     return () => {
-      last?.classList.remove("picked");
-      for (const [name, run] of events) window.removeEventListener(name, run, true);
-      window.removeEventListener("keydown", key);
+      for (const name of taken) window.removeEventListener(name, take, true);
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("keyup", key, true);
     };
-  }, [picking, done]);
+  }, [done]);
+  const { place, box } = spot ?? {};
+  return (
+    <div className={through ? "pick-layer through" : "pick-layer"}>
+      {box && (
+        <>
+          <div className="pick-box" style={{ left: box.left, top: box.top, width: box.width, height: box.height }} />
+          <div className="pick-name" style={{ left: Math.max(4, Math.min(box.left, window.innerWidth - 320)), top: box.bottom + 30 < window.innerHeight ? box.bottom + 4 : Math.max(4, box.top - 26) }}>{place}</div>
+        </>
+      )}
+      <div className="picking">{through ? "Use the app. Release Shift to point." : "Click the spot you mean. Hold Shift to open menus. Esc cancels."}</div>
+    </div>
+  );
 }
 
 const EMPTY = { kind: "bug", priority: "p2", area: "", summary: "", description: "", steps: "", expected: "", actual: "", place: "" };
@@ -106,6 +134,7 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
   const [closed, setClosed] = useState(false);
   const [picking, setPicking] = useState(false);
   const [draft, setDraft] = useState(kept);
+  const [edit, setEdit] = useState<Edit>();
   const [environment, setEnvironment] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -136,20 +165,18 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
     if (place) setDraft((d) => ({ ...d, place }));
     setPicking(false);
   }, []);
-  usePick(picking, picked);
-
   const bug = draft.kind === "bug";
   const area = draft.area || areaOf(where.tab);
   const all = (board?.issues ?? []).map(parse);
   const waiting = (board?.waiting ?? []).map(parse);
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   const matching = (list: Issue[]) => list.filter((i) => words.every((w) => `${i.id} ${i.summary} ${i.type} ${i.area} ${i.priority}`.toLowerCase().includes(w)));
-  const isClosed = (i: Issue) => ["done", "wontfix", "duplicate"].includes(i.status);
+  const isClosed = (i: Issue) => CLOSED.includes(i.status);
   const open = matching(all.filter((i) => !isClosed(i))).sort((a, b) => a.priority.localeCompare(b.priority) || a.id.localeCompare(b.id));
   const done = matching(all.filter(isClosed)).sort((a, b) => b.id.localeCompare(a.id));
   const one = [...waiting, ...all].find((i) => i.path === shown);
 
-  const show = (path: string) => (setShown(path), setNote(""), setError(""));
+  const show = (path: string) => (setShown(path), setEdit(undefined), setNote(""), setError(""));
   const create = async () => {
     if (!draft.summary.trim() || busy) return;
     setBusy(true);
@@ -165,18 +192,54 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
     }
     setBusy(false);
   };
-  const submitKey = (e: Key) => {
+  const startEdit = (i: Issue) => {
+    const section = (title: string) => i.sections.find(([name]) => name === title)?.[1] ?? "";
+    setNote("");
+    setError("");
+    setEdit({
+      path: i.path, base: i.text, kind: i.type, status: i.status, priority: i.priority, area: i.area, summary: i.summary, resolution: i.resolution,
+      description: section("Description"), steps: section("Steps to reproduce"), expected: section("Expected"), actual: section("Actual"),
+    });
+  };
+  const save = async () => {
+    if (!edit?.summary.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const saved = await api.updateIssue(edit);
+      await read(false);
+      setShown(saved.path);
+      setEdit(undefined);
+      setNote(saved.id ? "Saved to the issues branch." : "Saved. It is still waiting to be sent.");
+    } catch (e) {
+      setError(String(e));
+      // Shows what is there now, for the case that it changed meanwhile.
+      await read(true);
+    }
+    setBusy(false);
+  };
+  const submitKey = (run: () => Promise<void>) => (e: Key) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      void create();
+      void run();
     }
   };
 
-  const text = (name: "description" | "steps" | "expected" | "actual", title: string, hint: string, rows = 3) => (
+  const text = (title: string, value: string, set: (value: string) => void, hint = "", rows = 3) => (
     <label>
       {title}
-      <textarea rows={rows} placeholder={hint} value={draft[name]} onChange={(e) => setDraft({ ...draft, [name]: e.target.value })} />
+      <textarea rows={rows} placeholder={hint} value={value} onChange={(e) => set(e.target.value)} />
     </label>
+  );
+  const priorities = (value: string, set: (value: string) => void) => (
+    <div className="field-set">
+      Priority
+      <div className="prios">
+        {PRIORITIES.map(([id]) => (
+          <button type="button" key={id} aria-pressed={value === id} onClick={() => set(id)}><Priority p={id} named /></button>
+        ))}
+      </div>
+    </div>
   );
   const select = (title: string, value: string, options: string[], set: (value: string) => void) => (
     <label>
@@ -222,21 +285,14 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
         </>
       )}
       {shown === "new" && (
-        <form onSubmit={(e) => (e.preventDefault(), void create())} onKeyDown={submitKey}>
+        <form onSubmit={(e) => (e.preventDefault(), void create())} onKeyDown={submitKey(create)}>
           <div className="list">
             <label>Summary<input autoFocus placeholder="One line" value={draft.summary} onChange={(e) => setDraft({ ...draft, summary: e.target.value })} /></label>
             <div className="two">
               {select("Type", draft.kind, ["bug", "feature"], (kind) => setDraft({ ...draft, kind }))}
               {select("Area", area, AREAS, (area) => setDraft({ ...draft, area }))}
             </div>
-            <div className="field-set">
-              Priority
-              <div className="prios">
-                {PRIORITIES.map(([id]) => (
-                  <button type="button" key={id} aria-pressed={draft.priority === id} onClick={() => setDraft({ ...draft, priority: id })}><Priority p={id} named /></button>
-                ))}
-              </div>
-            </div>
+            {priorities(draft.priority, (priority) => setDraft({ ...draft, priority }))}
             <div className="field-set">
               Place
               <span className="row">
@@ -244,10 +300,10 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
                 <button type="button" className="pick" onClick={() => setPicking(true)}>Point at it</button>
               </span>
             </div>
-            {text("description", "Description", bug ? "What is wrong" : "What you want, and why", 4)}
-            {bug && text("steps", "Steps to reproduce", "1.")}
-            {text("expected", "Expected", "What should happen")}
-            {bug && text("actual", "Actual", "What happens now")}
+            {text("Description", draft.description, (description) => setDraft({ ...draft, description }), bug ? "What is wrong" : "What you want, and why", 4)}
+            {bug && text("Steps to reproduce", draft.steps, (steps) => setDraft({ ...draft, steps }), "1.")}
+            {text("Expected", draft.expected, (expected) => setDraft({ ...draft, expected }), "What should happen")}
+            {bug && text("Actual", draft.actual, (actual) => setDraft({ ...draft, actual }), "What happens now")}
             <div className="auto">
               <span className="dim">Added for you</span>
               <span className="mono">{[environment, where.tab, where.project].filter(Boolean).join(" · ")}</span>
@@ -260,15 +316,41 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
           </div>
         </form>
       )}
-      {one && (
+      {edit && (
+        <form onSubmit={(e) => (e.preventDefault(), void save())} onKeyDown={submitKey(save)}>
+          <div className="list">
+            <label>Summary<input autoFocus value={edit.summary} onChange={(e) => setEdit({ ...edit, summary: e.target.value })} /></label>
+            <div className="two">
+              {select("Type", edit.kind, ["bug", "feature"], (kind) => setEdit({ ...edit, kind }))}
+              {select("Area", edit.area, AREAS, (area) => setEdit({ ...edit, area }))}
+            </div>
+            {/* One that was not sent yet is always open. */}
+            {edit.path.includes("/") && select("Status", edit.status, STATUSES, (status) => setEdit({ ...edit, status }))}
+            {CLOSED.includes(edit.status) && (
+              <label>Resolution<input placeholder={edit.status === "duplicate" ? "duplicate of 0001" : "PR #1"} value={edit.resolution} onChange={(e) => setEdit({ ...edit, resolution: e.target.value })} /></label>
+            )}
+            {priorities(edit.priority, (priority) => setEdit({ ...edit, priority }))}
+            {text("Description", edit.description, (description) => setEdit({ ...edit, description }), "", 4)}
+            {edit.kind === "bug" && text("Steps to reproduce", edit.steps, (steps) => setEdit({ ...edit, steps }))}
+            {text("Expected", edit.expected, (expected) => setEdit({ ...edit, expected }))}
+            {edit.kind === "bug" && text("Actual", edit.actual, (actual) => setEdit({ ...edit, actual }))}
+          </div>
+          <div className="row">
+            <span className="grow" />
+            <button type="button" onClick={() => (setEdit(undefined), setError(""))}>Cancel</button>
+            <button className="primary" disabled={!edit.summary.trim() || busy}>{busy ? "Saving…" : "Save Issue"}</button>
+          </div>
+        </form>
+      )}
+      {one && !edit && (
         <div className="list">
           {note && <div className="sent" role="status">{note}</div>}
           <h2>{one.summary} {one.id && <span className="dim">#{one.id}</span>}</h2>
-          <span className="row dim">{one.type} · {one.status} · <Priority p={one.priority} named /> · {one.area}</span>
+          <span className="row dim">{one.type} · {one.status} · <Priority p={one.priority} named /> · {one.area}<span className="grow" /><button className="pick" onClick={() => startEdit(one)}>Edit</button></span>
           {one.sections.map(([title, value]) => <section key={title}><div className="heading">{title}</div><p className="path">{value}</p></section>)}
         </div>
       )}
-      {picking && <div className="picking">Click the spot you mean. Esc cancels.</div>}
+      {picking && <Picker done={picked} />}
     </aside>
   );
 }

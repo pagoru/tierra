@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use tauri::State;
 use tierra_cad::command::Command;
-use tierra_cad::issues::{Board, Draft, Filed, Issues};
+use tierra_cad::issues::{Board, Draft, Edit, Filed, Issues};
 use tierra_cad::model::{Document, MATERIALS, View};
 use tierra_cad::project::{Card, Format, Happening, Home, Scripted, Snapshot};
 use tierra_cad::script::{Call, Event, Menus, Motion, Sources, Views};
@@ -168,6 +168,11 @@ fn issues_create(issues: State<Mutex<Issues>>, updates: State<Updates>, draft: D
     issues.lock().unwrap_or_else(|e| e.into_inner()).create(&draft, &version, &system)
 }
 
+#[tauri::command(async)]
+fn issues_update(issues: State<Mutex<Issues>>, edit: Edit) -> Reply<Filed> {
+    issues.lock().unwrap_or_else(|e| e.into_inner()).update(&edit)
+}
+
 /// What an issue says about this computer, to show before it is filed.
 #[tauri::command]
 fn issues_environment(updates: State<Updates>) -> String {
@@ -249,6 +254,7 @@ fn main() {
             set_setting,
             issues_board,
             issues_create,
+            issues_update,
             issues_environment,
             update_installed,
             update_ready,
