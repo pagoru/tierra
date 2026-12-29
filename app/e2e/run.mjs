@@ -748,6 +748,33 @@ try {
   await until("the menu to close", () => js("return !document.querySelector('.menu.context')"));
   console.log("ok: the 3D view has a menu");
 
+  // Folders in the parts list. The events are made here, since the driver's right button now sticks.
+  const fire = async (css, t, type) =>
+    js("arguments[0].dispatchEvent(new (arguments[1] === 'contextmenu' ? MouseEvent : DragEvent)(arguments[1], { bubbles: true, cancelable: true, clientX: 100, clientY: 300, dataTransfer: new DataTransfer() }))", await find(css, t), type);
+  const washer = project().parts.find((p) => p.name === "Spacer 1").id;
+  await fire(".parts .item", "Spacer 1", "contextmenu");
+  await click(".menu.context button", "Add selection to folder");
+  await type(await find(".dialog input"), "spares\uE007");
+  await find(".parts .item.on", "spares");
+  same(project().outline[0].items ?? project().outline.find((n) => n.items).items, [washer], "a part is put in a new folder");
+  await fire(".parts .item", "spares", "contextmenu");
+  await click(".menu.context button", "Material");
+  await click(".menu.context button", "PETG");
+  await until("the material", () => project().parts.find((p) => p.id === washer).material === "PETG");
+  await text("Make Spacer 1 of PETG");
+  const other = project().parts.find((p) => p.id !== washer);
+  await fire(".parts .item", other.name, "dragstart");
+  await fire(".parts .item", "spares", "dragover");
+  await fire(".parts .item", "spares", "drop");
+  await until("the drop", () => project().outline.find((n) => n.items).items.includes(other.id));
+  await text("Arrange the parts");
+  await shot("folders");
+  await fire(".parts .item", "spares", "contextmenu");
+  await click(".menu.context button", "Unpack folder");
+  await until("the unpack", () => !project().outline?.some((n) => n.items));
+  await text("Remove folder spares");
+  console.log("ok: folders group parts and change them together");
+
   await click('[aria-label="Design tools"] [aria-label="Curve tools"]');
   await click(".menu button", "Helix");
   await click("button.primary", "Accept");

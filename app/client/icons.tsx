@@ -12,6 +12,7 @@ export const icons = {
   forward: glyph("M10 3l3.5 3.5L10 10M13.5 6.5H6a3.5 3.5 0 0 0 0 7h3"),
   tag: glyph("M2.5 2.5h5l6 6-5 5-6-6zM5.3 5.3h.01"),
   plus: glyph("M8 3.5v9M3.5 8h9"),
+  right: glyph("M6.5 5l3 3-3 3"),
   folder: glyph("M2 4.5h4l1.5 1.5H14v7H2z"),
   minimize: glyph("M3.5 8h9"),
   maximize: glyph("M4 4h8v8H4z"),
