@@ -43,7 +43,7 @@ export function ToolGroup({ id, label, items, active, pressed, onPick }: { id: s
   return (
     <div className="tool" onMouseLeave={() => setOpen(false)}>
       <button title={current.key ? `${current.name} (${current.key})` : current.name} aria-label={current.name} aria-pressed={pressed ?? !!used} onClick={() => pick(current.id)}>{glyph(current.icon)}</button>
-      {items.length > 1 && <button className="more" aria-label={`More ${label} tools`} aria-expanded={open} onClick={() => setOpen(!open)}>▾</button>}
+      {items.length > 1 && <button className="more" aria-label={`More ${label} tools`} aria-expanded={open} onClick={() => setOpen(!open)}><svg width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M1.5 3L4 5.5 6.5 3" /></svg></button>}
       {open && (
         <div className="menu" role="menu">
           {items.map((t) => (
