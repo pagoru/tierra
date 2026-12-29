@@ -17,6 +17,16 @@ libslic3r is AGPL-3.0, so Tierra is AGPL-3.0 too ([LICENSE](../LICENSE)). Whoeve
 
 ## Plan
 
-1. Build libslic3r and slice one part to Klipper G-code (not built yet).
-2. Call it from the core through a thin C++ layer, as for OpenCascade.
-3. Print tab: slice, show time and grams, send and start through [Moonraker](moonraker.md) (issue 0006).
+1. Done: libslic3r builds and slices a Tierra part to Klipper G-code.
+2. Done: `app/slicer/` is our own small program around libslic3r, and `app/cad/src/slicer.rs` runs it.
+3. Not built: Print tab (slice, time and grams, send and start through [Moonraker](moonraker.md), issue 0006), and shipping the slicer in releases and CI.
+
+## Build it
+
+`sh app/slicer/build.sh <work folder>`, with the packages in `app/slicer/apt.txt` (Ubuntu 24.04, about 10 minutes on 4 cores). It gets PrusaSlicer 2.9.8, builds `tierra-slice` and writes the MINI+ settings to `mini.ini`. Point `TIERRA_SLICER` at the program.
+
+A separate program rather than linked into the app: a crash in the slicer does not take Tierra down, and it is only rebuilt when it changes.
+
+## Settings
+
+PrusaSlicer's `0.20mm QUALITY @MINI` with Generic PLA, for Klipper (`app/slicer/profile.py`). The start and end G-code are our own and minimal: no bed leveling, and not tried on a printer.
