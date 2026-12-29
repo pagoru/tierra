@@ -3,6 +3,7 @@ export const pages = [
   { id: "appearance", label: "Appearance" },
   { id: "units", label: "Units" },
   { id: "parts", label: "Parts" },
+  { id: "printer", label: "Printer" },
   { id: "issues", label: "Issues" },
   { id: "update", label: "Updates" },
 ] as const;
@@ -13,6 +14,7 @@ export type Definition =
   | (Base & { type: "number"; default: number; min: number; max: number; unit: string })
   | (Base & { type: "theme"; default: string; options: Record<string, string> })
   | (Base & { type: "material"; default: string })
+  | (Base & { type: "text"; default: string; placeholder: string })
   | (Base & { type: "choice"; default: string; options: Record<string, string> });
 
 export const settings = {
@@ -40,13 +42,17 @@ export const settings = {
   "units.mass": { type: "choice", label: "Mass", default: "g", options: { g: "Grams", oz: "Ounces" }, description: "Weight of parts." },
   "units.temperature": {
     type: "choice", label: "Temperature", default: "celsius", options: { celsius: "Celsius", fahrenheit: "Fahrenheit" },
-    description: "Printing is not built yet, so nothing shows a temperature.",
+    description: "How the printer's temperatures are shown.",
   },
   "units.decimals": {
     type: "choice", label: "Decimals", default: "3", options: { "0": "0", "1": "0.1", "2": "0.01", "3": "0.001" },
     description: "Precision of the numbers shown. Larger units get more places.",
   },
   "parts.material": { type: "material", label: "Material of new parts", default: "PLA", description: "Each part can still be changed." },
+  "printer.address": {
+    type: "text", label: "Address", default: "", placeholder: "192.168.1.40",
+    description: "The computer that runs Klipper and Moonraker. Empty: no printer.",
+  },
   "issues.autoFetch": {
     type: "choice", label: "Auto fetch", default: "5", options: { off: "Off", "1": "Every minute", "5": "Every 5 minutes", "15": "Every 15 minutes", "30": "Every 30 minutes" },
     description: "Gets new issues while the Issues panel is open. Off: only the refresh button does.",
@@ -62,7 +68,7 @@ export const settings = {
 } satisfies Record<string, Definition>;
 
 export type Key = keyof typeof settings;
-export type Values = { "appearance.theme": string; "appearance.cornerRadius": number; "appearance.glow": boolean; "units.length": string; "units.angle": string; "units.circles": string; "units.mass": string; "units.temperature": string; "units.decimals": string; "parts.material": string; "issues.autoFetch": string; "update.auto": boolean; "update.channel": string };
+export type Values = { "appearance.theme": string; "appearance.cornerRadius": number; "appearance.glow": boolean; "units.length": string; "units.angle": string; "units.circles": string; "units.mass": string; "units.temperature": string; "units.decimals": string; "parts.material": string; "printer.address": string; "issues.autoFetch": string; "update.auto": boolean; "update.channel": string };
 
 export const keys = Object.keys(settings) as Key[];
 export const definition = (key: Key): Definition => settings[key];
@@ -74,6 +80,6 @@ export function checked(key: Key, value: unknown): string | number | boolean {
     case "boolean": return typeof value === "boolean" ? value : it.default;
     case "number": return typeof value === "number" ? Math.min(it.max, Math.max(it.min, value)) : it.default;
     case "theme": case "choice": return typeof value === "string" && Object.hasOwn(it.options, value) ? value : it.default;
-    case "material": return typeof value === "string" ? value : it.default;
+    case "material": case "text": return typeof value === "string" ? value : it.default;
   }
 }

@@ -24,6 +24,7 @@ On close, the window kills WebKit's web process: left to exit by itself, it can 
 | `github.rs` | A project's repo on GitHub, through `gh`: see [projects.md](projects.md) |
 | `script/` | TypeScript actions and menus: see [scripts.md](scripts.md) |
 | `project.rs` | The projects folder and exports |
+| `printer.rs` | The [printer](moonraker.md), through Moonraker |
 | `issues.rs` | Tierra's own [issues](issues.md), filed from the app |
 | `settings.rs` | The person's [settings](settings.md) |
 | `update.rs` | What is installed, what is newer |

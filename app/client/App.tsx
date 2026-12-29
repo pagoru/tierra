@@ -9,6 +9,10 @@ import { VersionTree, type Tree } from "./VersionTree";
 import { Issues } from "./Issues";
 import { ViewsContext, type Ask, type ScriptViews } from "./Overlay";
 import { Print } from "./Print";
+import { PrinterCard } from "./printer/PrinterCard";
+import { PrinterPage } from "./printer/PrinterPage";
+import { SetupDialog } from "./printer/SetupDialog";
+import { usePrinter } from "./printer/store";
 import { ProjectDialog } from "./ProjectDialog";
 import { Search, useDoubleShift, type Item } from "./Search";
 import { Params, ScriptsMenu, type Start } from "./Scripts";
@@ -37,6 +41,9 @@ export function App() {
   /** The settings page that is open, if any. */
   const [preferences, setPreferences] = useState<string>();
   const [searching, setSearching] = useState(false);
+  /** The printer's page, over what is open. */
+  const [atPrinter, setAtPrinter] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [issues, setIssues] = useState(false);
   const [filament, setFilament] = useState(false);
   const [goto, setGoto] = useState<{ part: string }>();
@@ -130,18 +137,20 @@ export function App() {
   /** An open sketch would be thrown away. */
   const showTree = (at?: string) => !sketching && setTree((now) => ({ full: now?.full ?? false, at }));
   const goTab = (next: Tab) => {
+    setAtPrinter(false);
     setTree(undefined);
     setTab(next);
   };
 
   const enter = (id: string) =>
-    void step(() => api.open(id)).then((done) => {
+    (setAtPrinter(false), void step(() => api.open(id)).then((done) => {
       if (!done) return;
       goTab("Design");
       setCreating(false);
       void reload();
-    });
+    }));
   const home = (create: boolean) => {
+    setAtPrinter(false);
     show(undefined);
     setAsking(undefined);
     setNote("");
@@ -272,6 +281,7 @@ export function App() {
             onFilament={() => setFilament(true)}
             onSearch={() => setSearching(true)}
             onIssues={() => setIssues((v) => !v)}
+            onPrinter={() => setAtPrinter(true)}
             scripts={(close) => (
               <ScriptsMenu
                 open={open}
@@ -347,6 +357,7 @@ export function App() {
             <div className="withIssues">
             <main>
               <Welcome
+                top={<StartPrinter onOpen={() => setAtPrinter(true)} onSetup={() => setConnecting(true)} onError={setError} />}
                 menu={projectMenu}
                 projects={projects}
                 creating={creating}
@@ -359,6 +370,8 @@ export function App() {
           </div>
         </>
       )}
+      {atPrinter && <PrinterPage from={open?.document.name ?? "Projects"} onBack={() => setAtPrinter(false)} onSetup={() => setConnecting(true)} onError={setError} />}
+      {connecting && <SetupDialog onClose={() => setConnecting(false)} />}
       <ContextMenu />
       {editing && (
         <div className="shade" onKeyDown={(e) => e.key === "Escape" && setEditing(undefined)}>
@@ -385,6 +398,10 @@ export function App() {
       )}
     </div>
   );
+}
+
+function StartPrinter(on: { onOpen: () => void; onSetup: () => void; onError: (why: string) => void }) {
+  return <PrinterCard printer={usePrinter()} {...on} />;
 }
 
 function Viewing({ open, children }: { open: Snapshot; children: React.ReactNode }) {

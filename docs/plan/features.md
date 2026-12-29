@@ -10,5 +10,5 @@ The [mock](https://claude.ai/artifact/L7TujgoRnsaQ9JKnxLCdQ7) shows where this g
 | Parts | Names, colors, materials, mass, variables, feature list, position | Picking single edges and faces |
 | Assembly | None | Mates between any faces, exploded view, assembly line |
 | Files | STEP and STL export | STEP import |
-| Print | None | Plates, slicing, PrusaLink |
+| Print | None | Plates, slicing, sending |
 | Scripts | Actions and menus in TypeScript, edited in Tierra | Features, assemblies, motion, 3D view panels, tools shared by all projects |

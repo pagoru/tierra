@@ -8,6 +8,7 @@ import "./app.css";
 import "./settings/settings.css";
 import "./search.css";
 import "./issues.css";
+import "./printer/printer.css";
 
 watchRoundedWindow();
 quietWebview();

@@ -89,6 +89,8 @@ export function units(used: Values) {
     size: (mm: number[]) => `${mm.map((n) => grouped(n / factor, places)).join(" × ")} ${unit}`,
     volume: (mm3: number) => `${grouped(mm3 / factor ** 3, places + (unit === "mm" ? 0 : unit === "cm" ? 1 : 3))} ${unit}³`,
     mass: (grams: number) => (ounces ? `${grouped(grams / 28.349523125, digits)} oz` : `${grouped(grams, Math.min(digits, 2))} g`),
+    /** A temperature given in Celsius, in the chosen unit. */
+    temperature: (celsius: number) => (used["units.temperature"] === "fahrenheit" ? `${Math.round(celsius * 1.8 + 32)} °F` : `${Math.round(celsius)} °C`),
     /** A script's dimension without a text of its own says "12 mm". */
     label: (text: string) => (/^-?[\d.]+ mm$/.test(text) ? length(parseFloat(text)) : text),
     /** What a drawing snaps to, in mm: 1 mm, or 1/16 of an inch. */

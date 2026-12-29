@@ -5,7 +5,7 @@
 - **Name:** Tierra.
 - **Process:** the [agent-git-interface](https://github.com/pagoru/agent-git-interface) pattern.
 - **Focus:** a deep CAD side from the start, with many parts and materials.
-- **Printer:** MINI+ on Wi-Fi, stock firmware, PrusaLink first ([printer.md](../printer.md)).
+- **Printer:** MINI+ with Klipper, through Moonraker ([printer.md](../printer.md)). Was stock firmware and PrusaLink until 2026-12-29.
 
 - **First version** (asked for on 2026-12-28): app and geometry as below.
 
@@ -21,9 +21,9 @@
 | Topic | Proposal | Why |
 | --- | --- | --- |
 | Slicing | PrusaSlicer, run as a separate program | Proven Mini profiles |
-| Printing | PrusaLink over the local network | Uploads and starts a print in one request |
+| Printing | Moonraker over the local network | Klipper's API: status, control, files |
 
-PrusaLink upload, from its [API spec](https://github.com/prusa3d/Prusa-Link-Web/blob/master/spec/openapi.yaml): `PUT /api/v1/files/{storage}/{path}` with digest auth and `Print-After-Upload: ?1`. Not tested on a Mini yet.
+See [moonraker.md](../moonraker.md) for what is built.
 
 ## Open
 

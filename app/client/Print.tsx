@@ -28,7 +28,7 @@ export function Print({ open, onSaved, onError }: { open: Snapshot; onSaved: () 
       <h2>Files</h2>
       {parts.length ? <button className="primary" onClick={() => save(null, "step")}>Export all as STEP</button> : <p className="dim">No parts yet.</p>}
       {saved && <p className="path" role="status">Saved to {saved}</p>}
-      <p className="dim">Slicing and sending to the MINI+ are not built yet. Open the STL in PrusaSlicer for now.</p>
+      <p className="dim">Slicing and sending to the MINI+ are not built yet. Slice the STL in PrusaSlicer for now.</p>
     </aside>
   );
 }

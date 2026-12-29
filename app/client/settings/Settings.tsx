@@ -120,6 +120,8 @@ function Control({ name, value }: { name: Key; value: string | number | boolean 
           ))}
         </div>
       );
+    case "text":
+      return <input aria-label={it.label} placeholder={it.placeholder} spellCheck={false} value={String(value)} onChange={(e) => update(name, e.target.value || undefined)} />;
     case "choice":
       return (
         <select aria-label={it.label} value={String(value)} onChange={(e) => update(name, e.target.value)}>
