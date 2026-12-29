@@ -228,11 +228,9 @@ try {
   await click(".side.right button", "Cancel");
   console.log("ok: a round face is picked and Delete face closes the hole");
 
-  // Coming back from a sketch with every part hidden still shows the scene.
+  // Coming back from a sketch puts the camera where it was, also with every part hidden.
   await click('[aria-label="Hide Z carriage"]');
   await click(".side .item button", "Sketch 1");
-  await click(".side.right button", "Edit sketch");
-  await click("button", "Cancel");
   const canvas = await find(".view .canvas");
   // The buttons over the canvas are hidden: the one just clicked stays lit.
   const snap = async () => {
@@ -252,11 +250,13 @@ try {
     await click(`.viewbar [title="${title}"]`);
     await click(".viewbar .menu button", option);
   };
+  const left = await picture();
+  await click(".side.right button", "Edit sketch");
+  await click("button", "Cancel");
   const came = await picture();
-  await pill("Views", "Isometric");
-  const framed = await picture();
-  same(framed === came, true, `the view is framed after a sketch with all parts hidden (${came.length} and ${framed.length} bytes)`);
+  same(came === left, true, `the view is as it was before the sketch (${left.length} and ${came.length} bytes)`);
   await click('[aria-label="Show Z carriage"]');
+  await pill("Views", "Isometric");
 
   // The sizes of the model are over it, until the button hides them.
   const sizes = () => js("return document.querySelectorAll('.view .sizes text').length");
