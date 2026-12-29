@@ -274,19 +274,60 @@ impl Sketch {
     }
 
     fn prisms(&self, at: &[[f64; 2]], from: f64, depth: f64) -> Result<Solid, String> {
+        let data = self.encoded(self.curves()?);
+        Solid::regions(&data, &self.frame().numbers(), from, depth, at).map_err(|why| self.explain(why))
+    }
+
+    fn encoded(&self, curves: Vec<Curve>) -> Vec<f64> {
         let mut data = Vec::new();
-        for c in self.curves()? {
+        for c in curves {
             c.encode(&mut data);
         }
-        Solid::regions(&data, &self.frame().numbers(), from, depth, at).map_err(|why| {
-            if why.contains("no closed outline") {
-                format!("{} has no closed outline to extrude", self.name)
-            } else if why.contains("picked region") {
-                format!("a picked region of {} is no longer there", self.name)
-            } else {
-                why
-            }
-        })
+        data
+    }
+
+    /// The faces of the picked regions, or of every region but the holes.
+    pub fn faces(&self, at: &[[f64; 2]]) -> Result<Solid, String> {
+        let data = self.encoded(self.curves()?);
+        Solid::sketch_faces(&data, &self.frame().numbers(), at).map_err(|why| self.explain(why))
+    }
+
+    /// Its curves, open or closed, without construction geometry.
+    pub fn wires(&self) -> Result<Solid, String> {
+        let data = self.encoded(self.curves()?);
+        Solid::sketch_wires(&data, &self.frame().numbers()).map_err(|why| self.explain(why))
+    }
+
+    /// Two points in space of a line, construction or not: an axis to turn about.
+    pub fn line(&self, id: u32) -> Result<([f64; 3], [f64; 3]), String> {
+        self.check()?;
+        let points = self.by_id();
+        let (a, b) = self
+            .entities
+            .iter()
+            .find_map(|e| match e {
+                Entity::Line { id: i, a, b, .. } if *i == id => Some((points[a], points[b])),
+                _ => None,
+            })
+            .ok_or(format!("the axis is no longer a line of {}", self.name))?;
+        let f = self.frame();
+        let y = [
+            f.normal[1] * f.x[2] - f.normal[2] * f.x[1],
+            f.normal[2] * f.x[0] - f.normal[0] * f.x[2],
+            f.normal[0] * f.x[1] - f.normal[1] * f.x[0],
+        ];
+        let space = |p: P| [0, 1, 2].map(|i| f.origin[i] + f.x[i] * p[0] + y[i] * p[1]);
+        Ok((space(a), space(b)))
+    }
+
+    fn explain(&self, why: String) -> String {
+        if why.contains("no closed outline") {
+            format!("{} has no closed outline to extrude", self.name)
+        } else if why.contains("picked region") {
+            format!("a picked region of {} is no longer there", self.name)
+        } else {
+            why
+        }
     }
 
     /// Pulls every region up from `from` along the plane. An outline inside another is a hole, and so on.

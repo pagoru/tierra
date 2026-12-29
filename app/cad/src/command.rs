@@ -1,6 +1,7 @@
 //! Every change to a project. The window sends these, and scripts will use the same ones.
 
-use crate::model::{Copied, Document, FORMAT, Feature, Op, Part, Profile, density};
+use crate::make::Until;
+use crate::model::{Copied, Document, FORMAT, Feature, Op, Part, density};
 use crate::sketch::Sketch;
 use crate::steps::Area;
 use crate::value::{eval, is_name};
@@ -66,18 +67,13 @@ pub enum Command {
         part: String,
         index: usize,
     },
-    /// One extrude: a new part, or a step of each part in `scope`. Adding to several merges them.
-    Extrude {
-        profiles: Vec<Profile>,
-        op: Op,
+    /// A feature that makes a shape from picks: a new part, or a step of each part in `scope`. Adding
+    /// to several merges them.
+    Make {
+        feature: Box<Feature>,
         #[serde(default)]
         scope: Vec<String>,
-        depth: String,
-        #[serde(default)]
-        reverse: bool,
-        #[serde(default)]
-        through: bool,
-        /// What the part is called, and made of, when `op` is `new`.
+        /// What the part is called, and made of, when the feature's `op` is `new`.
         name: String,
         material: String,
         color: String,
@@ -171,8 +167,8 @@ impl Document {
         let message = next.change(command)?;
         // Older versions of Tierra would build these wrong, so they are told that it is newer.
         let new = |f: &Feature| matches!(f, Feature::ProfileExtrude { .. } | Feature::Join { .. });
-        // Unsuppressing everything lets older versions open it again.
-        if next.format == FORMAT {
+        // Unsuppressing everything, or deleting what is new, lets older versions open it again.
+        if next.format >= 4 {
             next.format = 1;
         }
         if next.sketches.iter().any(|s| s.on.is_some()) || next.parts.iter().any(|p| p.features.iter().any(new)) {
@@ -182,6 +178,9 @@ impl Document {
             next.format = next.format.max(3);
         }
         if next.parts.iter().any(|p| !p.suppressed.is_empty()) {
+            next.format = next.format.max(4);
+        }
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::newest)) {
             next.format = FORMAT;
         }
         *self = next;
@@ -313,11 +312,10 @@ impl Document {
                 p.suppressed = std::mem::take(&mut p.suppressed).into_iter().filter(|i| *i != index).map(up).collect();
                 format!("Delete the {label} of {}", p.name)
             }
-            Command::Extrude { profiles, op, scope, depth, reverse, through, name, material, color: c } => {
-                if profiles.is_empty() {
-                    return Err("pick a region or a face".into());
-                }
-                let feature = Feature::ProfileExtrude { profiles, op, depth, reverse, through };
+            Command::Make { mut feature, scope, name, material, color: c } => {
+                let op = feature.op().ok_or("that feature does not make a shape")?;
+                self.fill_next(&mut feature);
+                let feature = *feature;
                 if op == Op::New {
                     return self.change(Command::AddPart { name, material, color: c, feature });
                 }
@@ -351,11 +349,7 @@ impl Document {
                     self.check(&p)?;
                     names.push(p.name);
                 }
-                let what = match op {
-                    Op::Remove => "Cut",
-                    Op::Intersect => "Intersect",
-                    _ => "Extrude",
-                };
+                let what = feature.label();
                 format!("{what} {}", names.join(", "))
             }
             Command::RenameFeature { part, index, name } => {
@@ -459,7 +453,31 @@ impl Document {
     /// Renames it where it is defined and in every typed value that uses it.
     fn rename_variable(&mut self, from: &str, to: &str) -> Result<(), String> {
         /// The fields that hold a number or a formula, and the lists and maps of them.
-        const TYPED: [&str; 12] = ["x", "y", "w", "h", "r", "d", "from", "depth", "diameter", "radius", "size", "thickness"];
+        const TYPED: [&str; 23] = [
+            "x",
+            "y",
+            "w",
+            "h",
+            "r",
+            "d",
+            "from",
+            "depth",
+            "diameter",
+            "radius",
+            "size",
+            "thickness",
+            "angle",
+            "t1",
+            "t2",
+            "endOffset",
+            "startOffset",
+            "second",
+            "value",
+            "endScale",
+            "magnitude",
+            "turn",
+            "draft",
+        ];
         fn walk(value: &mut Json, typed: bool, from: &str, to: &str) {
             match value {
                 Json::String(text) if typed => *text = renamed(text, from, to),
@@ -483,6 +501,18 @@ impl Document {
         }
         *self = serde_json::from_value(json).map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    /// "Up to next" runs into the parts that are there when it is made.
+    fn fill_next(&self, feature: &mut Feature) {
+        let until = match feature {
+            Feature::ProfileExtrude { extras, .. } => extras.until.as_mut(),
+            Feature::Revolve(r) => r.until.as_mut(),
+            _ => None,
+        };
+        if let Some(Until::Next { parts }) = until {
+            *parts = self.parts.iter().filter(|p| !p.features.is_empty()).map(|p| p.id.clone()).collect();
+        }
     }
 
     /// A part that others are pulled from has to stay.

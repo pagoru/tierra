@@ -295,13 +295,11 @@ fn square(id: &str, x: f64, y: f64, size: f64, on: serde_json::Value) -> Command
 }
 
 fn pull(profiles: serde_json::Value, op: Op, scope: &[&str], depth: &str, reverse: bool, through: bool) -> Command {
-    Command::Extrude {
-        profiles: serde_json::from_value(profiles).unwrap(),
-        op,
+    let feature =
+        json!({"kind": "profileExtrude", "profiles": profiles, "op": op, "depth": depth, "reverse": reverse, "through": through});
+    Command::Make {
+        feature: serde_json::from_value(feature).unwrap(),
         scope: scope.iter().map(|s| s.to_string()).collect(),
-        depth: depth.into(),
-        reverse,
-        through,
         name: "Block".into(),
         material: "PLA".into(),
         color: "#888888".into(),
