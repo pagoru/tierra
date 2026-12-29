@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0017
+Next id: 0018
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -20,3 +20,4 @@ Next id: 0017
 | 0014 | feature | done | p1 | cad | Script panels, labels and buttons on the 3D view |
 | 0015 | feature | done | p1 | cad | Feature scripts in the part history |
 | 0016 | feature | done | p1 | cad | Assembly and motion scripts |
+| 0017 | bug | open | p0 | app | a way to modify the current issues |
