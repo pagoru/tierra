@@ -8,9 +8,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use tauri::{Manager, State, WebviewWindow, WindowEvent};
 use tierra_cad::command::Command;
+use tierra_cad::github::Account;
 use tierra_cad::issues::{Board, Draft, Edit, Filed, Issues};
 use tierra_cad::model::{Document, MATERIALS, View};
-use tierra_cad::project::{Card, Format, Happening, Home, Preview, Scripted, Snapshot};
+use tierra_cad::project::{Card, Details, Format, Happening, Home, Place, Preview, Scripted, Snapshot};
 use tierra_cad::script::{Call, Event, Menus, Motion, Sources, Views};
 use tierra_cad::settings::{Settings, Stored};
 use tierra_cad::steps::Area;
@@ -54,8 +55,19 @@ fn branch_at(app: State<App>, id: String, hash: String, name: String) -> Reply<S
 }
 
 #[tauri::command(async)]
-fn create(app: State<App>, name: String, description: String) -> Reply<String> {
-    app.with(|h| h.create(&name, &description))
+fn create(app: State<App>, details: Details, place: Place) -> Reply<String> {
+    app.with(|h| h.create_in(&details, &place))
+}
+
+#[tauri::command(async)]
+fn configure(app: State<App>, id: String, details: Details, place: Place) -> Reply<()> {
+    app.with(|h| h.configure(&id, &details, &place))
+}
+
+/// Asked of GitHub without holding the projects, which may take a while.
+#[tauri::command(async)]
+fn repos() -> Reply<Account> {
+    tierra_cad::github::account(&tierra_cad::github::program())
 }
 
 #[tauri::command(async)]
@@ -323,6 +335,8 @@ fn main() {
             projects,
             preview,
             create,
+            configure,
+            repos,
             open,
             run,
             try_out,

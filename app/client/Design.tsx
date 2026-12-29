@@ -122,7 +122,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     reverse,
     through: extrude.through,
     name: `Part ${document.parts.length + 1}`,
-    material: setting("parts.material"),
+    material: document.materials?.[0] ?? setting("parts.material"),
     color: COLORS[document.parts.length % COLORS.length],
   };
   const added = modify && featureOf(modify);

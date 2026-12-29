@@ -4,6 +4,7 @@ use crate::model::Document;
 use crate::spawn;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 pub const FILE: &str = "tierra.json";
 
@@ -64,6 +65,8 @@ impl Repo {
             .env_remove("GIT_WORK_TREE")
             .env_remove("GIT_INDEX_FILE")
             .env("GIT_TERMINAL_PROMPT", "0")
+            // An address is never a command to run.
+            .env("GIT_ALLOW_PROTOCOL", "https:ssh:file")
             .env("LC_ALL", "C")
             .output()
             .map_err(|e| format!("git could not run: {e}"))?;
@@ -72,6 +75,55 @@ impl Repo {
         }
         let why = String::from_utf8_lossy(&out.stderr);
         Err(format!("git: {}", why.trim()))
+    }
+
+    /// Where changes are sent, if anywhere.
+    pub fn origin(&self) -> Option<String> {
+        self.git(&["config", "--get", "remote.origin.url"]).ok().filter(|url| !url.is_empty())
+    }
+
+    pub fn set_origin(&self, url: Option<&str>) -> Result<(), String> {
+        if self.origin().is_some() {
+            self.git(&["remote", "remove", "origin"])?;
+        }
+        match url {
+            Some(url) => self.git(&["remote", "add", "--", "origin", url]).map(drop),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether a branch has changes that the remote does not have.
+    pub fn unsent(&self) -> bool {
+        self.origin().is_some()
+            && self.git(&["rev-list", "-n", "1", "--branches", "--not", "--remotes=origin"]).is_ok_and(|l| !l.is_empty())
+    }
+
+    /// All branches and named versions. Nothing on the remote is overwritten.
+    pub fn push(&self) -> Result<(), String> {
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        self.signed(&["push", "-q", "origin", "refs/heads/*:refs/heads/*", "refs/tags/*:refs/tags/*"]).map(drop)
+    }
+
+    /// A copy of the repo at `url`, into an empty folder, with all its branches.
+    pub fn clone_from(&self, url: &str) -> Result<(), String> {
+        self.signed(&["clone", "-q", "--", url, "."])?;
+        let remote = self.git(&["for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin"])?;
+        let local = self.branches()?;
+        for name in remote.lines().filter(|n| *n != "HEAD" && !local.iter().any(|l| l == n)) {
+            self.git(&["branch", "-q", name, &format!("origin/{name}")])?;
+        }
+        // The remote may name a default branch that it does not have.
+        if self.position().is_err() && self.branches()?.iter().any(|b| b == "main") {
+            self.git(&["checkout", "-q", "main", "--"])?;
+        }
+        Ok(())
+    }
+
+    /// With `gh` as one more way to sign in to GitHub.
+    fn signed(&self, args: &[&str]) -> Result<String, String> {
+        let helper = format!("credential.https://github.com.helper=!{} auth git-credential", crate::github::program());
+        self.git(&[&["-c", &helper], args].concat())
     }
 
     pub fn init(&self, message: &str) -> Result<(), String> {

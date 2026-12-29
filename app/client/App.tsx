@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type Area, type Card, type Command, type ScriptAction, type Snapshot } from "./api";
+import { api, type Area, type Card, type Command, type Details, type Place, type ScriptAction, type Snapshot } from "./api";
 import { Assembly } from "./Assembly";
 import { Code } from "./Code";
 import { askText, askYes, ContextMenu, type Item as MenuItem } from "./ContextMenu";
@@ -8,6 +8,7 @@ import { VersionTree, type Tree } from "./VersionTree";
 import { Issues } from "./Issues";
 import { ViewsContext, type Ask, type ScriptViews } from "./Overlay";
 import { Print } from "./Print";
+import { ProjectDialog } from "./ProjectDialog";
 import { Search, useDoubleShift, type Item } from "./Search";
 import { Params, ScriptsMenu, type Start } from "./Scripts";
 import { shownOf } from "./scene";
@@ -25,6 +26,8 @@ export function App() {
   const [projects, setProjects] = useState<Card[]>([]);
   const [open, setOpen] = useState<Snapshot>();
   const [creating, setCreating] = useState(false);
+  /** The project whose settings are open. */
+  const [editing, setEditing] = useState<Card>();
   const [tab, setTab] = useState<Tab>("Design");
   const [sketching, setSketching] = useState(false);
   /** The version tree, when it is open. */
@@ -183,13 +186,19 @@ export function App() {
   useDoubleShift(() => !preferences && setSearching(true));
 
   /** Renaming a project that is not open goes through it all the same: one commit in its repo. */
-  const describe = (card: Card, field: "name" | "description") =>
-    void askText(field === "name" ? "Project name" : "Description", card[field]).then((value) => {
-      if (value === undefined || value === card[field] || !card.position) return;
-      const command: Command = { do: "describe", name: card.name, description: card.description, [field]: value };
+  const rename = (card: Card) =>
+    void askText("Project name", card.name).then((name) => {
+      if (name === undefined || name === card.name || !card.position) return;
+      const command: Command = { do: "describe", name, description: card.description };
       const hash = card.position.hash;
       const done = latest.current?.id === card.id ? act(command) : api.run(card.id, hash, command).then(() => true, (e) => (setError(String(e)), false));
       void done.then(reload);
+    });
+  /** Also after a failure: a part of the change may have been made. */
+  const configure = (card: Card, details: Details, place: Place) =>
+    api.configure(card.id, details, place).finally(() => {
+      void reload();
+      if (latest.current?.id === card.id) void step(() => api.open(card.id));
     });
   const projectMenu = (card: Card): MenuItem[] => {
     const broken = !!card.failure;
@@ -198,8 +207,8 @@ export function App() {
     return [
       { heading: card.name },
       ...(here ? [] : [{ label: "Open", disabled: broken, run: () => enter(card.id) }]),
-      { label: "Rename…", disabled: broken, run: () => describe(card, "name") },
-      { label: "Edit description…", disabled: broken, run: () => describe(card, "description") },
+      { label: "Rename…", disabled: broken, run: () => rename(card) },
+      { label: "Project settings…", disabled: broken, run: () => setEditing(card) },
       "-",
       { label: "Duplicate", disabled: broken, run: () => void api.duplicate(card.id).then(() => (setNote(`Duplicated ${card.name}`), reload()), failed) },
       { label: "Open folder", run: () => void api.openFolder(card.id).catch(failed) },
@@ -339,7 +348,7 @@ export function App() {
                 creating={creating}
                 onCreating={setCreating}
                 onOpen={enter}
-                onCreate={(name, description) => void api.create(name, description).then(enter, (e) => setError(String(e)))}
+                onCreate={(details, place) => api.create(details, place).then(enter)}
               />
             </main>
           {issues && <Issues where={{ tab: "Projects" }} onClose={() => setIssues(false)} />}
@@ -347,6 +356,11 @@ export function App() {
         </>
       )}
       <ContextMenu />
+      {editing && (
+        <div className="shade" onKeyDown={(e) => e.key === "Escape" && setEditing(undefined)}>
+          <ProjectDialog card={editing} onSubmit={(details, place) => configure(editing, details, place).then(() => setEditing(undefined))} onCancel={() => setEditing(undefined)} />
+        </div>
+      )}
       {preferences && <Settings start={preferences} onClose={() => setPreferences(undefined)} />}
       {searching && <Search items={items()} onClose={() => setSearching(false)} />}
       {asking && (

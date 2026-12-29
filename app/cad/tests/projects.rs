@@ -3,7 +3,8 @@
 use serde_json::json;
 use std::path::PathBuf;
 use tierra_cad::command::Command;
-use tierra_cad::project::{Format, Home, Snapshot};
+use tierra_cad::github::{Holds, Remote};
+use tierra_cad::project::{Details, Format, Home, Place as Kept, Snapshot};
 use tierra_cad::steps::Area::{self, Assembly, Design};
 
 struct Place(Home, PathBuf);
@@ -339,4 +340,85 @@ fn a_project_is_duplicated_with_its_history_and_moved_to_the_trash() {
     home.delete(&copy).unwrap();
     assert!(!dir.join("bracket-copy").exists());
     assert_eq!(home.projects().unwrap().len(), 1);
+}
+
+/// A program in place of `gh`, whose repos are folders.
+fn fake_gh(dir: &std::path::Path) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let script = r#"#!/bin/sh
+case "$1 $2" in
+  "repo create") git init -q --bare "$(dirname "$0")/$3.git" && echo "$(dirname "$0")/$3.git" ;;
+  "api graphql") echo '{"data":{"viewer":{"login":"me","repositories":{"nodes":[{"nameWithOwner":"me/a","url":"u","visibility":"PUBLIC","isEmpty":false,"file":{"id":"1"}}]}}}}' ;;
+  *) exit 1 ;;
+esac
+"#;
+    let path = dir.join("gh");
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path.to_string_lossy().into()
+}
+
+fn details(name: &str, materials: &[&str]) -> Details {
+    Details { name: name.into(), description: String::new(), materials: materials.iter().map(|m| m.to_string()).collect() }
+}
+
+fn git(dir: &std::path::Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().into()
+}
+
+#[test]
+fn a_project_has_a_repo_and_preferred_materials() {
+    let Place(_, dir) = &place("repos");
+    let home = Home::at(dir.join("home")).talking_through(fake_gh(dir));
+    let new = Kept::New { name: "parts".into(), public: false };
+    let id = home.create_in(&details("Wall hook", &["PETG", "PLA"]), &new).unwrap();
+    let bare = dir.join("parts.git");
+    assert_eq!(home.open(&id).unwrap().document.materials, ["PETG", "PLA"]);
+    let card = &home.projects().unwrap()[0];
+    assert_eq!((card.repo.as_deref(), card.unsent), (Some(bare.to_str().unwrap()), false));
+
+    // A repo that holds a project is copied, with its history. An empty title is refused.
+    let remote = Remote { name: "me/parts".into(), url: bare.to_string_lossy().into(), public: false, holds: Holds::Project };
+    let again = Home::at(dir.join("other"));
+    let copied = again.create_in(&details("Hook again", &["ABS"]), &Kept::Existing { repo: remote.clone() }).unwrap();
+    let open = again.open(&copied).unwrap();
+    assert_eq!((open.document.name.as_str(), open.document.materials.len(), open.versions.len() > 1), ("Hook again", 2, true));
+    assert!(again.create_in(&details(" ", &[]), &Kept::Existing { repo: remote }).is_err());
+    assert_eq!(again.projects().unwrap().len(), 1);
+
+    // Settings change the document; "local only" stops sending; a copy never has the repo.
+    let copy = home.duplicate(&id).unwrap();
+    assert!(home.projects().unwrap().iter().all(|c| (c.id == copy) == c.repo.is_none()));
+    home.configure(&id, &details("Hook", &["TPU"]), &Kept::Local).unwrap();
+    let open = home.open(&id).unwrap();
+    assert_eq!((open.document.name.as_str(), open.document.materials.as_slice()), ("Hook", &["TPU".to_string()][..]));
+    assert!(home.projects().unwrap().iter().all(|c| c.repo.is_none()));
+    assert!(home.configure(&id, &details("Hook", &["wood"]), &Kept::Keep).is_err());
+    assert_eq!(home.repos().unwrap().repos[0].holds, Holds::Project);
+}
+
+#[test]
+fn other_files_of_a_repo_stay_and_a_taken_repo_is_refused() {
+    let Place(home, dir) = &place("files");
+    let bare = dir.join("notes.git");
+    let seed = dir.join("seed");
+    std::fs::create_dir_all(&seed).unwrap();
+    git(&seed, &["init", "-q", "-b", "main"]);
+    std::fs::write(seed.join("README.md"), "Notes\n").unwrap();
+    std::fs::write(seed.join(".gitignore"), "*.tmp").unwrap();
+    git(&seed, &["add", "."]);
+    git(&seed, &["-c", "user.name=T", "-c", "user.email=t@localhost", "commit", "-qm", "Notes"]);
+    git(dir, &["clone", "-q", "--bare", "seed", "notes.git"]);
+    let remote = Remote { name: "me/notes".into(), url: bare.to_string_lossy().into(), public: false, holds: Holds::Files };
+
+    let mine = home.create("Mine", "").unwrap();
+    let taken = Kept::Existing { repo: Remote { holds: Holds::Nothing, ..remote.clone() } };
+    assert!(home.configure(&mine, &details("Mine", &[]), &taken).is_err());
+    assert!(home.projects().unwrap()[0].repo.is_none());
+
+    let id = home.create_in(&details("Notes", &["PLA"]), &Kept::Existing { repo: remote }).unwrap();
+    assert_eq!(std::fs::read_to_string(dir.join(&id).join(".gitignore")).unwrap(), "*.tmp\n/exports/\n");
+    assert_eq!(git(&bare, &["ls-tree", "--name-only", "main"]), ".gitignore\nREADME.md\ntierra.json");
 }

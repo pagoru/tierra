@@ -302,3 +302,17 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .arrow circle { fill: #ffc66d; cursor: grab; pointer-events: auto; touch-action: none; }
 .tip { position: absolute; z-index: 7; padding: 2px 8px; border-radius: 6px; background: var(--over); font-size: 12px; white-space: nowrap; pointer-events: none; }
 .card.project[aria-disabled="true"] { opacity: 0.6; }
+
+/* The project's dialog, for a new one and for its settings. */
+.dialog.project-form { width: 420px; max-height: 92vh; gap: 10px; }
+.project-form h2 { margin: 0; }
+.project-form textarea { min-height: 56px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: inherit; font: inherit; resize: vertical; }
+.project-form .choice { display: flex; flex-wrap: wrap; gap: 4px; }
+.project-form .choice button { justify-content: center; border: 1px solid var(--border); }
+.project-form .choice.wide button { flex: 1; }
+.project-form .repos { display: flex; flex: none; flex-direction: column; gap: 2px; height: 130px; overflow: auto; padding: 3px; border: 1px solid var(--border); border-radius: 6px; }
+.project-form .repos button { flex: none; width: 100%; }
+.project-form p { margin: 0; }
+.project-form .warn { color: var(--cutout); }
+.chip { min-width: 0; padding: 0 5px; border: 1px solid var(--edge); border-radius: 5px; color: var(--dim); font-size: 11px; }
+.project .row .chip.cut { max-width: 60%; }

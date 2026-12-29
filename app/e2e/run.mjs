@@ -20,8 +20,17 @@ for (const args of [["init", "-q", "-b", "issues"], ["-c", "user.name=Test", "-c
   execFileSync("git", ["-C", seed, ...args]);
 }
 execFileSync("git", ["clone", "-q", "--bare", seed, remote]);
+/** In place of `gh`: one repo, and new ones are folders. */
+const gh = join(issues, "gh");
+writeFileSync(gh, `#!/bin/sh
+case "$1 $2" in
+  "repo create") git init -q --bare -b main "${issues}/$3.git" && echo "${issues}/$3.git" ;;
+  "api graphql") echo '{"data":{"viewer":{"login":"maker","repositories":{"nodes":[{"nameWithOwner":"maker/parts","url":"${issues}/parts.git","visibility":"PRIVATE","isEmpty":true,"file":null}]}}}}' ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
 const driver = spawn("WebKitWebDriver", [`--port=${port}`], {
-  env: { ...process.env, TIERRA_HOME: home, TIERRA_SETTINGS: settings, TIERRA_ISSUES: join(issues, "data"), TIERRA_ISSUES_REMOTE: remote, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" },
+  env: { ...process.env, TIERRA_HOME: home, TIERRA_SETTINGS: settings, TIERRA_ISSUES: join(issues, "data"), TIERRA_ISSUES_REMOTE: remote, TIERRA_GH: gh, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" },
   stdio: "inherit",
 });
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -371,6 +380,28 @@ try {
   await click(".menu button", "All projects");
   await until("a picture", () => js("return !!document.querySelector('.preview img')"));
   await shot("welcome");
+  await js("document.querySelector('.project').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 160, clientY: 160 }))");
+  await click(".menu.context button", "Project settings");
+  await click(".project-form button", "PETG");
+  await click(".project-form button", "Existing repo");
+  await text("maker/parts");
+  await shot("project-settings-existing");
+  await click(".project-form button", "New repo");
+  await type(await find('.project-form [aria-label="Repository name"]'), "z-axis-parts");
+  await shot("project-settings");
+  await click(".project-form button.primary", "Save");
+  await until("the dialog to close", () => js("return !document.querySelector('.project-form')"));
+  await text("z-axis-parts");
+  same(project().materials.join(), "PLA,PETG", "preferred materials are saved");
+  await until("the push", () => {
+    try {
+      return execFileSync("git", ["-C", join(issues, "z-axis-parts.git"), "rev-parse", "main"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() === git("rev-parse", "main");
+    } catch {
+      return false;
+    }
+  });
+  console.log("ok: a project gets a repo, and its history is sent to it");
+  await shot("welcome-repo");
   await click("[aria-label=Settings]");
   await click(".themes button", "Islands Light");
   await until("the light theme", () => js("return document.documentElement.dataset.theme === 'light'"));

@@ -1,6 +1,7 @@
 //! The projects folder, and what the window can do with a project.
 
 use crate::command::Command;
+use crate::github::{self, Holds, Remote};
 use crate::model::{Built, Document, FORMAT, Feature, View, touched};
 use crate::repo::{FILE, Position, Repo, Tag, Version};
 use crate::script::{self, Call, Event, Menus, Motion, Places, Sources, Views};
@@ -20,6 +21,8 @@ pub struct Home {
     folder: PathBuf,
     /// The settings repo, for the tools that all projects share.
     settings: Option<PathBuf>,
+    /// The program that talks to GitHub.
+    gh: String,
     /// The solids of the open project, by part.
     open: Mutex<(String, HashMap<String, Built>)>,
 }
@@ -32,6 +35,11 @@ pub struct Card {
     pub path: String,
     pub name: String,
     pub description: String,
+    pub materials: Vec<String>,
+    /// `owner/name` on GitHub, or the address it is sent to.
+    pub repo: Option<String>,
+    /// Some changes are not there yet.
+    pub unsent: bool,
     pub position: Option<Position>,
     pub when: i64,
     pub failure: Option<String>,
@@ -98,6 +106,34 @@ pub struct Export {
     pub when: i64,
 }
 
+/// What the project's dialog asks for.
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct Details {
+    pub name: String,
+    pub description: String,
+    pub materials: Vec<String>,
+}
+
+/// Where a project is to be kept, besides this computer.
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Place {
+    /// As it is.
+    Keep,
+    Local,
+    Existing {
+        repo: Remote,
+    },
+    New {
+        name: String,
+        public: bool,
+    },
+    /// The same repo, made private or public.
+    Visibility {
+        public: bool,
+    },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Format {
@@ -128,6 +164,39 @@ fn write(dir: &Path, document: &Document) -> Result<(), String> {
     fs::write(&temporary, text)
         .and_then(|()| fs::rename(&temporary, dir.join(FILE)))
         .map_err(|e| format!("{FILE} could not be saved: {e}"))
+}
+
+fn empty() -> Document {
+    Document {
+        format: 1,
+        name: "New".into(),
+        description: String::new(),
+        materials: Vec::new(),
+        variables: Default::default(),
+        parts: vec![],
+        sketches: Vec::new(),
+        copies: Vec::new(),
+    }
+}
+
+/// Keeps what is in the file already.
+fn ignore_exports(dir: &Path) -> Result<(), String> {
+    let path = dir.join(".gitignore");
+    let mut text = fs::read_to_string(&path).unwrap_or_default();
+    let line = format!("/{EXPORTS}/");
+    if !text.lines().any(|l| l == line) {
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text += &(line + "\n");
+    }
+    fs::write(path, text).map_err(|e| e.to_string())
+}
+
+/// `owner/name`, for an address on GitHub.
+fn on_github(url: &str) -> Option<String> {
+    let path = url.strip_prefix("https://github.com/").or_else(|| url.strip_prefix("git@github.com:"))?;
+    Some(path.trim_end_matches('/').trim_end_matches(".git").to_string())
 }
 
 /// Oldest first. Files with other names are not Tierra's.
@@ -190,7 +259,7 @@ fn unchanged(repo: &Repo, seen: &str) -> Result<(), String> {
 
 impl Home {
     pub fn at(folder: PathBuf) -> Self {
-        Self { folder, settings: None, open: Default::default() }
+        Self { folder, settings: None, gh: github::program(), open: Default::default() }
     }
 
     /// `TIERRA_HOME`, or `~/Tierra`.
@@ -217,28 +286,141 @@ impl Home {
         Ok(cards)
     }
 
-    pub fn create(&self, name: &str, description: &str) -> Result<String, String> {
-        let mut document = Document {
-            format: 1,
-            name: "New".into(),
-            description: String::new(),
-            variables: Default::default(),
-            parts: vec![],
-            sketches: Vec::new(),
-            copies: Vec::new(),
-        };
-        document.run(Command::Describe { name: name.into(), description: description.into() })?;
+    /// A new project, kept in `place` too. A repo that already holds a project is copied here.
+    pub fn create_in(&self, details: &Details, place: &Place) -> Result<String, String> {
+        if let Place::Existing { repo } = place
+            && repo.holds != Holds::Nothing
+        {
+            return self.create_from(details, repo);
+        }
+        let id = self.start(details)?;
+        let dir = self.folder.join(&id);
+        let done = self.keep(&dir, place);
+        // Without the repo that was asked for, there is no project: it can be tried again.
+        done.inspect_err(|_| drop(fs::remove_dir_all(&dir)))?;
+        Ok(id)
+    }
+
+    fn create_from(&self, details: &Details, remote: &Remote) -> Result<String, String> {
         fs::create_dir_all(&self.folder).map_err(|e| format!("{} could not be made: {e}", self.folder.display()))?;
-        let id = self.fresh(&slug(name))?;
+        let id = self.fresh(&slug(&details.name))?;
+        let dir = self.folder.join(&id);
+        let repo = Repo::new(&dir);
+        let done = repo.clone_from(&remote.url).and_then(|()| {
+            if dir.join(FILE).is_file() {
+                let before = read(&dir)?;
+                // What it holds stays, unless the dialog says otherwise.
+                let kept = Details {
+                    name: details.name.clone(),
+                    description: Some(details.description.clone()).filter(|d| !d.is_empty()).unwrap_or(before.description),
+                    materials: Some(before.materials).filter(|m| !m.is_empty()).unwrap_or(details.materials.clone()),
+                };
+                return self.describe(&id, &kept);
+            }
+            if dir.join(FILE).exists() {
+                return Err(format!("{FILE} in that repo is not a file"));
+            }
+            let mut document = empty();
+            document.run(Command::Describe {
+                name: details.name.clone(),
+                description: details.description.clone(),
+                materials: Some(details.materials.clone()),
+            })?;
+            write(&dir, &document)?;
+            ignore_exports(&dir)?;
+            repo.commit("Create the project")
+        });
+        done.inspect_err(|_| drop(fs::remove_dir_all(&dir)))?;
+        // What could not be sent shows on the card, and is sent with the next change.
+        let _ = repo.push();
+        Ok(id)
+    }
+
+    /// Changes the project's details and where it is kept.
+    pub fn configure(&self, id: &str, details: &Details, place: &Place) -> Result<(), String> {
+        let dir = self.dir(id)?;
+        self.describe(id, details)?;
+        self.keep(&dir, place)
+    }
+
+    fn describe(&self, id: &str, details: &Details) -> Result<(), String> {
+        let document = read(&self.dir(id)?)?;
+        let Details { name, description, materials } = details;
+        if (name.trim(), description.trim(), materials) == (&document.name, &document.description, &document.materials) {
+            return Ok(());
+        }
+        let seen = Repo::new(&self.dir(id)?).position()?.hash;
+        let (name, description, materials) = (name.clone(), description.clone(), Some(materials.clone()));
+        self.run(id, &seen, Command::Describe { name, description, materials }).map(drop)
+    }
+
+    fn keep(&self, dir: &Path, place: &Place) -> Result<(), String> {
+        let repo = Repo::new(dir);
+        match place {
+            Place::Keep => Ok(()),
+            Place::Local => repo.set_origin(None),
+            Place::Existing { repo: remote } => {
+                let before = repo.origin();
+                repo.set_origin(Some(&remote.url))?;
+                // A repo with another history refuses this: the project stays where it was.
+                repo.push().map_err(|why| {
+                    let _ = repo.set_origin(before.as_deref());
+                    format!("that repo could not take the project. Pick an empty one. {why}")
+                })
+            }
+            Place::New { name, public } => {
+                let url = github::create(&self.gh, name, *public)?;
+                repo.set_origin(Some(&url))?;
+                let _ = repo.push();
+                Ok(())
+            }
+            Place::Visibility { public } => {
+                let name = repo.origin().and_then(|url| on_github(&url)).ok_or("this project has no repo on GitHub")?;
+                github::set_visibility(&self.gh, &name, *public)
+            }
+        }
+    }
+
+    /// The person's repos on GitHub.
+    pub fn repos(&self) -> Result<github::Account, String> {
+        github::account(&self.gh)
+    }
+
+    /// Sends what is new, without making anyone wait.
+    fn send(dir: &Path) {
+        let repo = Repo::new(dir);
+        if repo.origin().is_some() {
+            std::thread::spawn(move || repo.push());
+        }
+    }
+
+    pub fn create(&self, name: &str, description: &str) -> Result<String, String> {
+        self.start(&Details { name: name.into(), description: description.into(), materials: Vec::new() })
+    }
+
+    /// A new project on this computer, as one change.
+    fn start(&self, details: &Details) -> Result<String, String> {
+        let Details { name, description, materials } = details.clone();
+        let mut document = empty();
+        document.run(Command::Describe { name, description, materials: Some(materials) })?;
+        fs::create_dir_all(&self.folder).map_err(|e| format!("{} could not be made: {e}", self.folder.display()))?;
+        let id = self.fresh(&slug(&details.name))?;
         let dir = self.folder.join(&id);
         write(&dir, &document)?;
-        fs::write(dir.join(".gitignore"), format!("/{EXPORTS}/\n")).map_err(|e| e.to_string())?;
+        ignore_exports(&dir)?;
         Repo::new(&dir).init("Create the project")?;
         Ok(id)
     }
 
+    /// For tests: another program in place of `gh`.
+    pub fn talking_through(mut self, gh: String) -> Self {
+        self.gh = gh;
+        self
+    }
+
     pub fn open(&self, id: &str) -> Result<Snapshot, String> {
         let dir = self.dir(id)?;
+        Self::send(&dir);
         let document = read(&dir)?;
         let repo = Repo::new(&dir);
         let trail = Trail::read(&repo)?;
@@ -525,6 +707,8 @@ impl Home {
         let dir = self.folder.join(&copy);
         let done = copy_into(&from, &dir).and_then(|()| {
             let repo = Repo::new(&dir);
+            // The copy is its own project: it is not sent where the first one is.
+            repo.set_origin(None)?;
             let before = read(&dir)?;
             let mut after = before.clone();
             after.name = name;
@@ -656,11 +840,24 @@ fn card(id: String, dir: &Path) -> Card {
     let repo = Repo::new(dir);
     let position = repo.position();
     let when = repo.versions().ok().and_then(|v| v.iter().map(|v| v.when).max()).unwrap_or(0);
-    let path = dir.to_string_lossy().into();
+    let origin = repo.origin().map(|url| on_github(&url).unwrap_or(url));
+    let mut card = Card {
+        path: dir.to_string_lossy().into(),
+        name: id.clone(),
+        id,
+        description: String::new(),
+        materials: Vec::new(),
+        repo: origin,
+        unsent: repo.unsent(),
+        position: None,
+        when,
+        failure: None,
+    };
     match read(dir).and_then(|d| Ok((d, position.clone()?))) {
-        Ok((d, p)) => Card { id, path, name: d.name, description: d.description, position: Some(p), when, failure: None },
-        Err(why) => {
-            Card { name: id.clone(), id, path, description: String::new(), position: position.ok(), when, failure: Some(why) }
+        Ok((d, p)) => {
+            (card.name, card.description, card.materials, card.position) = (d.name, d.description, d.materials, Some(p));
         }
+        Err(why) => (card.position, card.failure) = (position.ok(), Some(why)),
     }
+    card
 }
