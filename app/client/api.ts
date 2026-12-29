@@ -33,6 +33,7 @@ export type Dimension = { id: number; t: "len" | "pp" | "dia" | "rad" | "angle";
 export type Sketch = { id: string; name: string; plane: Plane; on?: Frame; points: SketchPoint[]; entities: Entity[]; constraints: Constraint[]; dimensions: Dimension[] };
 
 export type Op = "new" | "add" | "remove" | "intersect";
+export type FaceAt = { normal: Point; offset: number; at: Point };
 export type FaceRef = { part: string; normal: Point; offset: number; at: Point };
 /** `regions` are points inside the picked ones; none is every outline. */
 export type Profile = { kind: "sketch"; sketch: string; regions?: [number, number][] } | { kind: "face"; face: FaceRef };
@@ -44,9 +45,9 @@ export type Feature =
   | Extrude
   | SketchExtrude
   | { kind: "hole"; x: Value; y: Value; diameter: Value }
-  | { kind: "fillet"; edges: Edges; radius: Value }
-  | { kind: "chamfer"; edges: Edges; size: Value }
-  | { kind: "shell"; open: "top" | "bottom"; thickness: Value }
+  | { kind: "fillet"; edges: Edges; radius: Value; points?: Point[]; faces?: FaceAt[] }
+  | { kind: "chamfer"; edges: Edges; size: Value; points?: Point[]; faces?: FaceAt[] }
+  | { kind: "shell"; open: "top" | "bottom"; thickness: Value; faces?: FaceAt[] }
   | { kind: "script"; file: string; name: string; values: Record<string, string>; made: Feature[]; error?: string };
 
 export type Part = { id: string; name: string; material: string; color: string; at: Triple; features: Feature[] };

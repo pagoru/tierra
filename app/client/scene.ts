@@ -1,5 +1,8 @@
 /** The 3D view. It only draws the meshes that the CAD core sends: no geometry is worked out here. */
 import * as THREE from "three";
+import { Line2 } from "three/examples/jsm/lines/Line2.js";
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { Document, FaceRef, Mesh, Plane, Point, View, Motion } from "./api";
 import { Camera, facing, prefs, VIEWS, type Side, type Style } from "./view/camera";
 import { Cube } from "./view/cube";
@@ -9,6 +12,7 @@ export type Hit =
   | { kind: "plane"; plane: Plane }
   | { kind: "region"; key: string }
   | { kind: "face"; ref: FaceRef }
+  | { kind: "edge"; part: string; at: Point }
   | { kind: "part"; part: string };
 /** A closed region of a sketch: its outline, then its holes. */
 export type Region = { key: string; loops: Point[][]; on: boolean };
@@ -17,12 +21,31 @@ export type Picking = {
   planes: boolean;
   regions: Region[];
   faces: FaceRef[];
+  /** Whether single edges can be pointed at, and the picked ones, each by the point in its middle. */
+  edges?: boolean;
+  picked?: EdgeAt[];
   /** Point at these parts, not at the ones shown: a preview changes what is shown. */
   base?: Shown[];
   onHit: (hit: Hit | undefined) => void;
   onDouble?: (hit: Hit) => void;
   label: (hit: Hit) => string;
 };
+
+export type EdgeAt = { part: string; at: Point };
+
+/** The edges of a mesh, each with the point in its middle, which is on the true edge. */
+function edgesOf(mesh: Mesh) {
+  let first = 0;
+  return mesh.edges.map(({ count }) => {
+    const value = (i: number) => new THREE.Vector3().fromArray(mesh.lines, i * 3);
+    const points = [value(first), ...Array.from({ length: count }, (_, i) => value(first + i * 2 + 1))];
+    first += count * 2;
+    const middle = count === 1 ? points[0].clone().lerp(points[1], 0.5) : points[Math.floor(count / 2)];
+    return { points, at: middle.toArray().map((v) => Math.round(v * 1e4) / 1e4) as Point };
+  });
+}
+
+const sameAt = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-2;
 
 /** The curves of a sketch: each pair of points is a line. */
 export type Lines = { points: [number, number, number][]; on: boolean };
@@ -146,6 +169,9 @@ export class Viewport {
   private base?: Shown[];
   private selected: FaceRef[] = [];
   private hovered?: FaceRef;
+  private edgesPicked: EdgeAt[] = [];
+  private edgeUnder?: EdgeAt;
+  private edgesOn = false;
   private planesShown = false;
   onHit?: (hit: Hit | undefined) => void;
   onDouble?: (hit: Hit) => void;
@@ -229,6 +255,7 @@ export class Viewport {
       const box = canvas.getBoundingClientRect();
       this.onHover(hit, e ? [e.clientX - box.left, e.clientY - box.top] : [0, 0]);
       this.hovered = hit?.kind === "face" ? hit.ref : undefined;
+      this.edgeUnder = hit?.kind === "edge" ? hit : undefined;
       for (const plane of this.choices.children as THREE.Mesh[]) {
         (plane.material as THREE.MeshBasicMaterial).opacity = hit?.kind === "plane" && hit.plane === plane.userData.plane ? 0.4 : 0.18;
       }
@@ -249,6 +276,8 @@ export class Viewport {
     const [plane] = this.planesShown ? ray.intersectObjects(this.choices.children, false) : [];
     const [fill] = ray.intersectObjects(this.fills.children, false);
     const near = Math.min(body?.distance ?? Infinity, plane?.distance ?? Infinity);
+    const edge = this.edgesOn ? this.edgeNear(e, ray, groups, bodies) : undefined;
+    if (edge) return edge;
     // A region lies on its face, so it wins a tie.
     if (fill && fill.distance <= near + 0.1) return { kind: "region", key: fill.object.userData.region };
     if (plane && plane.distance === near) return { kind: "plane", plane: plane.object.userData.plane };
@@ -260,6 +289,39 @@ export class Viewport {
     const local = body.point.clone().sub(body.object.parent!.position);
     const point = local.toArray().map((v) => Math.round(v * 1e4) / 1e4) as Point;
     return { kind: "face", ref: { part, normal: face.normal, offset: face.offset, at: point } };
+  }
+
+  /** The edge within a few pixels of the pointer, unless the model hides it. */
+  private edgeNear(e: MouseEvent, ray: THREE.Raycaster, groups: THREE.Group, bodies: THREE.Object3D[]): Hit | undefined {
+    const box = this.renderer.domElement.getBoundingClientRect();
+    const [x, y] = [e.clientX - box.left, e.clientY - box.top];
+    const found: { d: number; hit: Hit; point: THREE.Vector3 }[] = [];
+    for (const group of groups.children) {
+      const mesh = (this.base ?? this.shown).find((s) => s.view.id === group.name)?.view.mesh;
+      if (!mesh) continue;
+      for (const edge of edgesOf(mesh)) {
+        const world = edge.points.map((p) => p.clone().add(group.position));
+        const screen = world.map((p) => this.project(p.toArray()));
+        let best: { d: number; point: THREE.Vector3 } | undefined;
+        for (let i = 0; i + 1 < world.length; i++) {
+          const a = screen[i], b = screen[i + 1];
+          if (!a || !b) continue;
+          const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+          const t = THREE.MathUtils.clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+          const d = Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+          if (d < 7 && (!best || d < best.d)) best = { d, point: world[i].clone().lerp(world[i + 1], t) };
+        }
+        if (best) found.push({ ...best, hit: { kind: "edge", part: group.name, at: edge.at } });
+      }
+    }
+    // The closest one that the model does not hide: an edge right behind another is as close on the screen.
+    found.sort((a, b) => a.d - b.d);
+    return found.find(({ point }) => {
+      const [u, v] = this.project(point.toArray())!;
+      ray.setFromCamera(new THREE.Vector2((u / box.width) * 2 - 1, 1 - (v / box.height) * 2), this.camera.lens);
+      const [front] = ray.intersectObjects(bodies, false);
+      return !front || front.distance >= point.clone().sub(ray.ray.origin).dot(ray.ray.direction) - 0.5;
+    })?.hit;
   }
 
   /** Shades the picked faces and the one under the pointer. */
@@ -276,6 +338,20 @@ export class Viewport {
     };
     for (const ref of this.selected) add(ref, "#ffc66d", 0.55);
     if (this.hovered) add(this.hovered, "#6ea0ff", 0.35);
+    const thick = (at: EdgeAt, color: string, linewidth: number) => {
+      const view = (this.base ?? this.shown).find((s) => s.view.id === at.part)?.view;
+      const edge = view?.mesh && edgesOf(view.mesh).find((e) => sameAt(e.at, at.at));
+      if (!view || !edge) return;
+      const geometry = new LineGeometry().setPositions(edge.points.flatMap((p) => p.toArray()));
+      const material = new LineMaterial({ color, linewidth, depthTest: false });
+      material.resolution.set(this.box.clientWidth, this.box.clientHeight);
+      const line = new Line2(geometry, material);
+      line.position.set(...view.at);
+      line.renderOrder = 2;
+      this.marked.add(line);
+    };
+    for (const at of this.edgesPicked) thick(at, "#ff9d00", 4);
+    if (this.edgeUnder) thick(this.edgeUnder, "#6ea0ff", 3);
     this.draw();
   }
 
@@ -290,6 +366,9 @@ export class Viewport {
     this.under.clear();
     for (const s of this.base ?? []) this.under.add(model(s));
     this.selected = picking?.faces ?? [];
+    this.edgesOn = !!picking?.edges;
+    this.edgesPicked = picking?.picked ?? [];
+    if (!this.edgesOn) this.edgeUnder = undefined;
     this.mark();
   }
 
