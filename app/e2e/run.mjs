@@ -171,17 +171,42 @@ try {
   await click("button", "Cancel");
   const canvas = await find(".view .canvas");
   // The buttons over the canvas are hidden: the one just clicked stays lit.
-  const picture = async () => {
+  const snap = async () => {
     await js("document.querySelectorAll('.view .over').forEach((e) => (e.style.visibility = 'hidden'))");
     await pause(400);
     const png = await on("GET", `/element/${canvas[KEY]}/screenshot`);
     await js("document.querySelectorAll('.view .over').forEach((e) => (e.style.visibility = ''))");
     return png;
   };
+  // A new view takes a moment to draw on a slow machine: wait until two pictures in a row agree.
+  const picture = async () => {
+    let last = await snap();
+    await until("a still view", async () => last === (last = await snap()));
+    return last;
+  };
   const came = await picture();
-  await click(".view .top button", "Iso");
-  same((await picture()) === came, true, "the view is framed after a sketch with all parts hidden");
+  await click('.view [aria-label="Isometric view"]');
+  const framed = await picture();
+  same(framed === came, true, `the view is framed after a sketch with all parts hidden (${came.length} and ${framed.length} bytes)`);
   await click('[aria-label="Show Z carriage"]');
+
+  // The view bar, and both buttons turn the view.
+  const pill = async (title, option) => {
+    await click(`.viewbar [title="${title}"]`);
+    await click(".viewbar .menu button", option);
+  };
+  await pill("Projection", "Perspective");
+  await pill("Style", "Translucent");
+  await pill("Views", "Top");
+  await pause(400);
+  const above = await picture();
+  const [x, y] = await js("const r = arguments[0].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2].map(Math.round)", canvas);
+  await drag([x, y], [x + 120, y + 60]);
+  same((await picture()) !== above, true, "a drag turns the view");
+  await shot("view");
+  await pill("Projection", "Orthographic");
+  await pill("Style", "Shaded with edges");
+  await click('.view [aria-label="Isometric view"]');
 
   const before = project();
 
@@ -309,7 +334,9 @@ try {
   // A face picked on the model, cut into its part.
   await click("[role=tab]", "Design");
   for (const name of ["Spacer 1", "Spacer 2"]) await click(`[aria-label="Hide ${name}"]`);
-  await click(".view .top button", "Top");
+  await click('.viewbar [title="Views"]');
+  await click(".viewbar .menu button", "Top");
+  await pause(400);
   const view = await js("const b = document.querySelector('.view .canvas').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map(Math.round)");
   await drag(view, view);
   await click('[aria-label="Design tools"] [aria-label="Extrude"]');

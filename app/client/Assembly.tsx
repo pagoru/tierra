@@ -68,7 +68,7 @@ export function Assembly({ open, act, onError }: { open: Snapshot; act: Act; onE
           </button>
         ))}
       </aside>
-      <View3D shown={shown} motion={playing?.motion} onPick={setPicked} hint="Click a part to select it. Drag to orbit, right-drag to pan." />
+      <View3D shown={shown} motion={playing?.motion} onPick={setPicked} />
       <aside className="side right card">
         {part && at ? (
           <>

@@ -370,7 +370,7 @@ export function Design({ open, act, goto, onSketching, start: run, onError }: Pr
               )
             : undefined
         }
-        hint={placing ? "Click a plane or a flat face to draw on." : count || many ? "Click a region or a face to pick it. Drag to orbit, right-drag to pan." : "Your sketches and parts show up here."}
+        hint={placing ? "Click a plane or a flat face to draw on." : count || many ? undefined : "Your sketches and parts show up here."}
       />
       <aside className="side right card">
         {setup ? (
