@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0068
+Next id: 0069
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -71,3 +71,4 @@ Next id: 0068
 | 0065 | bug | open | p0 | cad | I cannto write some letters like "m" on the description |
 | 0066 | feature | open | p1 | app | when clicking outside a dialog |
 | 0067 | feature | open | p1 | app | show settings as other options |
+| 0068 | bug | open | p2 | cad | red not visible when transforming moving |
