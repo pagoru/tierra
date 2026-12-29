@@ -305,8 +305,6 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .panel { display: flex; flex-direction: column; gap: 6px; min-width: 180px; max-width: 280px; padding: 10px; }
 
 /* Design tools and the extrude */
-.toolbar .tool > button.todo { opacity: 0.45; }
-.toolbar .note { padding: 0 8px; font-size: 12px; }
 .item.picked { min-height: 32px; padding: 4px 4px 4px 10px; }
 .side .seg { display: flex; gap: 2px; }
 .side .seg button { flex: 1; justify-content: center; }
@@ -389,6 +387,15 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
   backdrop-filter: blur(var(--panel-blur, 18px));
   box-shadow: 0 10px 30px #0003;
 }
+/* A blur of its own would keep the menus of the tool bar from blurring what is under them. */
+.app:has(.view3d) .toolbar { border-color: transparent; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.app:has(.view3d) .toolbar::before, .toolbar .menu {
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--island) var(--panel, 62%), transparent);
+  -webkit-backdrop-filter: blur(var(--panel-blur, 18px));
+  backdrop-filter: blur(var(--panel-blur, 18px));
+}
+.app:has(.view3d) .toolbar::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; box-shadow: 0 10px 30px #0003; }
 .app:has(.view3d) .scripting { background: color-mix(in srgb, var(--island) 85%, transparent); }
 .app:has(.view3d) .side { align-self: flex-start; max-height: 100%; }
 .app:has(.view3d) .side:empty { display: none; }
