@@ -14,10 +14,13 @@ pub enum PlaneRef {
     Top,
     Front,
     Right,
-    /// A flat face: the way it looks and how far along that it is.
+    /// A flat face, or a plane of the design: the way it looks and how far along that it is.
     Face {
         normal: P,
         offset: f64,
+        /// The plane or mate connector it follows.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reference: Option<String>,
     },
 }
 
@@ -31,6 +34,8 @@ pub enum AxisRef {
     Line {
         at: P,
         dir: P,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reference: Option<String>,
     },
 }
 
@@ -121,7 +126,7 @@ impl PlaneRef {
             Self::Top => ([0.0, 0.0, 1.0], 0.0),
             Self::Front => ([0.0, -1.0, 0.0], 0.0),
             Self::Right => ([1.0, 0.0, 0.0], 0.0),
-            Self::Face { normal, offset } => (unit(*normal)?, *offset),
+            Self::Face { normal, offset, .. } => (unit(*normal)?, *offset),
         })
     }
 }
@@ -133,7 +138,7 @@ impl AxisRef {
             Self::X => ([0.0; 3], [1.0, 0.0, 0.0]),
             Self::Y => ([0.0; 3], [0.0, 1.0, 0.0]),
             Self::Z => ([0.0; 3], [0.0, 0.0, 1.0]),
-            Self::Line { at, dir } => (*at, unit(*dir)?),
+            Self::Line { at, dir, .. } => (*at, unit(*dir)?),
         })
     }
 }
@@ -261,7 +266,7 @@ impl Layout {
                                 .sum::<f64>();
                             let angle = cross.atan2(dot).to_degrees();
                             moves.push(Move::Rotate {
-                                axis: AxisRef::Line { at: start, dir: normal },
+                                axis: AxisRef::Line { at: start, dir: normal, reference: None },
                                 angle: format!("{angle:.6}"),
                             });
                         }

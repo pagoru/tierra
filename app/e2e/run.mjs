@@ -426,6 +426,42 @@ try {
   await until("the delete", () => git("log", "-1", "--format=%s") === "Delete Wide carriage 2");
   same(project().parts.length, parts, "the part is gone");
   console.log("ok: Delete part removes it");
+  // The commit is made before the window hears of it: wait for both.
+  const done = async (message) => {
+    await until(message, () => git("log", "-1", "--format=%s") === message);
+    await text(message);
+  };
+  await text("Delete Wide carriage 2");
+  const tool = async (group, name) => {
+    await click(`[aria-label="More ${group} tools"]`);
+    await click('[aria-label="Design tools"] .menu button', name);
+  };
+  const accept = async (message) => {
+    await until("the preview", () => js("return [...document.querySelectorAll('.side.right button.primary')].some((b) => !b.disabled)"));
+    await click("button.primary", "Accept");
+    await done(message);
+  };
+  await tool("Plane", "Plane");
+  await shot("plane");
+  await accept("Add Plane 1");
+  same(project().references[0].frame.origin, [0, 0, 20], "a plane stands off another one");
+  await click('[aria-label="Delete Plane 1"]');
+  await done("Delete Plane 1");
+  await tool("Variable", "Composite part");
+  await click(".side.right .check", "Spacer 1");
+  await shot("composite");
+  await accept("Add Composite 1");
+  await click('[aria-label="Delete Composite 1"]');
+  await done("Delete Composite 1");
+  await tool("Variable", "Derived");
+  await js("window.pick = (i, text) => { const s = document.querySelectorAll('.side.right select')[i]; const value = [...s.options].find((o) => o.text === text).value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, value); s.dispatchEvent(new Event('change', { bubbles: true })); }");
+  await until("the projects", () => js("return [...document.querySelectorAll('.side.right option')].some((o) => o.text === 'Z axis')"));
+  await js("window.pick(0, 'Z axis')");
+  await until("its parts", () => js("return document.querySelectorAll('.side.right select').length === 3"));
+  await js("window.pick(2, 'Spacer 1')");
+  await shot("derived");
+  await accept("Add Spacer 1");
+  same(project().parts.at(-1).features[0].kind, "derived", "a part is derived from a project");
   same(git("status", "--porcelain"), "", "the repo is clean at the end");
   await click(".titlebar .dropdown button", "Z axis");
   await shot("project-menu");

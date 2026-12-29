@@ -8,6 +8,7 @@ pub mod model;
 pub mod place;
 pub mod printer;
 pub mod project;
+pub mod reference;
 pub mod repo;
 pub mod script;
 pub mod settings;

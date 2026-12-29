@@ -1,6 +1,7 @@
 //! The recipe of a project (`tierra.json`), and how it becomes solids.
 
 use crate::place::{Layout, Move, PlaneRef};
+use crate::reference::Reference;
 use crate::sketch::Sketch;
 use crate::solid::{Edges, FaceAt, Mesh, Solid};
 use crate::value::{Variables, eval};
@@ -8,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 2 added extrudes of picked regions and faces, 3 picked edges and faces of fillets, chamfers and shells,
-/// 4 suppressed features, 5 patterns, mirrors, booleans, splits, transforms and copies of parts.
+/// 4 suppressed features, 5 patterns, mirrors, booleans, splits, transforms and copies of parts,
+/// planes and mate connectors, derived and composite parts.
 pub const FORMAT: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -28,9 +30,57 @@ pub struct Document {
     /// Drawings on a plane. Parts extrude them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sketches: Vec<Sketch>,
+    /// Planes and mate connectors, each able to use the ones before it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<Reference>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub composites: Vec<Composite>,
     /// More of a part in the assembly. They follow the part's shape.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copies: Vec<Copied>,
+}
+
+/// Several parts handled as one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Composite {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    pub parts: Vec<String>,
+    /// Its parts are only reached through it.
+    #[serde(default)]
+    pub closed: bool,
+}
+
+/// A part of another project as it was when it was brought in, with all it was built from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Derived {
+    /// The project it came from, and the part in it.
+    pub project: String,
+    pub part: String,
+    pub parts: Vec<Part>,
+    #[serde(default)]
+    pub sketches: Vec<Sketch>,
+    #[serde(default)]
+    pub variables: Variables,
+}
+
+impl Derived {
+    pub fn of(document: &Document, project: &str, part: &str) -> Result<Self, String> {
+        let source = document.parts.iter().find(|p| p.id == part).ok_or("that part is no longer in its project")?;
+        source.finished(document)?;
+        let mut parts = needed(source, Scope::from(document)).0;
+        parts.insert(0, source.clone());
+        let features = || parts.iter().flat_map(|p| p.features.iter());
+        let sketches = document.sketches.iter().filter(|s| features().any(|f| f.uses(&s.id))).cloned().collect();
+        Ok(Self { project: project.into(), part: part.into(), parts, sketches, variables: document.variables.clone() })
+    }
+
+    fn solid(&self) -> Result<Solid, String> {
+        let part = self.parts.iter().find(|p| p.id == self.part).ok_or("the derived part is broken")?;
+        part.finished(Scope { variables: &self.variables, sketches: &self.sketches, parts: &self.parts })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -162,6 +212,10 @@ pub enum Feature {
         plane: PlaneRef,
         #[serde(default)]
         back: bool,
+    },
+    /// A part of another project. It changes only when it is brought in again.
+    Derived {
+        source: Box<Derived>,
     },
     /// The features that a script made. They are kept, so that the part builds the same without running it.
     Script {
@@ -337,6 +391,7 @@ impl Feature {
             Self::Copy { .. } => "Copy",
             Self::Boolean { .. } => "Boolean",
             Self::Split { .. } => "Split",
+            Self::Derived { .. } => "Derived",
             Self::Hole { .. } => "Hole",
             Self::Fillet { .. } => "Fillet",
             Self::Chamfer { .. } => "Chamfer",
@@ -691,6 +746,13 @@ fn apply(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -
         let joined = joined.ok_or("the merged part is empty")?.moved([0, 1, 2].map(|i| from[i] - to[i]))?;
         return target.join(&joined);
     }
+    if let Feature::Derived { source } = feature {
+        let solid = source.solid()?;
+        return match before {
+            Some(s) => s.join(&solid),
+            None => Ok(solid),
+        };
+    }
     if let Feature::Copy { part, moves } = feature {
         let (mut solid, from) = other(part, scope, own)?;
         let to = point(&own.at, v)?;
@@ -710,6 +772,7 @@ fn apply(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -
         | Feature::ProfileExtrude { .. }
         | Feature::Join { .. }
         | Feature::Copy { .. }
+        | Feature::Derived { .. }
         | Feature::Script { .. } => unreachable!(),
         Feature::Pattern { of, layout } => patterned(s, of, layout, scope, own),
         Feature::Transform { by } => s.transformed(&by.matrix(v)?),

@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use std::f64::consts::PI;
 use tierra_cad::command::Command;
-use tierra_cad::model::Document;
+use tierra_cad::model::{Derived, Document};
 
 fn run(d: &mut Document, command: Value) -> Result<String, String> {
     d.run(serde_json::from_value::<Command>(command).unwrap())
@@ -128,4 +128,48 @@ fn a_pattern_follows_a_sketch_path_and_variables() {
     run(&mut d, json!({ "do": "renameVariable", "name": "n", "to": "many" })).unwrap();
     near(volume(&d, 0), 24000.0);
     assert!(run(&mut d, json!({ "do": "removeSketch", "sketch": "s1" })).is_err());
+}
+
+#[test]
+fn planes_and_mate_connectors_carry_what_was_made_with_them() {
+    let mut d = block();
+    run(&mut d, json!({ "do": "setVariable", "name": "gap", "value": "5" })).unwrap();
+    let by = json!({ "kind": "offset", "from": { "kind": "right" }, "distance": "gap" });
+    run(&mut d, json!({ "do": "setReference", "reference": { "by": by } })).unwrap();
+    assert_eq!(d.references[0].name, "Plane 1");
+    let plane = json!({ "kind": "face", "normal": [1, 0, 0], "offset": 5, "reference": "r1" });
+    run(&mut d, json!({ "do": "split", "parts": ["p1"], "plane": plane, "keep": "back" })).unwrap();
+    near(volume(&d, 0), 25.0 * 200.0);
+    run(&mut d, json!({ "do": "setVariable", "name": "gap", "value": "10" })).unwrap();
+    near(volume(&d, 0), 30.0 * 200.0);
+    assert!(run(&mut d, json!({ "do": "removeReference", "reference": "r1" })).is_err());
+
+    let points = json!({ "kind": "threePoints", "a": [0, 0, 3], "b": [1, 0, 3], "c": [0, 1, 3] });
+    run(&mut d, json!({ "do": "setReference", "reference": { "by": points } })).unwrap();
+    assert_eq!(d.references[1].frame.normal, [0.0, 0.0, 1.0]);
+    let between = json!({ "kind": "mid", "a": { "kind": "top" }, "b": { "kind": "face", "normal": [0, 0, 1], "offset": 3, "reference": "r2" } });
+    run(&mut d, json!({ "do": "setReference", "reference": { "by": between } })).unwrap();
+    assert_eq!(d.references[2].frame.origin, [0.0, 0.0, 1.5]);
+    let mate = json!({ "kind": "mate", "at": [1, 2, 3], "axis": { "kind": "z" }, "offset": ["0", "0", "gap"], "turn": "90" });
+    run(&mut d, json!({ "do": "setReference", "reference": { "by": mate } })).unwrap();
+    assert_eq!(d.references[3].frame.origin, [1.0, 2.0, 13.0]);
+}
+
+#[test]
+fn derived_parts_keep_their_own_sizes_and_composites_group() {
+    let mut source = block();
+    run(&mut source, json!({ "do": "setVariable", "name": "w", "value": "4" })).unwrap();
+    add(&mut source, "Pin", "w", "w", "10");
+    let mut d = block();
+    run(&mut d, json!({ "do": "setVariable", "name": "w", "value": "100" })).unwrap();
+    let derived = Derived::of(&source, "Source", "p2").unwrap();
+    let feature = json!({ "kind": "derived", "source": derived });
+    run(&mut d, json!({ "do": "addPart", "name": "Pin", "material": "PLA", "color": "#ffffff", "feature": feature })).unwrap();
+    near(volume(&d, 1), 160.0);
+    run(&mut d, json!({ "do": "renameVariable", "name": "w", "to": "wide" })).unwrap();
+    near(volume(&d, 1), 160.0);
+    run(&mut d, json!({ "do": "setComposite", "composite": { "parts": ["p1", "p2"], "closed": true } })).unwrap();
+    assert_eq!(d.composites[0].name, "Composite 1");
+    run(&mut d, json!({ "do": "removePart", "part": "p2" })).unwrap();
+    assert_eq!(d.composites[0].parts, ["p1"]);
 }

@@ -1,7 +1,8 @@
 //! Every change to a project. The window sends these, and scripts will use the same ones.
 
-use crate::model::{Body, Combine, Copied, Document, FORMAT, Feature, Op, Part, Profile, density};
+use crate::model::{Body, Combine, Composite, Copied, Document, FORMAT, Feature, Op, Part, Profile, density};
 use crate::place::{Layout, Move, PlaneRef};
+use crate::reference::{Definition, Reference, follow, used};
 use crate::sketch::Sketch;
 use crate::steps::Area;
 use crate::value::{eval, is_name};
@@ -120,6 +121,20 @@ pub enum Command {
     DeleteParts {
         parts: Vec<String>,
     },
+    /// A plane or a mate connector. With an empty id it is new.
+    SetReference {
+        reference: Reference,
+    },
+    RemoveReference {
+        reference: String,
+    },
+    /// Several parts as one. With an empty id it is new.
+    SetComposite {
+        composite: Composite,
+    },
+    RemoveComposite {
+        composite: String,
+    },
     /// An empty name gives the kind back.
     RenameFeature {
         part: String,
@@ -214,6 +229,12 @@ impl Document {
     pub fn run(&mut self, command: Command) -> Result<String, String> {
         let mut next = self.clone();
         let message = next.change(command)?;
+        next.follow()?;
+        // A composite cannot hold a part that is gone.
+        for c in &mut next.composites {
+            c.parts.retain(|id| next.parts.iter().any(|p| p.id == *id));
+        }
+        next.composites.retain(|c| !c.parts.is_empty());
         // Older versions of Tierra would build these wrong, so they are told that it is newer.
         let new = |f: &Feature| matches!(f, Feature::ProfileExtrude { .. } | Feature::Join { .. });
         let newer = |f: &Feature| {
@@ -224,6 +245,7 @@ impl Document {
                     | Feature::Copy { .. }
                     | Feature::Boolean { .. }
                     | Feature::Split { .. }
+                    | Feature::Derived { .. }
             )
         };
         // Unsuppressing everything lets older versions open it again.
@@ -239,7 +261,7 @@ impl Document {
         if next.parts.iter().any(|p| !p.suppressed.is_empty()) {
             next.format = next.format.max(4);
         }
-        if next.parts.iter().any(|p| p.features.iter().any(newer)) {
+        if !next.references.is_empty() || !next.composites.is_empty() || next.parts.iter().any(|p| p.features.iter().any(newer)) {
             next.format = FORMAT;
         }
         *self = next;
@@ -546,6 +568,71 @@ impl Document {
                 }
                 format!("Delete {names}")
             }
+            Command::SetReference { mut reference } => {
+                let old = self.references.iter().position(|r| r.id == reference.id);
+                if !reference.id.is_empty() && old.is_none() {
+                    return Err("that plane is no longer in the project".into());
+                }
+                let what = if reference.by.is_mate() { "Mate connector" } else { "Plane" };
+                if old.is_none() {
+                    let last = self.references.iter().filter_map(|r| r.id.strip_prefix('r')?.parse::<u64>().ok()).max();
+                    let n = last.unwrap_or(0) + 1;
+                    reference.id = format!("r{n}");
+                    reference.name = named(&reference.name).unwrap_or(format!("{what} {n}"));
+                } else {
+                    reference.name = named(&reference.name)?;
+                }
+                // It can only be made from the ones before it.
+                let json = serde_json::to_value(&reference.by).map_err(|e| e.to_string())?;
+                let at = old.unwrap_or(self.references.len());
+                if self.references[at..].iter().any(|r| used(&json, &r.id)) {
+                    return Err("a plane can only use the ones made before it".into());
+                }
+                reference.frame = reference.by.place(&self.variables)?;
+                let message = format!("{} {}", if old.is_some() { "Change" } else { "Add" }, reference.name);
+                match old {
+                    Some(i) => self.references[i] = reference,
+                    None => self.references.push(reference),
+                }
+                message
+            }
+            Command::RemoveReference { reference } => {
+                let i = self.references.iter().position(|r| r.id == reference).ok_or("that plane is no longer in the project")?;
+                let json = serde_json::to_value(&*self).map_err(|e| e.to_string())?;
+                if used(&json, &reference) {
+                    return Err(format!("{} is in use: delete what was made with it first", self.references[i].name));
+                }
+                format!("Delete {}", self.references.remove(i).name)
+            }
+            Command::SetComposite { mut composite } => {
+                let old = self.composites.iter().position(|c| c.id == composite.id);
+                if !composite.id.is_empty() && old.is_none() {
+                    return Err("that composite part is no longer in the project".into());
+                }
+                self.names(&composite.parts)?;
+                if old.is_none() {
+                    let last = self.composites.iter().filter_map(|c| c.id.strip_prefix('k')?.parse::<u64>().ok()).max();
+                    let n = last.unwrap_or(0) + 1;
+                    composite.id = format!("k{n}");
+                    composite.name = named(&composite.name).unwrap_or(format!("Composite {n}"));
+                } else {
+                    composite.name = named(&composite.name)?;
+                }
+                let message = format!("{} {}", if old.is_some() { "Change" } else { "Add" }, composite.name);
+                match old {
+                    Some(i) => self.composites[i] = composite,
+                    None => self.composites.push(composite),
+                }
+                message
+            }
+            Command::RemoveComposite { composite } => {
+                let i = self
+                    .composites
+                    .iter()
+                    .position(|c| c.id == composite)
+                    .ok_or("that composite part is no longer in the project")?;
+                format!("Delete {}", self.composites.remove(i).name)
+            }
             Command::RenameFeature { part, index, name } => {
                 let p = self.part(&part)?;
                 let kind = p.features.get(index).ok_or(gone)?.label().to_lowercase();
@@ -644,10 +731,33 @@ impl Document {
         })
     }
 
+    /// Works out where the planes and mate connectors are now, and moves what was made with them.
+    fn follow(&mut self) -> Result<(), String> {
+        if self.references.is_empty() {
+            return Ok(());
+        }
+        for i in 0..self.references.len() {
+            let mut json = serde_json::to_value(&self.references[i].by).map_err(|e| e.to_string())?;
+            follow(&mut json, &self.references[..i]);
+            let by: Definition = serde_json::from_value(json).map_err(|e| e.to_string())?;
+            let frame = by.place(&self.variables).map_err(|why| format!("{}: {why}", self.references[i].name))?;
+            (self.references[i].by, self.references[i].frame) = (by, frame);
+        }
+        let mut json = serde_json::to_value(&self.parts).map_err(|e| e.to_string())?;
+        follow(&mut json, &self.references);
+        self.parts = serde_json::from_value(json).map_err(|e| e.to_string())?;
+        for sketch in &mut self.sketches {
+            if let Some(r) = self.references.iter().find(|r| Some(&r.id) == sketch.reference.as_ref()) {
+                sketch.on = Some(r.frame.clone());
+            }
+        }
+        Ok(())
+    }
+
     /// Renames it where it is defined and in every typed value that uses it.
     fn rename_variable(&mut self, from: &str, to: &str) -> Result<(), String> {
         /// The fields that hold a number or a formula, and the lists and maps of them.
-        const TYPED: [&str; 17] = [
+        const TYPED: [&str; 19] = [
             "x",
             "y",
             "w",
@@ -665,9 +775,13 @@ impl Document {
             "count",
             "spacing",
             "clearance",
+            "turn",
+            "offset",
         ];
         fn walk(value: &mut Json, typed: bool, from: &str, to: &str) {
             match value {
+                // Another project's variables.
+                Json::Object(map) if map.get("kind").and_then(Json::as_str) == Some("derived") => {}
                 Json::String(text) if typed => *text = renamed(text, from, to),
                 Json::Array(list) => list.iter_mut().for_each(|v| walk(v, typed, from, to)),
                 Json::Object(map) => {

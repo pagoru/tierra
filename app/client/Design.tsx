@@ -1,13 +1,13 @@
 /** Parts, their features, and everything that can be changed about them. */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Act } from "./App";
-import { api, type Command, type Document, type Edges, type Extrude as Shaped, type FaceRef, type Feature, type Part, type Preview, type ProfileExtrude, type Sketch as Drawing, type Snapshot, type View } from "./api";
+import { api, type Command, type Document, type Edges, type Extrude as Shaped, type FaceRef, type Feature, type Part, type Preview, type ProfileExtrude, type Reference, type Sketch as Drawing, type Snapshot, type View } from "./api";
 import { askText, menuFor, openMenu, type Item } from "./ContextMenu";
 import { DepthArrow } from "./design/DepthArrow";
 import { DesignTools } from "./design/DesignTools";
 import { featureOf, ModifyPanel, TOOLS, type Modify, type Tool } from "./design/Modify";
 import { Extrude, type Setup } from "./design/Extrude";
-import { axisAt, commandOf, given as shapePick, ShapePanel, shaping, type Shaping, type ShapeTool } from "./design/Shapes";
+import { axisAt, commandOf, given as shapePick, ShapePanel, shaping, snapAt, type Shaping, type ShapeTool } from "./design/Shapes";
 import { anchor, holds, profiles, regionsOf, sketchSpace, underOf, type Pick } from "./design/pick";
 import { icons } from "./icons";
 import { ViewsContext } from "./Overlay";
@@ -38,6 +38,7 @@ function title(f: Feature) {
   if (f.kind === "copy") return "Copy";
   if (f.kind === "boolean") return "Boolean";
   if (f.kind === "split") return "Split";
+  if (f.kind === "derived") return "Derived";
   if (f.kind === "extrude" || f.kind === "sketchExtrude") return f.cut ? "Cut" : "Extrude";
   if (f.kind === "profileExtrude") return f.op === "remove" ? "Cut" : f.op === "intersect" ? "Intersect" : "Extrude";
   if (f.kind === "join") return "Merge";
@@ -65,7 +66,19 @@ function summary(f: Feature, u: ReturnType<typeof units>) {
     case "copy": return "";
     case "boolean": return f.op;
     case "split": return f.back ? "Back" : "Front";
+    case "derived": return f.source.project;
   }
+}
+
+/** A plane as a rectangle, a mate connector as its three axes. Pairs of points. */
+function outline({ by, frame }: Reference): [number, number, number][] {
+  if (!frame) return [];
+  const { origin: o, x, normal: n } = frame;
+  const y = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]];
+  const at = (a: number, b: number, c = 0) => [0, 1, 2].map((i) => o[i] + x[i] * a + y[i] * b + n[i] * c) as [number, number, number];
+  if (by.kind === "mate") return [at(0, 0), at(5, 0), at(0, 0), at(0, 3), at(0, 0), at(0, 0, 8)];
+  const corners = [at(-30, -20), at(30, -20), at(30, 20), at(-30, 20)];
+  return corners.flatMap((c, i) => [c, corners[(i + 1) % 4]]);
 }
 
 /** The shapes of an older extrude feature, open to change. */
@@ -116,7 +129,8 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const shown = useMemo(() => shownOf(document, open.parts, hidden, picked), [document, open.parts, hidden, picked]);
   const part = document.parts.find((p) => p.id === picked);
   const visible = useMemo(() => (document.sketches ?? []).filter((k) => !hidden.has(k.id) || k.id === chosen), [document.sketches, hidden, chosen]);
-  const lines = useMemo(() => visible.map((k) => ({ points: wires(k, sketchSpace(k, open.parts)), on: k.id === chosen })), [visible, chosen, open.parts]);
+  /** The picked plane or mate connector. */
+  const [marked, setMarked] = useState<string>();
   const regions = useMemo(() => visible.flatMap(regionsOf), [visible]);
 
   const extrude = setup && picks.length ? setup : undefined;
@@ -138,9 +152,17 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     color: COLORS[document.parts.length % COLORS.length],
   };
   const added = modify && featureOf(modify);
-  const shaped = shape && commandOf(shape, open.parts);
+  const shaped = shape && commandOf(shape, open.parts, document.references ?? []);
   const wanted: Command | undefined = command ?? shaped ?? (added && modify?.part ? { do: "addFeature", part: modify.part, feature: added } : undefined);
   const asked = wanted ? JSON.stringify(wanted) : "";
+  const references = (preview?.of === asked && !preview.error && shape ? preview.document : document).references;
+  const lines = useMemo(
+    () => [
+      ...visible.map((k) => ({ points: wires(k, sketchSpace(k, open.parts)), on: k.id === chosen })),
+      ...(references ?? []).filter((r) => !hidden.has(r.id)).map((r) => ({ points: outline(r), on: r.id === marked || !document.references?.some((d) => d.id === r.id) })),
+    ],
+    [visible, chosen, open.parts, references, hidden, marked, document.references],
+  );
   useEffect(() => {
     if (!asked) return setPreview(undefined);
     let old = false;
@@ -320,6 +342,10 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
         const { part: of, normal, offset } = hit.ref;
         return setShape(shapePick(shape, of, { kind: "face", normal, offset }, undefined));
       }
+      if (hit?.kind === "edge" && shape.field === "points") {
+        const mesh = open.parts.find((v) => v.id === hit.part)?.mesh;
+        return mesh && setShape(shapePick(shape, hit.part, undefined, undefined, snapAt(mesh, hit.at)));
+      }
       if (hit?.kind === "edge") {
         const mesh = open.parts.find((v) => v.id === hit.part)?.mesh;
         return setShape(shapePick(shape, hit.part, undefined, mesh ? axisAt(mesh, hit.at) : undefined));
@@ -485,7 +511,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   };
 
   const picking: Picking = {
-    planes: placing || shape?.field === "plane",
+    planes: placing || shape?.field === "plane" || shape?.field === "plane2",
     regions: placing || shape
       ? []
       : regions.map((r) => {
@@ -494,7 +520,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
           return { key: r.key, on, loops: [r.outer, ...r.holes].map((l) => l.map((p) => inSpace(space, p))) };
         }),
     faces: modify?.part ? modify.faces.map((face) => ({ ...face, part: modify.part! })) : picks.flatMap((p) => (p.kind === "face" ? [p.ref] : [])),
-    edges: !placing && !setup && modify?.tool !== "hole" && (!shape || shape.field === "axis" || shape.field === "axis2"),
+    edges: !placing && !setup && modify?.tool !== "hole" && (!shape || shape.field === "axis" || shape.field === "axis2" || shape.field === "points"),
     picked: modify?.part ? modify.points.map((at) => ({ part: modify.part!, at })) : edges,
     base: extrude || modify || shape ? shownOf(document, open.parts, hidden) : undefined,
     onHit,
@@ -579,8 +605,17 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
           </div>
         ))}
         {!many && <p className="dim">No sketches yet.</p>}
+        {!!document.references?.length && <h2 className="next">Planes</h2>}
+        {document.references?.map((r) => (
+          <div key={r.id} className={r.id === marked ? "item on" : "item"}>
+            <button className="grow" onClick={() => setMarked(r.id === marked ? undefined : r.id)}><span className="cut">{r.name}</span></button>
+            {eye(r.id, r.name)}
+            <button title="Delete" aria-label={`Delete ${r.name}`} onClick={() => void act({ do: "removeReference", reference: r.id })}>{icons.close}</button>
+          </div>
+        ))}
+        {document.references?.filter((r) => r.id === marked).map((r) => <ReferenceForm key={r.id} reference={r} act={act} />)}
         <h2 className="next">Parts</h2>
-        {document.parts.map((p) => {
+        {document.parts.filter((p) => !document.composites?.some((c) => c.closed && c.parts.includes(p.id))).map((p) => {
           const failed = open.parts.find((v) => v.id === p.id)?.failure;
           return (
             <div
@@ -601,6 +636,22 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
           );
         })}
         {!count && <p className="dim">Extrude a sketch to get a part.</p>}
+        {!!document.composites?.length && <h2 className="next">Composite parts</h2>}
+        {document.composites?.map((c) => {
+          const off = c.parts.every((id) => hidden.has(id));
+          const save = () => void api.export(open.id, c.id, "step").then((path) => onNote(`Saved to ${path}`), (e) => onError(String(e)));
+          return (
+            <div key={c.id}>
+              <div className="item">
+                <span className="grow cut">{c.name}</span>
+                <button title="Export STEP" onClick={save}>STEP</button>
+                <button title={off ? "Show" : "Hide"} aria-label={`${off ? "Show" : "Hide"} ${c.name}`} onClick={() => setHidden((all) => new Set(off ? [...all].filter((id) => !c.parts.includes(id)) : [...all, ...c.parts]))}>{off ? icons.eyeOff : icons.eye}</button>
+                <button title="Delete" aria-label={`Delete ${c.name}`} onClick={() => void act({ do: "removeComposite", composite: c.id })}>{icons.close}</button>
+              </div>
+              <p className="dim">{c.parts.map((id) => document.parts.find((p) => p.id === id)?.name).join(", ")}</p>
+            </div>
+          );
+        })}
         <VariableList variables={document.variables} act={act} items={variableItems} />
       </aside>
       <View3D
@@ -673,17 +724,32 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
             <h2>New sketch</h2>
             <p className="dim">Pick a plane or a flat face of a part: click it in the view, or pick a plane here.</p>
             {(["top", "front", "right"] as const).map((p) => <button key={p} onClick={() => draw(blank(p))}>{p[0].toUpperCase() + p.slice(1)} plane</button>)}
+            {(document.references ?? []).map((r) => <button key={r.id} onClick={() => draw({ ...blank("top"), on: r.frame, reference: r.id })}>{r.name}</button>)}
             <button onClick={() => setPlacing(false)}>Cancel</button>
           </>
         ) : sketch ? (
           <SketchPanel key={sketch.id} sketch={sketch} act={act} onEdit={() => edit(sketch)} onExtrude={startExtrude} picked={picks.map(name)} />
         ) : part && view ? (
-          <Inspector key={part.id} part={part} view={view} act={act} sketches={sketches} menu={featureItems} wanted={toOpen?.part === part.id ? toOpen.index : undefined} onOpened={() => setToOpen(undefined)} onShapes={(index) => setShapes({ part, index })} onDraw={setDrawing} />
+          <Inspector key={part.id} part={part} view={view} act={act} sketches={sketches} menu={featureItems} wanted={toOpen?.part === part.id ? toOpen.index : undefined} onOpened={() => setToOpen(undefined)} onShapes={(index) => setShapes({ part, index })} onDraw={setDrawing} onError={onError} />
         ) : (
           <ProjectForm open={open} act={act} />
         )}
       </aside>
       </div>
+    </div>
+  );
+}
+
+/** The name of a plane or mate connector, and the size it was made with. */
+function ReferenceForm({ reference: r, act }: { reference: Reference; act: Act }) {
+  const save = (change: Partial<Reference>) => void act({ do: "setReference", reference: { ...r, ...change } });
+  const { by } = r;
+  return (
+    <div className="form">
+      <Field label="Name" value={r.name} onCommit={(name) => save({ name })} />
+      {by.kind === "offset" && <Length label="Distance" value={by.distance} onCommit={(distance) => save({ by: { ...by, distance } })} />}
+      {by.kind === "angle" && <Field label="Angle (°)" value={by.angle} onCommit={(angle) => save({ by: { ...by, angle } })} />}
+      {by.kind === "mate" && ["X", "Y", "Z"].map((axis, i) => <Length key={axis} label={`Move ${axis}`} value={by.offset[i]} onCommit={(v) => save({ by: { ...by, offset: by.offset.map((o, k) => (k === i ? v : o)) as [string, string, string] } })} />)}
     </div>
   );
 }
@@ -761,9 +827,10 @@ type InspectorProps = {
   menu: (part: Part, index: number) => Item[];
   wanted?: number;
   onOpened: () => void;
+  onError: (why: string) => void;
 };
 
-function Inspector({ part, view, act, sketches, onShapes, onDraw, menu, wanted, onOpened }: InspectorProps) {
+function Inspector({ part, view, act, sketches, onShapes, onDraw, menu, wanted, onOpened, onError }: InspectorProps) {
   const u = useUnits();
   const [step, setStep] = useState<number>();
   const scripted = useContext(ViewsContext);
@@ -815,6 +882,11 @@ function Inspector({ part, view, act, sketches, onShapes, onDraw, menu, wanted, 
               {i > 0 && <button title="Delete" aria-label={`Delete ${part.names?.[i] ?? title(f)}`} onClick={() => (setStep(undefined), void act({ do: "removeFeature", part: id, index: i }))}>{icons.close}</button>}
             </div>
             {failed && <p className="bad">{failed}</p>}
+            {step === i && f.kind === "derived" && (
+              <div className="form">
+                <button onClick={() => void api.derived(f.source.project, f.source.part, null).then((feature) => act({ do: "setFeature", part: id, index: i, feature }), (e) => onError(String(e)))}>Update from {f.source.project}</button>
+              </div>
+            )}
             {step === i && plain(f) && <FeatureForm feature={f} onChange={(feature) => void act({ do: "setFeature", part: id, index: i, feature })} />}
             {step === i && f.kind === "profileExtrude" && <ProfileForm feature={f} sketches={sketches} onChange={(feature) => void act({ do: "setFeature", part: id, index: i, feature })} onDraw={onDraw} />}
             {step === i && f.kind === "sketchExtrude" && (

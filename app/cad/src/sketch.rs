@@ -145,6 +145,9 @@ pub struct Sketch {
     /// Drawn on a face of a part instead of `plane`. In the space of the 3D view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<Frame>,
+    /// The plane of the design that `on` follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
     #[serde(default)]
     pub points: Vec<Point>,
     #[serde(default)]

@@ -21,11 +21,9 @@ const TODO: ([string, string, string[]] | null)[] = [
   ["M3 3h10v10H3zM6 6h4v7H6z", "0036", ["Draft"]],
   ["M8 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4", "0037", ["Hole with types", "External thread"]],
   null,
-  ["M2 11l4-7h8l-4 7z", "0040", ["Plane", "Mate connector"]],
   ["M3 10h10M8 10V3M5 6l3-3 3 3", "0041", ["Move face", "Delete face", "Replace face", "Modify fillet"]],
   ["M2 10c4-6 8 4 12-2", "0042", ["Offset surface", "Boundary surface", "Fill", "Ruled surface", "Constrained surface", "Move boundary", "Mutual trim"]],
   ["M2 12C3 2 13 14 14 4", "0043", ["Helix", "3D fit spline", "Projected curve", "Bridging curve", "Composite curve", "Intersection curve", "Trim curve", "Isocline", "Offset curve", "Isoparametric curve", "Edit curve", "Routing curve"]],
-  ["M3 4l5 8M8 4L3 12M10 6h4M10 10h4", "0044", ["Variable", "Derived", "Composite part"]],
   ["M2 4h8l4 4v4M2 4v8h12", "0045", ["Sheet metal", "Frames"]],
 ];
 
@@ -39,6 +37,8 @@ const MODIFY: [Tool, string, string][] = [
 const SHAPES: [string, ShapeTool[]][] = [
   ["M2 6h3v4H2zM6.5 6h3v4h-3zM11 6h3v4h-3z", ["linear", "circular", "curve", "mirror"]],
   ["M6 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M10 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8", ["boolean", "split", "transform", "delete"]],
+  ["M2 11l4-7h8l-4 7z", ["plane", "mate"]],
+  ["M3 4l5 8M8 4L3 12M10 6h4M10 10h4", ["variable", "derived", "composite"]],
 ];
 
 type Props = { onShape: (tool: ShapeTool) => void; shape?: ShapeTool; onSketch: () => void; onExtrude: () => void; onModify: (tool: Tool) => void; placing: boolean; extruding: boolean; modifying?: Tool };
