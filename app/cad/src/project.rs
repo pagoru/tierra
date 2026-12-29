@@ -1,7 +1,7 @@
 //! The projects folder, and what the window can do with a project.
 
 use crate::command::Command;
-use crate::model::{Built, Document, FORMAT, View};
+use crate::model::{Built, Document, FORMAT, Feature, View, touched};
 use crate::repo::{FILE, Position, Repo, Tag, Version};
 use crate::script::{self, Call, Event, Menus, Motion, Places, Sources, Views};
 use crate::solid::Solid;
@@ -52,6 +52,16 @@ pub struct Snapshot {
     pub exports: Vec<Export>,
     pub parts: Vec<View>,
     pub copies: Vec<Stands>,
+}
+
+/// What a change would give, without making it.
+#[derive(Serialize)]
+pub struct Preview {
+    pub document: Document,
+    pub parts: Vec<View>,
+    /// For an extrude: the parts that it touches.
+    pub hits: Vec<String>,
+    pub error: Option<String>,
 }
 
 /// Where a copy of a part is, in mm.
@@ -208,7 +218,7 @@ impl Home {
 
     pub fn create(&self, name: &str, description: &str) -> Result<String, String> {
         let mut document = Document {
-            format: FORMAT,
+            format: 1,
             name: "New".into(),
             description: String::new(),
             variables: Default::default(),
@@ -268,6 +278,34 @@ impl Home {
         open.1.retain(|part, _| document.parts.iter().any(|p| p.id == *part));
         let mut view = |p: &crate::model::Part| p.view_again(open.1.entry(p.id.clone()).or_default(), document);
         document.parts.iter().map(&mut view).collect()
+    }
+
+    /// Nothing is written. A change that does not work gives the parts as they are, and why.
+    pub fn try_out(&self, id: &str, command: Command) -> Result<Preview, String> {
+        let before = read(&self.dir(id)?)?;
+        let hits = match &command {
+            Command::Extrude { profiles, op, depth, reverse, through, .. } if *op != crate::model::Op::New => {
+                touched(&before, profiles, *op, depth, *reverse, *through)
+            }
+            _ => Vec::new(),
+        };
+        let mut document = before.clone();
+        let error = document.run(command).err();
+        let parts = document.parts.iter().map(|p| p.view(&document)).collect();
+        Ok(Preview { document, parts, hits, error })
+    }
+
+    /// The parts as they were before anything was made from this sketch.
+    pub fn without(&self, id: &str, sketch: &str) -> Result<(Document, Vec<View>), String> {
+        let mut document = read(&self.dir(id)?)?;
+        for part in &mut document.parts {
+            if let Some(i) = part.features.iter().position(|f: &Feature| f.uses(sketch)) {
+                part.features.truncate(i);
+            }
+        }
+        document.parts.retain(|p| !p.features.is_empty());
+        let views = document.parts.iter().map(|p| p.view(&document)).collect();
+        Ok((document, views))
     }
 
     /// The project as it was at a change, to look at. Nothing is opened or changed.

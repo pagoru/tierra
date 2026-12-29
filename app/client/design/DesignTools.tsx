@@ -1,0 +1,67 @@
+/** The tools over the model, after the Part Studio toolbar of Onshape. What is not built names its issue. */
+import { useState } from "react";
+
+const glyph = (d: string) => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={d} />
+  </svg>
+);
+const SKETCH = "M3 13l1-4 7-7 3 3-7 7zM9.5 3.5l3 3";
+const EXTRUDE = "M3 11l5 2.5 5-2.5-5-2.5zM8 8V1.5M5.5 4L8 1.5 10.5 4";
+
+/** An icon, its issue and the tools under it. `null` is a line between groups. */
+const TODO: ([string, string, string[]] | null)[] = [
+  ["M8 2v12M11 4c2 2 2 6 0 8", "0032", ["Revolve"]],
+  ["M3 13c0-6 4-10 10-10M3 13h.01M13 3h.01", "0033", ["Sweep", "Loft"]],
+  ["M3 5l5-2 5 2-5 2zM3 8l5 2 5-2", "0034", ["Thicken", "Enclose", "Rib"]],
+  null,
+  ["M3 3v5a5 5 0 0 0 5 5h5", "0035", ["Fillet on picked edges", "Chamfer on picked edges", "Face blend"]],
+  ["M3 3h10v10H3zM6 6h4v7H6z", "0036", ["Shell on picked faces", "Draft"]],
+  ["M8 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4", "0037", ["Hole with types", "External thread"]],
+  null,
+  ["M2 6h3v4H2zM6.5 6h3v4h-3zM11 6h3v4h-3z", "0038", ["Linear pattern", "Circular pattern", "Curve pattern", "Mirror"]],
+  ["M6 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M10 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8", "0039", ["Boolean", "Split", "Transform", "Delete part"]],
+  null,
+  ["M2 11l4-7h8l-4 7z", "0040", ["Plane", "Mate connector"]],
+  ["M3 10h10M8 10V3M5 6l3-3 3 3", "0041", ["Move face", "Delete face", "Replace face", "Modify fillet"]],
+  ["M2 10c4-6 8 4 12-2", "0042", ["Offset surface", "Boundary surface", "Fill", "Ruled surface", "Constrained surface", "Move boundary", "Mutual trim"]],
+  ["M2 12C3 2 13 14 14 4", "0043", ["Helix", "3D fit spline", "Projected curve", "Bridging curve", "Composite curve", "Intersection curve", "Trim curve", "Isocline", "Offset curve", "Isoparametric curve", "Edit curve", "Routing curve"]],
+  ["M3 4l5 8M8 4L3 12M10 6h4M10 10h4", "0044", ["Variable", "Derived", "Composite part"]],
+  ["M2 4h8l4 4v4M2 4v8h12", "0045", ["Sheet metal", "Frames"]],
+];
+
+export function DesignTools({ onSketch, onExtrude, placing, extruding }: { onSketch: () => void; onExtrude: () => void; placing: boolean; extruding: boolean }) {
+  const [open, setOpen] = useState<number>();
+  const [note, setNote] = useState("");
+  const todo = (name: string, issue: string) => {
+    setOpen(undefined);
+    const text = `${name} is still to do: issue ${issue}.`;
+    setNote(text);
+    setTimeout(() => setNote((n) => (n === text ? "" : n)), 3000);
+  };
+  return (
+    <div className="toolbar card" role="toolbar" aria-label="Design tools">
+      <div className="tool"><button title="Sketch (Shift+S)" aria-pressed={placing} onClick={onSketch}>{glyph(SKETCH)} Sketch</button></div>
+      <span className="sep" />
+      <div className="tool"><button title="Extrude (Shift+E)" aria-label="Extrude" aria-pressed={extruding} onClick={onExtrude}>{glyph(EXTRUDE)}</button></div>
+      {TODO.map((group, i) => {
+        if (!group) return <span key={i} className="sep" />;
+        const [icon, issue, names] = group;
+        return (
+          <div key={i} className="tool" onMouseLeave={() => setOpen(undefined)}>
+            <button className="todo" title={`${names[0]} (TODO ${issue})`} aria-label={names[0]} onClick={() => todo(names[0], issue)}>{glyph(icon)}</button>
+            {names.length > 1 && <button className="more" aria-label={`More ${names[0]} tools`} aria-expanded={open === i} onClick={() => setOpen(open === i ? undefined : i)}>▾</button>}
+            {open === i && (
+              <div className="menu" role="menu">
+                {names.map((name) => (
+                  <button role="menuitem" key={name} onClick={() => todo(name, issue)}><span className="grow">{name}</span><span className="dim">TODO {issue}</span></button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <span className="dim note" role="status">{note}</span>
+    </div>
+  );
+}

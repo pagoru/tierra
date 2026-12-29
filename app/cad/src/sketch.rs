@@ -15,6 +15,35 @@ pub enum Plane {
     Right,
 }
 
+/// A plane in space: its origin, the direction of x, and its normal. y is normal × x.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Frame {
+    /// The part whose face it was taken from: the numbers are in that part's own space.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub part: String,
+    pub origin: [f64; 3],
+    pub x: [f64; 3],
+    pub normal: [f64; 3],
+}
+
+impl Frame {
+    fn numbers(&self) -> [f64; 9] {
+        let mut n = [0.0; 9];
+        n[..3].copy_from_slice(&self.origin);
+        n[3..6].copy_from_slice(&self.x);
+        n[6..].copy_from_slice(&self.normal);
+        n
+    }
+
+    fn square(&self) -> bool {
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        self.origin.iter().all(|v| v.is_finite())
+            && (dot(self.x, self.x) - 1.0).abs() < 1e-6
+            && (dot(self.normal, self.normal) - 1.0).abs() < 1e-6
+            && dot(self.x, self.normal).abs() < 1e-6
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Point {
     pub id: u32,
@@ -113,6 +142,9 @@ pub struct Sketch {
     pub name: String,
     #[serde(default)]
     pub plane: Plane,
+    /// Drawn on a face of a part instead of `plane`. In the space of the 3D view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<Frame>,
     #[serde(default)]
     pub points: Vec<Point>,
     #[serde(default)]
@@ -212,6 +244,11 @@ struct Outline {
     polygon: Vec<P>,
 }
 
+fn area(polygon: &[P]) -> f64 {
+    let next = polygon.iter().cycle().skip(1);
+    polygon.iter().zip(next).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum::<f64>().abs() / 2.0
+}
+
 fn outline(curves: Vec<Curve>) -> Outline {
     let mut polygon = Vec::new();
     for c in &curves {
@@ -237,6 +274,9 @@ impl Sketch {
         let broken = || "the sketch is broken".to_string();
         if self.points.len() > 20_000 || self.entities.len() > 10_000 {
             return Err("the sketch is too large".into());
+        }
+        if self.on.as_ref().is_some_and(|f| !f.square()) {
+            return Err("the sketch is broken".into());
         }
         let points = self.by_id();
         if points.len() != self.points.len() || self.points.iter().any(|p| !p.x.is_finite() || !p.y.is_finite()) {
@@ -335,12 +375,35 @@ impl Sketch {
         Ok(found)
     }
 
-    /// Pulls the outlines up from `from` along the plane. An outline inside another is a hole, and so on.
-    pub fn extrude(&self, from: f64, depth: f64) -> Result<Solid, String> {
+    pub fn frame(&self) -> Frame {
+        let (x, normal) = match self.plane {
+            Plane::Top => ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            // Front looks along +Y and right along -X: x is to the right and y is up, as drawn.
+            Plane::Front => ([1.0, 0.0, 0.0], [0.0, -1.0, 0.0]),
+            Plane::Right => ([0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+        };
+        self.on.clone().unwrap_or(Frame { part: String::new(), origin: [0.0; 3], x, normal })
+    }
+
+    fn found(&self) -> Result<Vec<Outline>, String> {
         let found = self.outlines()?;
         if found.is_empty() {
             return Err(format!("{} has no closed outline to extrude", self.name));
         }
+        Ok(found)
+    }
+
+    fn prism(&self, o: &Outline, from: f64, depth: f64) -> Result<Solid, String> {
+        let mut data = Vec::new();
+        for c in &o.curves {
+            c.encode(&mut data);
+        }
+        Solid::profile(&data, &self.frame().numbers(), from, depth)
+    }
+
+    /// Pulls the outlines up from `from` along the plane. An outline inside another is a hole, and so on.
+    pub fn extrude(&self, from: f64, depth: f64) -> Result<Solid, String> {
+        let found = self.found()?;
         let mut layered: Vec<(usize, &Outline)> = found
             .iter()
             .enumerate()
@@ -353,11 +416,7 @@ impl Sketch {
         layered.sort_by_key(|l| l.0);
         let mut solid: Option<Solid> = None;
         for (around, o) in layered {
-            let mut data = Vec::new();
-            for c in &o.curves {
-                c.encode(&mut data);
-            }
-            let next = Solid::profile(&data, self.plane as i32, from, depth)?;
+            let next = self.prism(o, from, depth)?;
             solid = Some(match solid {
                 None => next,
                 Some(s) if around % 2 == 0 => s.join(&next)?,
@@ -365,5 +424,37 @@ impl Sketch {
             });
         }
         solid.ok_or("the sketch has no closed outline".into())
+    }
+
+    /// Only the regions that hold these points. A region is an outline without the outlines right inside it.
+    pub fn extrude_regions(&self, at: &[[f64; 2]], from: f64, depth: f64) -> Result<Solid, String> {
+        let found = self.found()?;
+        let sizes: Vec<f64> = found.iter().map(|o| area(&o.polygon)).collect();
+        let smallest = |p: P, but: Option<usize>| {
+            (0..found.len())
+                .filter(|i| but.is_none_or(|b| *i != b && sizes[*i] > sizes[b]) && inside(p, &found[*i].polygon))
+                .min_by(|a, b| sizes[*a].total_cmp(&sizes[*b]))
+        };
+        let mut picked = Vec::new();
+        for p in at {
+            let i = smallest(*p, None).ok_or(format!("a picked region of {} is no longer there", self.name))?;
+            if !picked.contains(&i) {
+                picked.push(i);
+            }
+        }
+        let mut solid: Option<Solid> = None;
+        for i in picked {
+            let mut region = self.prism(&found[i], from, depth)?;
+            for (k, hole) in found.iter().enumerate() {
+                if smallest(hole.polygon[0], Some(k)) == Some(i) {
+                    region = region.cut(&self.prism(hole, from, depth)?)?;
+                }
+            }
+            solid = Some(match solid {
+                Some(s) => s.join(&region)?,
+                None => region,
+            });
+        }
+        solid.ok_or("pick a region".into())
     }
 }

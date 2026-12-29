@@ -1,6 +1,6 @@
 //! Every change to a project. The window sends these, and scripts will use the same ones.
 
-use crate::model::{Copied, Document, Feature, Part, density};
+use crate::model::{Copied, Document, FORMAT, Feature, Op, Part, Profile, density};
 use crate::sketch::Sketch;
 use crate::steps::Area;
 use crate::value::{eval, is_name};
@@ -62,6 +62,22 @@ pub enum Command {
         part: String,
         index: usize,
     },
+    /// One extrude: a new part, or a step of each part in `scope`. Adding to several merges them.
+    Extrude {
+        profiles: Vec<Profile>,
+        op: Op,
+        #[serde(default)]
+        scope: Vec<String>,
+        depth: String,
+        #[serde(default)]
+        reverse: bool,
+        #[serde(default)]
+        through: bool,
+        /// What the part is called, and made of, when `op` is `new`.
+        name: String,
+        material: String,
+        color: String,
+    },
     AddSketch {
         sketch: Sketch,
     },
@@ -110,6 +126,11 @@ impl Document {
     pub fn run(&mut self, command: Command) -> Result<String, String> {
         let mut next = self.clone();
         let message = next.change(command)?;
+        // Older versions of Tierra would build these wrong, so they are told that it is newer.
+        let new = |f: &Feature| matches!(f, Feature::ProfileExtrude { .. } | Feature::Join { .. });
+        if next.sketches.iter().any(|s| s.on.is_some()) || next.parts.iter().any(|p| p.features.iter().any(new)) {
+            next.format = FORMAT;
+        }
         *self = next;
         Ok(message)
     }
@@ -141,6 +162,7 @@ impl Document {
             }
             Command::RemovePart { part } => {
                 let name = self.part(&part)?.name.clone();
+                self.free(&part)?;
                 self.parts.retain(|p| p.id != part);
                 self.copies.retain(|c| c.of != part);
                 format!("Delete {name}")
@@ -226,6 +248,51 @@ impl Document {
                 let label = p.features.remove(index).label().to_lowercase();
                 format!("Delete the {label} of {}", p.name)
             }
+            Command::Extrude { profiles, op, scope, depth, reverse, through, name, material, color: c } => {
+                if profiles.is_empty() {
+                    return Err("pick a region or a face".into());
+                }
+                let feature = Feature::ProfileExtrude { profiles, op, depth, reverse, through };
+                if op == Op::New {
+                    return self.change(Command::AddPart { name, material, color: c, feature });
+                }
+                let mut targets = Vec::new();
+                for p in &self.parts {
+                    if scope.contains(&p.id) {
+                        targets.push(p.id.clone());
+                    }
+                }
+                let Some(first) = targets.first().cloned() else {
+                    return Err("pick the parts in the merge scope".into());
+                };
+                if op == Op::Add {
+                    for id in &targets[1..] {
+                        self.free(id)?;
+                        let joined = self.part(id)?.clone();
+                        self.parts.retain(|p| p.id != *id);
+                        self.copies.retain(|c| c.of != *id);
+                        let join = Feature::Join { part: joined.id, at: joined.at, features: joined.features };
+                        self.part(&first)?.features.push(join);
+                    }
+                    targets.truncate(1);
+                }
+                // Every part gets the same step, built from the parts as they are now.
+                for id in &targets {
+                    self.part(id)?.features.push(feature.clone());
+                }
+                let mut names = Vec::new();
+                for id in &targets {
+                    let p = self.part(id)?.clone();
+                    self.check(&p)?;
+                    names.push(p.name);
+                }
+                let what = match op {
+                    Op::Remove => "Cut",
+                    Op::Intersect => "Intersect",
+                    _ => "Extrude",
+                };
+                format!("{what} {}", names.join(", "))
+            }
             Command::AddSketch { mut sketch } => {
                 sketch.check()?;
                 let last = self.sketches.iter().filter_map(|s| s.id.strip_prefix('s')?.parse::<u64>().ok()).max();
@@ -275,6 +342,20 @@ impl Document {
                 format!("Delete the variable {name}")
             }
         })
+    }
+
+    /// A part that others are pulled from has to stay.
+    fn free(&self, id: &str) -> Result<(), String> {
+        for p in self.parts.iter().filter(|p| p.id != id) {
+            let mut needs = Vec::new();
+            p.features.iter().for_each(|f| f.needs(&p.id, &mut needs));
+            let drawn = self.sketches.iter().filter(|s| p.features.iter().any(|f| f.uses(&s.id)));
+            needs.extend(drawn.filter_map(|s| s.on.as_ref().map(|o| o.part.clone())));
+            if needs.iter().any(|n| n == id) {
+                return Err(format!("{} is pulled from a face of this part: change that first", p.name));
+            }
+        }
+        Ok(())
     }
 
     fn check(&self, part: &Part) -> Result<(), String> {

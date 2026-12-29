@@ -51,11 +51,11 @@ export function Overlay({ viewport, part }: { viewport: Viewport | undefined; pa
         if (at) el.style.transform = `translate(-50%, -50%) translate(${at[0]}px, ${at[1]}px)`;
       }
     };
-    viewport.onDraw = place;
+    const stop = viewport.drawn(place);
     viewport.lines(items.flatMap(({ item }) => (item.kind === "dimension" ? [item.from, item.to] : [])));
     place();
     return () => {
-      viewport.onDraw = undefined;
+      stop();
       viewport.lines([]);
     };
   });

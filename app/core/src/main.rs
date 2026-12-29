@@ -10,7 +10,7 @@ use tauri::State;
 use tierra_cad::command::Command;
 use tierra_cad::issues::{Board, Draft, Edit, Filed, Issues};
 use tierra_cad::model::{Document, MATERIALS, View};
-use tierra_cad::project::{Card, Format, Happening, Home, Scripted, Snapshot};
+use tierra_cad::project::{Card, Format, Happening, Home, Preview, Scripted, Snapshot};
 use tierra_cad::script::{Call, Event, Menus, Motion, Sources, Views};
 use tierra_cad::settings::{Settings, Stored};
 use tierra_cad::steps::Area;
@@ -66,6 +66,16 @@ fn open(app: State<App>, id: String) -> Reply<Snapshot> {
 #[tauri::command(async)]
 fn run(app: State<App>, id: String, seen: String, command: Command) -> Reply<Snapshot> {
     app.with(|h| h.run(&id, &seen, command))
+}
+
+#[tauri::command(async)]
+fn try_out(app: State<App>, id: String, command: Command) -> Reply<Preview> {
+    app.with(|h| h.try_out(&id, command))
+}
+
+#[tauri::command(async)]
+fn without(app: State<App>, id: String, sketch: String) -> Reply<(Document, Vec<View>)> {
+    app.with(|h| h.without(&id, &sketch))
 }
 
 #[tauri::command(async)]
@@ -262,6 +272,8 @@ fn main() {
             create,
             open,
             run,
+            try_out,
+            without,
             scripts,
             script_motion,
             script_feature,

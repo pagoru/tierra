@@ -15,6 +15,8 @@ export type Extrude = { kind: "extrude"; shapes: Shape[]; from: Value; depth: Va
 export type SketchExtrude = { kind: "sketchExtrude"; sketch: string; from: Value; depth: Value; cut: boolean };
 
 export type Plane = "top" | "front" | "right";
+/** A sketch drawn on a face: in the space of that part. */
+export type Frame = { part?: string; origin: Point; x: Point; normal: Point };
 export type SketchPoint = { id: number; x: number; y: number; fixed?: boolean };
 /** Points are named by their id. An arc runs counterclockwise from a to b around c. */
 export type Entity = { id: number; cons?: boolean } & (
@@ -28,9 +30,17 @@ export type Entity = { id: number; cons?: boolean } & (
 export type ConstraintKind = "horiz" | "vert" | "par" | "perp" | "equal";
 export type Constraint = { t: ConstraintKind; e: number; f?: number };
 export type Dimension = { id: number; t: "len" | "pp" | "dia" | "rad" | "angle"; v: number; e?: number; f?: number; a?: number; b?: number; at: [number, number] };
-export type Sketch = { id: string; name: string; plane: Plane; points: SketchPoint[]; entities: Entity[]; constraints: Constraint[]; dimensions: Dimension[] };
+export type Sketch = { id: string; name: string; plane: Plane; on?: Frame; points: SketchPoint[]; entities: Entity[]; constraints: Constraint[]; dimensions: Dimension[] };
+
+export type Op = "new" | "add" | "remove" | "intersect";
+export type FaceRef = { part: string; normal: Point; offset: number; at: Point };
+/** `regions` are points inside the picked ones; none is every outline. */
+export type Profile = { kind: "sketch"; sketch: string; regions?: [number, number][] } | { kind: "face"; face: FaceRef };
+export type ProfileExtrude = { kind: "profileExtrude"; profiles: Profile[]; op: Op; depth: Value; reverse?: boolean; through?: boolean };
 
 export type Feature =
+  | ProfileExtrude
+  | { kind: "join"; part: string; at: Triple; features: Feature[] }
   | Extrude
   | SketchExtrude
   | { kind: "hole"; x: Value; y: Value; diameter: Value }
@@ -43,7 +53,11 @@ export type Part = { id: string; name: string; material: string; color: string; 
 export type Variables = Record<string, Value>;
 export type Document = { name: string; description: string; variables: Variables; parts: Part[]; sketches?: Sketch[]; copies?: { id: string; of: string; at: Triple }[] };
 
-export type Mesh = { points: number[]; normals: number[]; triangles: number[]; lines: number[] };
+export type Face = { first: number; count: number; flat: boolean; normal: Point; offset: number };
+/** `kind`: 0 a straight edge, 1 a circle, 2 another curve. */
+export type Edge = { count: number; kind: 0 | 1 | 2; center: Point };
+export type Mesh = { points: number[]; normals: number[]; triangles: number[]; lines: number[]; faces: Face[]; edges: Edge[] };
+export type Preview = { document: Document; parts: View[]; hits: string[]; error: string | null };
 export type Failure = { feature: number | null; why: string };
 export type View = {
   id: string;
@@ -97,6 +111,7 @@ export type Command =
   | { do: "addFeature"; part: string; feature: Feature }
   | { do: "setFeature"; part: string; index: number; feature: Feature }
   | { do: "removeFeature"; part: string; index: number }
+  | { do: "extrude"; profiles: Profile[]; op: Op; scope: string[]; depth: Value; reverse: boolean; through: boolean; name: string; material: string; color: string }
   | { do: "addSketch"; sketch: Sketch }
   | { do: "setSketch"; sketch: Sketch }
   | { do: "removeSketch"; sketch: string }
@@ -154,6 +169,8 @@ export const api = {
   runScript: (id: string, seen: string, call: Call) => invoke<{ snapshot: Snapshot; messages: string[] }>("run_script", { id, seen, call }),
   projects: () => invoke<Card[]>("projects"),
   preview: (id: string) => invoke<[Document, View[]]>("preview", { id }),
+  tryOut: (id: string, command: Command) => invoke<Preview>("try_out", { id, command }),
+  without: (id: string, sketch: string) => invoke<[Document, View[]]>("without", { id, sketch }),
   look: (id: string, hash: string) => invoke<[Document, View[]]>("look", { id, hash }),
   restore: (id: string, seen: string, hash: string) => invoke<Snapshot>("restore", { id, seen, hash }),
   branchAt: (id: string, hash: string, name: string) => invoke<Snapshot>("branch_at", { id, hash, name }),
