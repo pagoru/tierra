@@ -1,12 +1,12 @@
 ---
 id: "0067"
 type: feature
-status: open
+status: done
 priority: p1
 area: app
 summary: show settings as other options
-assignee: ""
-resolution: ""
+assignee: "claude"
+resolution: "PR #56"
 created: 2026-12-29
 ---
 
@@ -36,8 +36,8 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Works as described, with tests.
-- [ ] Docs updated.
+- [x] Works as described, with tests.
+- [x] Docs updated.
 
 ## Notes
 
