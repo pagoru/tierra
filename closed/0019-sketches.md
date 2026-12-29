@@ -1,12 +1,12 @@
 ---
 id: "0019"
 type: feature
-status: open
+status: done
 priority: p1
 area: cad
 summary: Sketches
 assignee: ""
-resolution: ""
+resolution: "PR #19"
 created: 2026-12-29
 ---
 
@@ -39,9 +39,9 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Works as described, with tests.
-- [ ] Docs updated.
+- [x] Works as described, with tests.
+- [x] Docs updated.
 
 ## Notes
 
-n/a
+Not in PR #19: text, use/project, intersection and DXF import tools; coincident, concentric, tangent, midpoint and symmetric constraints; sketching on a face; formulas in sketch dimensions.

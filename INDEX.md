@@ -22,6 +22,6 @@ Next id: 0022
 | 0016 | feature | done | p1 | cad | Assembly and motion scripts |
 | 0017 | bug | done | p0 | app | a way to modify the current issues |
 | 0018 | bug | done | p0 | app | point at it doesnt work on issues |
-| 0019 | feature | open | p1 | cad | Sketches |
+| 0019 | feature | done | p1 | cad | Sketches |
 | 0020 | feature | done | p2 | app | images on issues |
 | 0021 | feature | done | p1 | cad | setting to define the system |
