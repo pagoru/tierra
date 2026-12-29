@@ -13,7 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// 4 suppressed features, 5 curves and surfaces,
 /// 6 holes on sketch points, threads, blends, draft, direct editing and more shells,
 /// 7 patterns, mirrors, booleans, splits, transforms, copies, planes, mate connectors, derived and composite parts.
-pub const FORMAT: u32 = 7;
+/// 8 frames and sheet metal.
+pub const FORMAT: u32 = 8;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -159,6 +160,50 @@ pub enum Feature {
         part: String,
         at: [String; 3],
         features: Vec<Feature>,
+    },
+    /// A tube or an angle along the lines of a sketch.
+    Frame {
+        sketch: String,
+        /// `square`, `round` or `angle`.
+        profile: String,
+        size: String,
+        wall: String,
+        /// `miter` or `butt`.
+        corner: String,
+    },
+    /// Plates over the ends of a frame.
+    EndCap {
+        faces: Vec<FaceAt>,
+        thickness: String,
+    },
+    /// A triangle that braces the corner between two faces.
+    Gusset {
+        faces: Vec<FaceAt>,
+        size: String,
+        thickness: String,
+    },
+    /// The first wall of a sheet metal part: a region of a sketch, `thickness` thick.
+    SheetMetal {
+        sketch: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        regions: Vec<[f64; 2]>,
+        thickness: String,
+        /// Where the neutral line of a bend is, from the inside, as a part of the thickness.
+        k: String,
+    },
+    /// A bend at the edge through `at`, and the wall after it. The bend goes to the side of the picked edge.
+    Flange {
+        at: [f64; 3],
+        length: String,
+        angle: String,
+        radius: String,
+    },
+    /// Two right angles: the wall steps over by `offset` and goes on.
+    Jog {
+        at: [f64; 3],
+        offset: String,
+        length: String,
+        radius: String,
     },
     /// From the top, all the way through.
     Hole {
@@ -459,7 +504,10 @@ impl Feature {
     /// Whether it is built from this sketch.
     pub fn uses(&self, id: &str) -> bool {
         match self {
-            Self::SketchExtrude { sketch, .. } | Self::Holes { sketch, .. } => sketch == id,
+            Self::SketchExtrude { sketch, .. }
+            | Self::Holes { sketch, .. }
+            | Self::Frame { sketch, .. }
+            | Self::SheetMetal { sketch, .. } => sketch == id,
             Self::Pattern { layout: Layout::Curve { sketch, .. }, .. } => sketch == id,
             Self::Boolean { tools, .. } => tools.iter().any(|t| t.features.iter().any(|f| f.uses(id))),
             Self::Script { made, .. } | Self::Join { features: made, .. } => made.iter().any(|f| f.uses(id)),
@@ -507,6 +555,20 @@ impl Feature {
         }
     }
 
+    /// Whether it is a frame or sheet metal, which versions before those do not know.
+    pub fn fabrication(&self) -> bool {
+        match self {
+            Self::Frame { .. }
+            | Self::EndCap { .. }
+            | Self::Gusset { .. }
+            | Self::SheetMetal { .. }
+            | Self::Flange { .. }
+            | Self::Jog { .. } => true,
+            Self::Script { made, .. } | Self::Join { features: made, .. } => made.iter().any(Self::fabrication),
+            _ => false,
+        }
+    }
+
     /// Whether older versions do not know it at all.
     pub fn finishing(&self) -> bool {
         match self {
@@ -540,6 +602,14 @@ impl Feature {
             Self::Split { .. } => "Split",
             Self::Derived { .. } => "Derived",
             Self::Hole { .. } => "Hole",
+            Self::Frame { .. } => "Frame",
+            Self::EndCap { .. } => "End cap",
+            Self::Gusset { .. } => "Gusset",
+            Self::SheetMetal { .. } => "Sheet metal",
+            // A bend that turns right back is a hem.
+            Self::Flange { angle, .. } if angle.trim() == "180" => "Hem",
+            Self::Flange { .. } => "Flange",
+            Self::Jog { .. } => "Jog",
             Self::Fillet { .. } => "Fillet",
             Self::Chamfer { .. } => "Chamfer",
             Self::Shell { .. } => "Shell",
@@ -971,6 +1041,25 @@ fn apply(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -
         let joined = joined.ok_or("the merged part is empty")?.moved([0, 1, 2].map(|i| from[i] - to[i]))?;
         return target.join(&joined);
     }
+    if let Feature::Frame { sketch, profile, size, wall, corner } = feature {
+        let drawn = scope.sketches.iter().find(|s| s.id == *sketch).ok_or("its sketch is no longer in the project")?;
+        let kind = match profile.as_str() {
+            "round" => 1.0,
+            "angle" => 2.0,
+            _ => 0.0,
+        };
+        let mut n = vec![kind, positive("size", size, v)?, positive("wall", wall, v)?, f64::from(corner == "butt")];
+        n.extend(drawn.frame().normal);
+        n.extend(drawn.lines().into_iter().flatten());
+        let new = Solid::geo("frame", &[], &n)?;
+        return merge(before, new, false);
+    }
+    if let Feature::SheetMetal { sketch, regions, thickness, .. } = feature {
+        let drawn = scope.sketches.iter().find(|s| s.id == *sketch).ok_or("its sketch is no longer in the project")?;
+        let t = positive("thickness", thickness, v)?;
+        let new = if regions.is_empty() { drawn.extrude(0.0, t)? } else { drawn.extrude_regions(regions, 0.0, t)? };
+        return merge(before, new, false);
+    }
     if let Feature::Derived { source } = feature {
         let solid = source.solid()?;
         return match before {
@@ -998,7 +1087,37 @@ fn apply(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -
         | Feature::Join { .. }
         | Feature::Copy { .. }
         | Feature::Derived { .. }
-        | Feature::Script { .. } => unreachable!(),
+        | Feature::Script { .. }
+        | Feature::Frame { .. }
+        | Feature::SheetMetal { .. } => unreachable!(),
+        Feature::EndCap { faces, thickness } => {
+            let picked = faces.iter().map(|f| s.sub(f.at, true)).collect::<Result<Vec<_>, _>>()?;
+            if picked.is_empty() {
+                return Err("pick the end faces".into());
+            }
+            let shapes: Vec<&Solid> = [s].into_iter().chain(&picked).collect();
+            Solid::geo("endcap", &shapes, &[positive("thickness", thickness, v)?])
+        }
+        Feature::Gusset { faces, size, thickness } => {
+            let [a, b] = faces.as_slice() else { return Err("pick two faces that make a corner".into()) };
+            let n = [positive("size", size, v)?, positive("thickness", thickness, v)?];
+            Solid::geo("gusset", &[s, &s.sub(a.at, true)?, &s.sub(b.at, true)?], &n)
+        }
+        Feature::Flange { at, length, angle, radius } => {
+            let n = [
+                at[0],
+                at[1],
+                at[2],
+                eval(length, v)?,
+                positive("angle", angle, v)?.to_radians(),
+                positive("radius", radius, v)?,
+            ];
+            Solid::geo("flange", &[s], &n)
+        }
+        Feature::Jog { at, offset, length, radius } => {
+            let n = [at[0], at[1], at[2], positive("offset", offset, v)?, eval(length, v)?, positive("radius", radius, v)?];
+            Solid::geo("jog", &[s], &n)
+        }
         Feature::Pattern { of, layout } => patterned(s, of, layout, scope, own),
         Feature::Transform { by } => s.transformed(&by.matrix(v)?),
         Feature::Boolean { op, tools, clearance } => combined(s, *op, tools, clearance.as_deref(), scope, own),
@@ -1170,6 +1289,30 @@ fn combined(s: &Solid, op: Combine, tools: &[Body], clearance: Option<&str>, sco
 }
 
 impl Part {
+    /// A sheet metal part laid flat, to cut or print before bending it.
+    pub fn flat<'a>(&self, scope: impl Into<Scope<'a>>) -> Result<Solid, String> {
+        let scope = scope.into();
+        let v = scope.variables;
+        let Some(first @ Feature::SheetMetal { k, .. }) = self.features.first() else {
+            return Err("only a sheet metal part can be laid flat".into());
+        };
+        let base = apply(None, first, scope, &Owner::of(self))?;
+        let mut n = vec![eval(k, v)?];
+        for (i, f) in self.features.iter().enumerate().skip(1) {
+            if self.suppressed.contains(&i) {
+                continue;
+            }
+            match f {
+                Feature::Flange { at, length, angle, radius } => {
+                    n.extend(at);
+                    n.extend([eval(length, v)?, eval(angle, v)?.to_radians(), eval(radius, v)?]);
+                }
+                _ => return Err(format!("the flat pattern cannot take the {} yet", f.label().to_lowercase())),
+            }
+        }
+        Solid::geo("unfold", &[&base], &n)
+    }
+
     pub fn build<'a>(&self, scope: impl Into<Scope<'a>>) -> Built {
         let mut built = Built::default();
         built.update(self, scope.into());

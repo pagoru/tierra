@@ -83,6 +83,12 @@ export type Feature =
   | Extrude
   | SketchExtrude
   | { kind: "hole"; x: Value; y: Value; diameter: Value }
+  | { kind: "frame"; sketch: string; profile: string; size: Value; wall: Value; corner: string }
+  | { kind: "endCap"; faces: FaceAt[]; thickness: Value }
+  | { kind: "gusset"; faces: FaceAt[]; size: Value; thickness: Value }
+  | { kind: "sheetMetal"; sketch: string; regions?: [number, number][]; thickness: Value; k: Value }
+  | { kind: "flange"; at: Point; length: Value; angle: Value; radius: Value }
+  | { kind: "jog"; at: Point; offset: Value; length: Value; radius: Value }
   | { kind: "fillet"; edges: Edges; radius: Value; points?: Point[]; faces?: FaceAt[] }
   | { kind: "chamfer"; edges: Edges; size: Value; points?: Point[]; faces?: FaceAt[] }
   | { kind: "shell"; open: "top" | "bottom"; thickness: Value; faces?: FaceAt[]; outward?: boolean; closed?: boolean }
@@ -283,7 +289,7 @@ export const api = {
   openVersion: (id: string, hash: string) => invoke<Snapshot>("open_version", { id, hash }),
   branch: (id: string, name: string) => invoke<Snapshot>("branch", { id, name }),
   branchFrom: (id: string, tag: string) => invoke<Snapshot>("branch_from", { id, tag }),
-  export: (id: string, part: string | null, format: "step" | "stl") => invoke<string>("export", { id, part, format }),
+  export: (id: string, part: string | null, format: "step" | "stl" | "flatStep" | "flatStl") => invoke<string>("export", { id, part, format }),
   materials: () => invoke<[string, number][]>("materials"),
   derived: (id: string, part: string, hash: string | null) => invoke<Feature>("derived", { id, part, hash }),
   sources: (id: string) => invoke<[Document, Tag[]]>("sources", { id }),

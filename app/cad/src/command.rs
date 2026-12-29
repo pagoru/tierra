@@ -288,6 +288,9 @@ impl Document {
             next.format = next.format.max(6);
         }
         if !next.references.is_empty() || !next.composites.is_empty() || next.parts.iter().any(|p| p.features.iter().any(newer)) {
+            next.format = next.format.max(7);
+        }
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::fabrication)) {
             next.format = FORMAT;
         }
         *self = next;
@@ -809,7 +812,10 @@ impl Document {
     /// Renames it where it is defined and in every typed value that uses it.
     fn rename_variable(&mut self, from: &str, to: &str) -> Result<(), String> {
         /// The fields that hold a number or a formula, and the lists and maps of them.
-        const TYPED: [&str; 19] = [
+        const TYPED: [&str; 22] = [
+            "length",
+            "wall",
+            "k",
             "x",
             "y",
             "w",

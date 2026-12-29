@@ -592,6 +592,8 @@ try {
   await until("half an inch in mm", () => project().parts.some((p) => p.at[0] === "12.7"));
   // The file is written before the window hears of it, and a change sent in between would be from an older one.
   await until("the window to catch up", () => js("return document.querySelector('.titlebar .location').innerText.includes(arguments[0])", git("rev-parse", "--short=7", "HEAD")));
+  // And the field draws the saved value a moment after that: typing before it would be overwritten.
+  await until("the field to catch up", () => js("return [...document.querySelectorAll('.field')].find((f) => f.firstChild.innerText === 'X')?.querySelector('input').value === '0.5'"));
   await field("X", "20 mm");
   await until("a typed unit", () => project().parts.some((p) => p.at[0] === "20"));
   console.log("ok: lengths are typed in the chosen unit and saved in mm");
@@ -685,6 +687,30 @@ try {
   same(project().bodies.map((b) => b.tool), ["helix", "offsetSurface"], "curves and surfaces are saved");
   await shot("bodies");
   console.log("ok: a helix and an offset surface");
+
+  await click('[aria-label="Design tools"] [aria-label="Sheet metal tools"]');
+  await click(".menu button", "Sheet metal");
+  await click(".side .item button", "Sketch 1");
+  const sheets = project().parts.length;
+  await click("button.primary", "Accept");
+  await until("a sheet metal part is saved", () => project().parts.length > sheets);
+  await find(".side .item", project().parts.at(-1).name);
+  same(project().parts.at(-1).features[0].kind, "sheetMetal", "a sheet metal part is saved");
+  // The window hears of the change a moment after the file is written.
+  await until("the window to catch up", () => js("return document.querySelector('.titlebar .location').innerText.includes(arguments[0])", git("rev-parse", "--short=7", "HEAD")));
+  await click('[aria-label="Design tools"] [aria-label="Frame tools"]');
+  await click(".menu button", "Frame");
+  await click(".side .item button", "Sketch 1");
+  const frames = project().parts.length;
+  await click("button.primary", "Accept");
+  await until("a frame is saved", () => project().parts.length > frames);
+  await find(".side .item", project().parts.at(-1).name);
+  same(project().parts.at(-1).features[0].kind, "frame", "a frame is saved");
+  // The window hears of the change a moment after the file is written.
+  await until("the window to catch up", () => js("return document.querySelector('.titlebar .location').innerText.includes(arguments[0])", git("rev-parse", "--short=7", "HEAD")));
+  await text("Cut list");
+  await shot("fabrication");
+  console.log("ok: sheet metal and a frame");
 
   console.log("all passed");
 } catch (e) {

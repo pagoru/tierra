@@ -4,7 +4,7 @@ import type { Act } from "./App";
 import { api, type Body, type Command, type Document, type Edges, type Extrude as Shaped, type FaceRef, type Feature, type Part, type Preview, type ProfileExtrude, type Reference, type Sketch as Drawing, type Snapshot, type Source, type View } from "./api";
 import { askText, menuFor, openMenu, type Item } from "./ContextMenu";
 import { Construct } from "./design/Construct";
-import { blankBody, complete, picking as withPick, TOOLS as BODY_TOOLS } from "./design/construct";
+import { blankBody, complete, FABRICATION, fabrication, picking as withPick, TOOLS as BODY_TOOLS } from "./design/construct";
 import { DepthArrow } from "./design/DepthArrow";
 import { DesignTools } from "./design/DesignTools";
 import { featureOf, ModifyPanel, Options, plain, TOOL_OF, TOOLS, type Kind, type Modify, type Picked, type Tool } from "./design/Modify";
@@ -27,6 +27,9 @@ import { View3D } from "./View3D";
 const COLORS = ["#e8a21c", "#6fa8d6", "#a5c261", "#b58ac9", "#e5786f", "#c9ccd1"];
 const EDGES: [Edges, string][] = [["vertical", "Vertical"], ["top", "Top"], ["bottom", "Bottom"], ["all", "All"]];
 
+type Fabricated = Extract<Feature, { kind: "frame" | "endCap" | "gusset" | "sheetMetal" | "flange" | "jog" }>;
+const NAMES = { frame: "Frame", endCap: "End cap", gusset: "Gusset", sheetMetal: "Sheet metal", flange: "Flange", jog: "Jog" };
+const fabricated = (f: Feature): f is Fabricated => f.kind in NAMES;
 
 const SIDES: [Side, string][] = [["isometric", "Isometric"], ["top", "Top"], ["bottom", "Bottom"], ["front", "Front"], ["back", "Back"], ["left", "Left"], ["right", "Right"]];
 const PALETTE: [string, string][] = [["#e8a21c", "Amber"], ["#6fa8d6", "Blue"], ["#a5c261", "Green"], ["#b58ac9", "Purple"], ["#e5786f", "Red"], ["#c9ccd1", "Gray"]];
@@ -42,6 +45,7 @@ function title(f: Feature) {
   if (f.kind === "extrude" || f.kind === "sketchExtrude") return f.cut ? "Cut" : "Extrude";
   if (f.kind === "profileExtrude") return f.op === "remove" ? "Cut" : f.op === "intersect" ? "Intersect" : "Extrude";
   if (f.kind === "join") return "Merge";
+  if (fabricated(f)) return f.kind === "flange" && f.angle === "180" ? "Hem" : NAMES[f.kind];
   return f.kind === "script" ? f.name : TOOLS[TOOL_OF[f.kind]].name;
 }
 
@@ -68,6 +72,10 @@ function summary(f: Feature, u: ReturnType<typeof units>) {
     case "moveFace": return f.by ? "Translate" : u.typed(f.distance);
     case "deleteFace": case "replaceFace": return picksOf(f);
     case "script": return f.file;
+    case "frame": return `${u.typed(f.size)} ${f.profile}`;
+    case "endCap": case "gusset": case "sheetMetal": return u.typed(f.thickness);
+    case "flange": return `${u.typed(f.length)}, ${f.angle}°`;
+    case "jog": return u.typed(f.offset);
     case "pattern": return f.layout.kind === "mirror" ? (f.of.length ? "Features" : "Part") : f.layout.kind;
     case "transform": return f.by.kind;
     case "copy": return "";
@@ -143,6 +151,20 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const [marked, setMarked] = useState<string>();
   const regions = useMemo(() => visible.flatMap(regionsOf), [visible]);
 
+  /** A point picked in the view, in the space of its part. */
+  const local = (s: Source) => {
+    const shift = open.parts.find((v) => v.id === s.of)?.at ?? [0, 0, 0];
+    return s.at!.map((v, i) => v - shift[i]) as [number, number, number];
+  };
+  /** The flat face of a part that a pick is on. */
+  const faceOf = (s: Source) => {
+    const mesh = open.parts.find((v) => v.id === s.of)?.mesh;
+    if (!mesh || !s.at) return undefined;
+    const at = local(s);
+    const distance = (f: (typeof mesh.faces)[number]) => Math.abs(f.normal.reduce((sum, n, i) => sum + n * at[i], 0) - f.offset);
+    const face = mesh.faces.filter((f) => f.flat && distance(f) < 1e-3)[0];
+    return face && { normal: face.normal, offset: face.offset, at };
+  };
   const extrude = setup && picks.length ? setup : undefined;
   const into = !!extrude && (extrude.op === "remove" || extrude.op === "intersect");
   const onFace = picks.some((p) => p.kind === "face" || !!sketches.find((k) => k.id === p.sketch)?.on);
@@ -162,7 +184,12 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     color: COLORS[document.parts.length % COLORS.length],
   };
   const added = modify && featureOf(modify);
-  const made: Command | undefined = body && complete(body) ? { do: body.id ? "setBody" : "addBody", body } : undefined;
+  const fab = body && FABRICATION.includes(body.tool) && complete(body) ? fabrication(body, (s) => local(s), (s) => faceOf(s)) : undefined;
+  const made: Command | undefined = !body || !complete(body) ? undefined
+    : !FABRICATION.includes(body.tool) ? { do: body.id ? "setBody" : "addBody", body }
+    : !fab ? undefined
+    : fab.part ? { do: "addFeature", part: fab.part, feature: fab.feature }
+    : { do: "addPart", name: `Part ${document.parts.length + 1}`, material: document.materials?.[0] ?? setting("parts.material"), color: COLORS[document.parts.length % COLORS.length], feature: fab.feature };
   const shaped = shape && commandOf(shape, open.parts, document.references ?? []);
   const wanted: Command | undefined = command ?? made ?? shaped ?? (added && modify?.part ? { do: "addFeature", part: modify.part, feature: added } : undefined);
   const asked = wanted ? JSON.stringify(wanted) : "";
@@ -245,6 +272,9 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const feed = (of: string, at?: Source["at"], what?: "face" | "edge") => {
     const spec = body && BODY_TOOLS[body.tool].picks?.[field];
     if (!body || !spec || of === body.id) return;
+    // A bend or a plate needs the very edge or face of a part.
+    if (FABRICATION.includes(body.tool) && spec.take !== "whole" && (!at || what !== spec.take || !document.parts.some((p) => p.id === of))) return;
+    if (FABRICATION.includes(body.tool) && spec.take === "whole" && !sketches.some((k) => k.id === of)) return;
     const whole = spec.take === "whole" || !at || (spec.take === "face" && what !== "face") || (spec.take === "edge" && what !== "edge");
     const next = withPick(body, field, whole ? { of } : { of, at, face: spec.take === "face" });
     setBody(next);
@@ -493,12 +523,12 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const ownItems = (of: Part): Item[] => {
     const ids = document.parts.map((p) => p.id);
     const failed = !!open.parts.find((v) => v.id === of.id)?.failure;
-    const save = (format: "step" | "stl") => () => void api.export(open.id, of.id, format).then((path) => onNote(`Saved to ${path}`), (e) => onError(String(e)));
+    const save = (format: "step" | "stl" | "flatStep" | "flatStl") => () => void api.export(open.id, of.id, format).then((path) => onNote(`Saved to ${path}`), (e) => onError(String(e)));
     return [
       { label: "Rename…", run: () => rename("Part name", of.name, (name) => ({ do: "renamePart", part: of.id, name })) },
       { label: "Material", sub: materials.map(([m]) => ({ label: m, checked: m === of.material, run: () => void act({ do: "setMaterial", part: of.id, material: m }) })) },
       { label: "Color", sub: PALETTE.map(([color, name]) => ({ label: name, checked: color === of.color, run: () => void act({ do: "setColor", part: of.id, color }) })) },
-      { label: "Export", disabled: failed, sub: [{ label: "STL", run: save("stl") }, { label: "STEP", run: save("step") }] },
+      { label: "Export", disabled: failed, sub: [{ label: "STL", run: save("stl") }, { label: "STEP", run: save("step") }, ...(of.features[0]?.kind === "sheetMetal" ? [{ label: "Flat pattern STL", run: save("flatStl") }, { label: "Flat pattern STEP", run: save("flatStep") }] : [])] },
       { label: "Zoom to", disabled: hidden.has(of.id), run: () => viewport.current?.zoomTo(of.id) },
       "-",
       { label: hidden.has(of.id) ? "Show" : "Hide", run: () => flip(of.id) },
@@ -1013,6 +1043,7 @@ function Inspector({ part, view, act, sketches, onShapes, onDraw, menu, wanted, 
               {i > 0 && <button title="Delete" aria-label={`Delete ${part.names?.[i] ?? title(f)}`} onClick={() => (setStep(undefined), void act({ do: "removeFeature", part: id, index: i }))}>{icons.close}</button>}
             </div>
             {failed && <p className="bad">{failed}</p>}
+            {step === i && fabricated(f) && <FabricatedForm feature={f} onChange={(feature) => void act({ do: "setFeature", part: id, index: i, feature })} />}
             {step === i && f.kind === "derived" && (
               <div className="form">
                 <button onClick={() => void api.derived(f.source.project, f.source.part, null).then((feature) => act({ do: "setFeature", part: id, index: i, feature }), (e) => onError(String(e)))}>Update from {f.source.project}</button>
@@ -1030,6 +1061,7 @@ function Inspector({ part, view, act, sketches, onShapes, onDraw, menu, wanted, 
           </div>
         );
       })}
+      {part.features.map((f, i) => f.kind === "frame" && <CutList key={i} feature={f} sketch={sketches.find((k) => k.id === f.sketch)} />)}
       {view.failure?.feature === null && <p className="bad">{view.failure.why}</p>}
       <div className="tools">
         {scripts.map((s) => <button key={s.file} onClick={() => (setStep(undefined), askScript(s.file, null))}>+ {s.name}</button>)}
@@ -1054,6 +1086,42 @@ function ProfileForm({ feature: f, sketches, onChange, onDraw }: { feature: Prof
       {check("Opposite direction", !!f.reverse, "reverse")}
       {sketches.filter((k) => f.profiles.some((p) => p.kind === "sketch" && p.sketch === k.id)).map((k) => <button key={k.id} onClick={() => onDraw(k)}>Edit {k.name}</button>)}
     </div>
+  );
+}
+
+const LENGTHS = { size: "Size", wall: "Wall", thickness: "Thickness", length: "Length", radius: "Bend radius", offset: "Offset", angle: "Bend angle (°)", k: "K factor" };
+
+function FabricatedForm({ feature: f, onChange }: { feature: Fabricated; onChange: (feature: Fabricated) => void }) {
+  return (
+    <div className="form">
+      {Object.entries(LENGTHS).map(([key, label]) => {
+        const value = (f as unknown as Record<string, unknown>)[key];
+        if (typeof value !== "string") return null;
+        const save = (next: string) => onChange({ ...f, [key]: next } as Fabricated);
+        return key === "angle" || key === "k" ? <Field key={key} label={label} value={value} onCommit={save} /> : <Length key={key} label={label} value={value} onCommit={save} />;
+      })}
+    </div>
+  );
+}
+
+/** The bars of a frame by length, measured along the middle of each. */
+function CutList({ feature: f, sketch }: { feature: Extract<Feature, { kind: "frame" }>; sketch?: Drawing }) {
+  const u = useUnits();
+  if (!sketch) return null;
+  const at = new Map(sketch.points.map((p) => [p.id, p]));
+  const rows = new Map<string, number>();
+  for (const e of sketch.entities) {
+    if (e.t !== "line" || e.cons) continue;
+    const a = at.get(e.a)!, b = at.get(e.b)!;
+    const length = u.round(String(Math.round(Math.hypot(b.x - a.x, b.y - a.y) * 100) / 100));
+    rows.set(length, (rows.get(length) ?? 0) + 1);
+  }
+  return (
+    <>
+      <h2 className="next">Cut list</h2>
+      {[...rows].map(([length, count]) => <Fact key={length} name={`${count} × ${u.typed(f.size)} ${f.profile}`} value={length} />)}
+      <p className="dim">Lengths are between the corners of the sketch.</p>
+    </>
   );
 }
 

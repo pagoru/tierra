@@ -1,6 +1,6 @@
 /** The tools over the model, after the Part Studio toolbar of Onshape. What is not built names its issue. */
 import { useState } from "react";
-import { CURVES, SURFACES, TOOLS } from "./construct";
+import { CURVES, FRAMES, SHEET, SURFACES, TOOLS } from "./construct";
 import type { Tool } from "./Modify";
 import { SHAPE_NAMES, type ShapeTool } from "./Shapes";
 
@@ -18,12 +18,13 @@ const TODO: ([string, string, string[]] | null)[] = [
   ["M3 13c0-6 4-10 10-10M3 13h.01M13 3h.01", "0033", ["Sweep", "Loft"]],
   ["M3 5l5-2 5 2-5 2zM3 8l5 2 5-2", "0034", ["Thicken", "Enclose", "Rib"]],
   null,
-  ["M2 4h8l4 4v4M2 4v8h12", "0045", ["Sheet metal", "Frames"]],
 ];
 
 const MENUS: [string, string, readonly string[]][] = [
   ["Surface tools", "M2 10c4-6 8 4 12-2", SURFACES],
   ["Curve tools", "M2 12C3 2 13 14 14 4", CURVES],
+  ["Frame tools", "M3 14V3h10v11", FRAMES],
+  ["Sheet metal tools", "M2 4h8l4 4v4M2 4v8h12", SHEET],
 ];
 
 /** The modeling tools in their groups: the tool, its title and icon. */
