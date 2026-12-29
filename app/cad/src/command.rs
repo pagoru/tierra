@@ -1,5 +1,6 @@
 //! Every change to a project. The window sends these, and scripts will use the same ones.
 
+use crate::body::{self, Body};
 use crate::model::{Built, Copied, Document, FORMAT, Failure, Feature, Op, Part, Profile, density};
 use crate::sketch::Sketch;
 use crate::steps::Area;
@@ -109,6 +110,16 @@ pub enum Command {
     RemoveSketch {
         sketch: String,
     },
+    AddBody {
+        body: Body,
+    },
+    /// The body with the same id takes its place.
+    SetBody {
+        body: Body,
+    },
+    RemoveBody {
+        body: String,
+    },
     SetVariable {
         name: String,
         value: String,
@@ -179,7 +190,7 @@ impl Document {
         // Older versions of Tierra would build these wrong, so they are told that it is newer.
         let new = |f: &Feature| matches!(f, Feature::ProfileExtrude { .. } | Feature::Join { .. });
         // Unsuppressing everything lets older versions open it again.
-        if next.format == FORMAT {
+        if next.format >= 4 {
             next.format = 1;
         }
         if next.sketches.iter().any(|s| s.on.is_some()) || next.parts.iter().any(|p| p.features.iter().any(new)) {
@@ -189,6 +200,9 @@ impl Document {
             next.format = next.format.max(3);
         }
         if next.parts.iter().any(|p| !p.suppressed.is_empty()) {
+            next.format = next.format.max(4);
+        }
+        if !next.bodies.is_empty() {
             next.format = FORMAT;
         }
         *self = next;
@@ -434,6 +448,33 @@ impl Document {
                 let i = self.sketches.iter().position(|s| s.id == sketch).ok_or("that sketch is no longer in the project")?;
                 format!("Delete {}", self.sketches.remove(i).name)
             }
+            Command::AddBody { mut body } => {
+                let kind = body::label(&body.tool)?;
+                let last = self.bodies.iter().filter_map(|b| b.id.strip_prefix('b')?.parse::<u64>().ok()).max();
+                body.id = format!("b{}", last.unwrap_or(0) + 1);
+                let number = self.bodies.iter().filter(|b| b.tool == body.tool).count() + 1;
+                body.name = named(&body.name).unwrap_or(format!("{kind} {number}"));
+                let message = format!("Add {}", body.name);
+                self.bodies.push(body);
+                self.check_bodies()?;
+                message
+            }
+            Command::SetBody { mut body } => {
+                body::label(&body.tool)?;
+                body.name = named(&body.name)?;
+                let i = self.bodies.iter().position(|b| b.id == body.id).ok_or("that body is no longer in the project")?;
+                let message = format!("Change {}", body.name);
+                self.bodies[i] = body;
+                self.check_bodies()?;
+                message
+            }
+            Command::RemoveBody { body } => {
+                let i = self.bodies.iter().position(|b| b.id == body).ok_or("that body is no longer in the project")?;
+                if let Some(user) = self.bodies.iter().find(|b| b.picks.iter().flatten().any(|s| s.of == body)) {
+                    return Err(format!("{} is made from it: delete that first", user.name));
+                }
+                format!("Delete {}", self.bodies.remove(i).name)
+            }
             Command::SetVariable { name, value } => {
                 if !is_name(&name) {
                     return Err(format!("“{name}” cannot be a variable: use letters, numbers and _"));
@@ -513,6 +554,11 @@ impl Document {
 
     fn check(&self, part: &Part, cache: &mut HashMap<String, Built>) -> Result<(), String> {
         self.failure(part, cache).map_or(Ok(()), |f| Err(f.why))
+    }
+
+    /// Every body has to build. One that a later change of a part breaks stays, and shows its error.
+    fn check_bodies(&self) -> Result<(), String> {
+        body::build(self).into_iter().find_map(|(_, shape)| shape.err()).map_or(Ok(()), Err)
     }
 
     fn next_id(&self) -> String {

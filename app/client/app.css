@@ -316,3 +316,7 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .project-form .warn { color: var(--cutout); }
 .chip { min-width: 0; padding: 0 5px; border: 1px solid var(--edge); border-radius: 5px; color: var(--dim); font-size: 11px; }
 .project .row .chip.cut { max-width: 60%; }
+.picks { cursor: pointer; }
+.picks.on { border-color: var(--link); }
+.points { display: flex; flex-direction: column; gap: 4px; }
+.points textarea { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: inherit; font: inherit; resize: vertical; }
