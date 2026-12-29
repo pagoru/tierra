@@ -529,6 +529,10 @@ fn printer_camera(address: String) -> Reply<Option<String>> {
     Printer::at(&address)?.camera()
 }
 
+/// A part built from other parts builds them on the way, and OpenCascade needs much stack of its own: the
+/// 2 MiB that threads get otherwise ran out, which crashed the app. Only what is used takes memory.
+const STACK: usize = 64 << 20;
+
 fn main() {
     // Before any thread is started: it changes the environment.
     #[cfg(target_os = "macos")]
@@ -536,6 +540,9 @@ fn main() {
     let preferences = Settings::find().expect("Tierra needs a home folder");
     let home = Home::find().expect("Tierra needs a home folder").sharing(preferences.folder().into());
     let sync = Syncing(Mutex::new(Sync::at(preferences.folder().into())));
+    // Where the commands run. Kept until the app ends.
+    let runtime = tokio::runtime::Builder::new_multi_thread().thread_stack_size(STACK).enable_all().build().expect("threads");
+    tauri::async_runtime::set(runtime.handle().clone());
     tauri::Builder::default()
         .manage(sync)
         .manage(App(Mutex::new(home)))

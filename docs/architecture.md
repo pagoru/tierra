@@ -6,6 +6,8 @@ The window never builds solids. It sends a command and shows the snapshot that c
 app/client (React, three.js) -> app/core (Tauri) -> app/cad (Rust) -> OpenCascade, git
 ```
 
+A crash inside OpenCascade (a bad address, or no stack left) is reported as an error of that step, by the guard in `occ.cpp`. Commands run on threads with 64 MiB of stack.
+
 On close, the window kills WebKit's web process: left to exit by itself, it can crash inside the NVIDIA driver.
 
 ## The core, `app/cad`
