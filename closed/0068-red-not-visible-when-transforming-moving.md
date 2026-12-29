@@ -1,12 +1,12 @@
 ---
 id: "0068"
 type: bug
-status: open
+status: done
 priority: p2
 area: cad
 summary: red not visible when transforming moving
 assignee: ""
-resolution: ""
+resolution: "PR #55"
 created: 2026-12-29
 ---
 
@@ -38,8 +38,8 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Works as described, with tests.
-- [ ] Docs updated.
+- [x] Works as described, with tests.
+- [x] Docs updated.
 
 ## Notes
 
