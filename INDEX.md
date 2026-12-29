@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0019
+Next id: 0020
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -22,3 +22,4 @@ Next id: 0019
 | 0016 | feature | done | p1 | cad | Assembly and motion scripts |
 | 0017 | bug | open | p0 | app | a way to modify the current issues |
 | 0018 | bug | open | p0 | app | point at it doesnt work on issues |
+| 0019 | feature | open | p1 | cad | Sketches |
