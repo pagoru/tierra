@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0054
+Next id: 0055
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -57,3 +57,4 @@ Next id: 0054
 | 0051 | bug | open | p2 | app | incorrect radius on preview card of project |
 | 0052 | feature | open | p2 | app | modify project properties |
 | 0053 | bug | open | p2 | app | crash on closing app |
+| 0054 | feature | open | p2 | app | materials |
