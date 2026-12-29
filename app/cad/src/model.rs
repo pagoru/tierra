@@ -1,5 +1,6 @@
 //! The recipe of a project (`tierra.json`), and how it becomes solids.
 
+use crate::sketch::Sketch;
 use crate::solid::{Edges, Mesh, Solid};
 use crate::value::{Variables, eval};
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,9 @@ pub struct Document {
     pub variables: Variables,
     #[serde(default)]
     pub parts: Vec<Part>,
+    /// Drawings on a plane. Parts extrude them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sketches: Vec<Sketch>,
     /// More of a part in the assembly. They follow the part's shape.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copies: Vec<Copied>,
@@ -59,6 +63,15 @@ pub enum Feature {
         from: String,
         depth: String,
         /// Takes material away instead of adding it.
+        #[serde(default)]
+        cut: bool,
+    },
+    /// The closed outlines of a sketch, pulled along its plane from `from` by `depth`.
+    SketchExtrude {
+        sketch: String,
+        #[serde(default = "zero")]
+        from: String,
+        depth: String,
         #[serde(default)]
         cut: bool,
     },
@@ -138,16 +151,44 @@ pub fn density(material: &str) -> Result<f64, String> {
 }
 
 impl Feature {
+    /// Whether it is built from this sketch.
+    pub fn uses(&self, id: &str) -> bool {
+        match self {
+            Self::SketchExtrude { sketch, .. } => sketch == id,
+            Self::Script { made, .. } => made.iter().any(|f| f.uses(id)),
+            _ => false,
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
-            Self::Extrude { cut: false, .. } => "Extrude",
-            Self::Extrude { cut: true, .. } => "Cut",
+            Self::Extrude { cut: false, .. } | Self::SketchExtrude { cut: false, .. } => "Extrude",
+            Self::Extrude { cut: true, .. } | Self::SketchExtrude { cut: true, .. } => "Cut",
             Self::Hole { .. } => "Hole",
             Self::Fillet { .. } => "Fillet",
             Self::Chamfer { .. } => "Chamfer",
             Self::Shell { .. } => "Shell",
             Self::Script { .. } => "Script",
         }
+    }
+}
+
+/// What features can use besides their own sizes.
+#[derive(Clone, Copy)]
+pub struct Scope<'a> {
+    pub variables: &'a Variables,
+    pub sketches: &'a [Sketch],
+}
+
+impl<'a> From<&'a Variables> for Scope<'a> {
+    fn from(variables: &'a Variables) -> Self {
+        Self { variables, sketches: &[] }
+    }
+}
+
+impl<'a> From<&'a Document> for Scope<'a> {
+    fn from(d: &'a Document) -> Self {
+        Self { variables: &d.variables, sketches: &d.sketches }
     }
 }
 
@@ -165,6 +206,8 @@ pub struct Failure {
 pub struct Built {
     steps: Vec<(Feature, Solid)>,
     variables: Variables,
+    /// The sketches that the steps were built from.
+    sketches: Vec<Sketch>,
     view: Option<(Part, View)>,
     pub failure: Option<Failure>,
 }
@@ -175,17 +218,21 @@ impl Built {
     }
 
     /// Builds what changed since the last time.
-    fn update(&mut self, part: &Part, v: &Variables) {
-        if self.variables != *v {
+    fn update(&mut self, part: &Part, scope: Scope) {
+        let v = scope.variables;
+        let used = |f: &Feature| scope.sketches.iter().filter(|s| f.uses(&s.id)).cloned().collect::<Vec<_>>();
+        let sketches: Vec<Sketch> = part.features.iter().flat_map(used).collect();
+        if self.variables != *v || self.sketches != sketches {
             self.steps.clear();
             self.view = None;
             self.variables = v.clone();
+            self.sketches = sketches;
         }
         let same = self.steps.iter().zip(&part.features).take_while(|(step, f)| step.0 == **f).count();
         self.steps.truncate(same);
         self.failure = None;
         for (i, feature) in part.features.iter().enumerate().skip(same) {
-            match apply(self.solid(), feature, v) {
+            match apply(self.solid(), feature, scope) {
                 Ok(next) => self.steps.push((feature.clone(), next)),
                 Err(why) => {
                     self.failure = Some(Failure { feature: Some(i), why });
@@ -247,36 +294,46 @@ fn extrusion(shapes: &[Shape], z: f64, depth: f64, v: &Variables) -> Result<Soli
     Ok(solid)
 }
 
-fn scripted(before: Option<&Solid>, made: &[Feature], v: &Variables) -> Result<Solid, String> {
+fn scripted(before: Option<&Solid>, made: &[Feature], scope: Scope) -> Result<Solid, String> {
     let mut built: Option<Solid> = None;
     for feature in made {
         if matches!(feature, Feature::Script { .. }) {
             return Err("a script cannot add another script".into());
         }
-        built = Some(apply(built.as_ref().or(before), feature, v)?);
+        built = Some(apply(built.as_ref().or(before), feature, scope)?);
     }
     built.ok_or("the script made nothing".into())
 }
 
-fn apply(before: Option<&Solid>, feature: &Feature, v: &Variables) -> Result<Solid, String> {
+fn merge(before: Option<&Solid>, new: Solid, cut: bool) -> Result<Solid, String> {
+    match (before, cut) {
+        (Some(s), true) => s.cut(&new),
+        (Some(s), false) => s.join(&new),
+        (None, false) => Ok(new),
+        (None, true) => Err("there is nothing to cut yet".into()),
+    }
+}
+
+fn apply(before: Option<&Solid>, feature: &Feature, scope: Scope) -> Result<Solid, String> {
+    let v = scope.variables;
     if let Feature::Script { made, error, .. } = feature {
         return match error {
             Some(why) => Err(why.clone()),
-            None => scripted(before, made, v),
+            None => scripted(before, made, scope),
         };
     }
     if let Feature::Extrude { shapes, from, depth, cut } = feature {
         let new = extrusion(shapes, eval(from, v)?, positive("depth", depth, v)?, v)?;
-        return match (before, cut) {
-            (Some(s), true) => s.cut(&new),
-            (Some(s), false) => s.join(&new),
-            (None, false) => Ok(new),
-            (None, true) => Err("there is nothing to cut yet".into()),
-        };
+        return merge(before, new, *cut);
+    }
+    if let Feature::SketchExtrude { sketch, from, depth, cut } = feature {
+        let drawn = scope.sketches.iter().find(|s| s.id == *sketch).ok_or("its sketch is no longer in the project")?;
+        let new = drawn.extrude(eval(from, v)?, positive("depth", depth, v)?)?;
+        return merge(before, new, *cut);
     }
     let s = before.ok_or("a part starts with an extrude")?;
     match feature {
-        Feature::Extrude { .. } | Feature::Script { .. } => unreachable!(),
+        Feature::Extrude { .. } | Feature::SketchExtrude { .. } | Feature::Script { .. } => unreachable!(),
         Feature::Hole { x, y, diameter } => {
             let b = s.bounds()?;
             let r = positive("diameter", diameter, v)? / 2.0;
@@ -294,9 +351,9 @@ fn apply(before: Option<&Solid>, feature: &Feature, v: &Variables) -> Result<Sol
 }
 
 impl Part {
-    pub fn build(&self, v: &Variables) -> Built {
+    pub fn build<'a>(&self, scope: impl Into<Scope<'a>>) -> Built {
         let mut built = Built::default();
-        built.update(self, v);
+        built.update(self, scope.into());
         built
     }
 
@@ -305,8 +362,8 @@ impl Part {
     }
 
     /// The finished solid, or why there is none. Never a half-built part.
-    pub fn finished(&self, v: &Variables) -> Result<Solid, String> {
-        let mut built = self.build(v);
+    pub fn finished<'a>(&self, scope: impl Into<Scope<'a>>) -> Result<Solid, String> {
+        let mut built = self.build(scope);
         match (built.steps.pop(), built.failure) {
             (_, Some(f)) => Err(format!("{}: {}", self.name, f.why)),
             (Some((_, s)), None) => Ok(s),
@@ -314,13 +371,15 @@ impl Part {
         }
     }
 
-    pub fn view(&self, v: &Variables) -> View {
-        self.view_again(&mut Built::default(), v)
+    pub fn view<'a>(&self, scope: impl Into<Scope<'a>>) -> View {
+        self.view_again(&mut Built::default(), scope)
     }
 
     /// Reuses what `built` has from the last time.
-    pub fn view_again(&self, built: &mut Built, v: &Variables) -> View {
-        built.update(self, v);
+    pub fn view_again<'a>(&self, built: &mut Built, scope: impl Into<Scope<'a>>) -> View {
+        let scope = scope.into();
+        let v = scope.variables;
+        built.update(self, scope);
         if let Some((part, view)) = &built.view
             && part == self
         {

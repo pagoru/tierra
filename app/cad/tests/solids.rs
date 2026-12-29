@@ -1,7 +1,9 @@
 //! Shapes against volumes worked out by hand.
 
 use std::f64::consts::PI;
-use tierra_cad::model::{Built, Feature, Part, Shape, Side};
+use tierra_cad::command::Command;
+use tierra_cad::model::{Built, Document, Feature, Part, Shape, Side};
+use tierra_cad::sketch::Sketch;
 use tierra_cad::solid::{Edges, Solid};
 use tierra_cad::value::Variables;
 
@@ -141,4 +143,83 @@ fn fifty_features() {
     // Reusing solids gives the same part as starting over.
     let again = time(&p, "the first one");
     near(again, p.finished(&v).unwrap().volume().unwrap());
+}
+
+fn drawn(plane: &str, entities: serde_json::Value, points: &[(f64, f64)]) -> Sketch {
+    let points: Vec<_> = points.iter().enumerate().map(|(i, p)| serde_json::json!({ "id": i + 1, "x": p.0, "y": p.1 })).collect();
+    serde_json::from_value(
+        serde_json::json!({ "id": "s1", "name": "Sketch 1", "plane": plane, "points": points, "entities": entities }),
+    )
+    .unwrap()
+}
+
+/// A 40 x 20 rectangle from lines, drawn in no particular direction.
+fn plate() -> serde_json::Value {
+    serde_json::json!([
+        { "t": "line", "id": 10, "a": 1, "b": 2 }, { "t": "line", "id": 11, "a": 3, "b": 2 },
+        { "t": "line", "id": 12, "a": 3, "b": 4 }, { "t": "line", "id": 13, "a": 1, "b": 4 },
+    ])
+}
+
+const CORNERS: [(f64, f64); 5] = [(0.0, 0.0), (40.0, 0.0), (40.0, 20.0), (0.0, 20.0), (20.0, 10.0)];
+
+#[test]
+fn a_sketch_extrudes_with_its_holes() {
+    let mut lines = plate();
+    lines.as_array_mut().unwrap().push(serde_json::json!({ "t": "circle", "id": 14, "c": 5, "r": 4.0 }));
+    for plane in ["top", "front", "right"] {
+        let solid = drawn(plane, lines.clone(), &CORNERS).extrude(0.0, 5.0).unwrap();
+        near(solid.volume().unwrap(), 5.0 * (800.0 - PI * 16.0));
+        let b = solid.bounds().unwrap();
+        let size = [b[3] - b[0], b[4] - b[1], b[5] - b[2]];
+        let want = match plane {
+            "top" => [40.0, 20.0, 5.0],
+            "front" => [40.0, 5.0, 20.0],
+            _ => [5.0, 40.0, 20.0],
+        };
+        for (got, want) in size.iter().zip(want) {
+            assert!((got - want).abs() < 1e-6, "{plane}: {size:?}");
+        }
+    }
+}
+
+#[test]
+fn arcs_and_ellipses_close_outlines() {
+    // A slot: two lines and two half circles.
+    let slot = serde_json::json!([
+        { "t": "line", "id": 10, "a": 1, "b": 2 }, { "t": "arc", "id": 11, "c": 5, "a": 2, "b": 3 },
+        { "t": "line", "id": 12, "a": 3, "b": 4 }, { "t": "arc", "id": 13, "c": 6, "a": 4, "b": 1 },
+    ]);
+    let points = [(0.0, -5.0), (30.0, -5.0), (30.0, 5.0), (0.0, 5.0), (30.0, 0.0), (0.0, 0.0)];
+    near(drawn("top", slot, &points).extrude(0.0, 2.0).unwrap().volume().unwrap(), 2.0 * (300.0 + PI * 25.0));
+    let oval = serde_json::json!([{ "t": "ellipse", "id": 10, "c": 1, "rx": 3.0, "ry": 8.0, "rot": 0.3 }]);
+    let v = drawn("top", oval, &[(0.0, 0.0)]).extrude(0.0, 1.0).unwrap().volume().unwrap();
+    assert!((v - PI * 24.0).abs() < 1e-5, "{v}");
+}
+
+#[test]
+fn a_sketch_that_cannot_be_extruded_says_why() {
+    let open = serde_json::json!([{ "t": "line", "id": 10, "a": 1, "b": 2 }]);
+    assert!(drawn("top", open, &CORNERS).extrude(0.0, 1.0).err().unwrap().contains("no closed outline"));
+    let mut branch = plate();
+    branch.as_array_mut().unwrap().push(serde_json::json!({ "t": "line", "id": 14, "a": 1, "b": 3 }));
+    assert!(drawn("top", branch, &CORNERS).extrude(0.0, 1.0).err().unwrap().contains("meet at one point"));
+}
+
+#[test]
+fn changing_a_sketch_changes_the_part() {
+    let mut d: Document = serde_json::from_value(serde_json::json!({ "format": 1, "name": "A" })).unwrap();
+    d.run(Command::AddSketch { sketch: drawn("top", plate(), &CORNERS) }).unwrap();
+    let feature = Feature::SketchExtrude { sketch: "s1".into(), from: s("0"), depth: s("3"), cut: false };
+    d.run(Command::AddPart { name: s("Plate"), material: s("PLA"), color: s("#112233"), feature }).unwrap();
+    let mut built = tierra_cad::model::Built::default();
+    near(d.parts[0].view_again(&mut built, &d).volume, 2400.0);
+    let mut wider = d.sketches[0].clone();
+    wider.points[1].x = 50.0;
+    wider.points[2].x = 50.0;
+    d.run(Command::SetSketch { sketch: wider.clone() }).unwrap();
+    near(d.parts[0].view_again(&mut built, &d).volume, 3000.0);
+    assert!(d.run(Command::RemoveSketch { sketch: s("s1") }).unwrap_err().contains("Plate"));
+    wider.entities.pop();
+    assert!(d.run(Command::SetSketch { sketch: wider }).unwrap_err().contains("no closed outline"));
 }

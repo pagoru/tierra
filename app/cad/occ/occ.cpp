@@ -1,6 +1,11 @@
 // The only C++ in Tierra: a thin layer over OpenCascade, called from src/solid.rs.
 // Every function that can fail returns null (or false) and leaves the reason in tc_error().
 #include <BRepAdaptor_Curve.hxx>
+#include <GC_MakeArcOfCircle.hxx>
+#include <Geom_BezierCurve.hxx>
+#include <Geom_TrimmedCurve.hxx>
+#include <TColgp_Array1OfPnt.hxx>
+#include <gp_Elips.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
@@ -174,6 +179,56 @@ TopoDS_Shape *tc_circle(double x, double y, double r, double z, double depth) {
   return guard<TopoDS_Shape *>(nullptr, [&] {
     const gp_Circ c(gp_Ax2(gp_Pnt(x, y, z), gp::DZ(), gp::DX()), r);
     return prism(BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(c)).Wire(), depth);
+  });
+}
+
+/** One closed outline, drawn flat and then stood on its plane: 0 top, 1 front, 2 right. See src/sketch.rs. */
+TopoDS_Shape *tc_profile(const double *data, size_t n, int plane, double z, double depth) {
+  return guard<TopoDS_Shape *>(nullptr, [&] {
+    BRepBuilderAPI_MakeWire wire;
+    for (size_t i = 0; i + 2 <= n;) {
+      const int kind = static_cast<int>(data[i]);
+      const size_t count = static_cast<size_t>(data[i + 1]);
+      const double *d = data + i + 2;
+      i += 2 + count;
+      if (i > n) fail("the outline is cut short");
+      const auto at = [&](int k) { return gp_Pnt(d[k], d[k + 1], z); };
+      if (kind == 0) {
+        wire.Add(BRepBuilderAPI_MakeEdge(at(0), at(2)));
+      } else if (kind == 1) {
+        GC_MakeArcOfCircle arc(at(0), at(2), at(4));
+        if (!arc.IsDone()) fail("an arc is flat");
+        wire.Add(BRepBuilderAPI_MakeEdge(arc.Value()));
+      } else if (kind == 2) {
+        wire.Add(BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(at(0), gp::DZ(), gp::DX()), d[2])));
+      } else if (kind == 3) {
+        double major = d[2], minor = d[3], turn = d[4];
+        if (minor > major) {
+          std::swap(major, minor);
+          turn += M_PI / 2;
+        }
+        const gp_Ax2 axis(at(0), gp::DZ(), gp_Dir(std::cos(turn), std::sin(turn), 0));
+        wire.Add(BRepBuilderAPI_MakeEdge(gp_Elips(axis, major, minor)));
+      } else {
+        TColgp_Array1OfPnt poles(1, static_cast<int>(count / 2));
+        for (int k = 0; k < poles.Length(); k++) poles.SetValue(k + 1, at(2 * k));
+        const Handle(Geom_BezierCurve) curve = new Geom_BezierCurve(poles);
+        wire.Add(BRepBuilderAPI_MakeEdge(curve));
+      }
+    }
+    if (!wire.IsDone()) fail("the outline is not closed");
+    BRepBuilderAPI_MakeFace face(wire.Wire(), Standard_True);
+    if (!face.IsDone()) fail("the outline does not make a face");
+    TopoDS_Shape shape = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, depth)).Shape();
+    if (plane != 0) {
+      gp_Trsf t;
+      // Front looks along +Y and right along -X: x is to the right and y is up, as drawn.
+      if (plane == 1) t.SetValues(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0);
+      else t.SetValues(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0);
+      shape = BRepBuilderAPI_Transform(shape, t, Standard_True).Shape();
+    }
+    // An outline that crosses itself does not pass the check.
+    return keep(shape);
   });
 }
 

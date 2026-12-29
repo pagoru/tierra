@@ -11,6 +11,7 @@ unsafe extern "C" {
     fn tc_free(s: Raw);
     fn tc_rect(x: f64, y: f64, w: f64, h: f64, r: f64, z: f64, depth: f64) -> Raw;
     fn tc_circle(x: f64, y: f64, r: f64, z: f64, depth: f64) -> Raw;
+    fn tc_profile(data: *const f64, n: usize, plane: i32, z: f64, depth: f64) -> Raw;
     fn tc_boolean(a: Raw, b: Raw, cut: bool) -> Raw;
     fn tc_round(s: Raw, group: i32, size: f64, chamfer: bool) -> Raw;
     fn tc_shell(s: Raw, open_top: bool, thickness: f64) -> Raw;
@@ -81,6 +82,11 @@ impl Solid {
 
     pub fn circle(x: f64, y: f64, r: f64, z: f64, depth: f64) -> Result<Self, String> {
         made(unsafe { tc_circle(x, y, r, z, depth) })
+    }
+
+    /// One closed outline of a sketch, encoded as in occ.cpp.
+    pub fn profile(data: &[f64], plane: i32, z: f64, depth: f64) -> Result<Self, String> {
+        made(unsafe { tc_profile(data.as_ptr(), data.len(), plane, z, depth) })
     }
 
     pub fn join(&self, other: &Self) -> Result<Self, String> {

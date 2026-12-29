@@ -213,6 +213,7 @@ impl Home {
             description: String::new(),
             variables: Default::default(),
             parts: vec![],
+            sketches: Vec::new(),
             copies: Vec::new(),
         };
         document.run(Command::Describe { name: name.into(), description: description.into() })?;
@@ -265,14 +266,14 @@ impl Home {
             *open = (id.into(), HashMap::new());
         }
         open.1.retain(|part, _| document.parts.iter().any(|p| p.id == *part));
-        let mut view = |p: &crate::model::Part| p.view_again(open.1.entry(p.id.clone()).or_default(), &document.variables);
+        let mut view = |p: &crate::model::Part| p.view_again(open.1.entry(p.id.clone()).or_default(), document);
         document.parts.iter().map(&mut view).collect()
     }
 
     /// Only the shapes, for the pictures on the welcome screen.
     pub fn preview(&self, id: &str) -> Result<(Document, Vec<View>), String> {
         let document = read(&self.dir(id)?)?;
-        let views = document.parts.iter().map(|p| p.view(&document.variables)).collect();
+        let views = document.parts.iter().map(|p| p.view(&document)).collect();
         Ok((document, views))
     }
 
@@ -494,7 +495,8 @@ impl Home {
             if format == Format::Stl {
                 return Err("STL holds one part at a time".into());
             }
-            let solids = document.parts.iter().map(|p| p.finished(v)?.moved(p.place(v)?)).collect::<Result<Vec<_>, _>>()?;
+            let solids =
+                document.parts.iter().map(|p| p.finished(&document)?.moved(p.place(v)?)).collect::<Result<Vec<_>, _>>()?;
             if solids.is_empty() {
                 return Err("the project has no parts yet".into());
             }
@@ -503,7 +505,7 @@ impl Home {
             return Ok(path);
         };
         let part = document.parts.iter().find(|p| p.id == part).ok_or("that part is no longer in the project")?;
-        let solid = part.finished(v)?;
+        let solid = part.finished(&document)?;
         // The id keeps two parts with the same name apart.
         let name = format!("{}-{}-{version}", slug(&part.name), part.id);
         match format {

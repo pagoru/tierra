@@ -66,6 +66,10 @@ const field = async (label, value, nth = 0) => {
     js("return [...document.querySelectorAll('.field')].filter((f) => f.firstChild.innerText === arguments[0])[arguments[1]]?.querySelector('input') ?? null", label, nth));
   await type(input, value + "\uE007");
 };
+const hover = ([x, y]) =>
+  on("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", duration: 40, x, y }] }] });
+const keys = (value) =>
+  on("POST", "/actions", { actions: [{ type: "key", id: "keys", actions: [...value].flatMap((v) => [{ type: "keyDown", value: v }, { type: "keyUp", value: v }]) }] });
 const drag = (a, b) =>
   on("POST", "/actions", {
     actions: [{
@@ -100,16 +104,25 @@ try {
   await text("New project");
   await type(await find(".new input"), "Z axis");
   await click(".new button.primary");
-  await text("Your parts show up here");
+  await text("Your sketches and parts show up here");
   same(git("log", "--format=%s"), "Create the project", "a new project is a git repo");
 
-  await click(".side button", "New part");
-  const middle = await js("const b = document.querySelector('.sketch svg').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map(Math.round)");
-  await drag([middle[0] - 200, middle[1] - 120], [middle[0] + 200, middle[1] + 120]);
-  await text("Corner radius");
-  for (const [label, value] of [["Width", "90"], ["Height", "40"], ["Corner radius", "4"], ["Center X", "0"], ["Center Y", "0"], ["Depth", "14"]]) await field(label, value);
+  await click(".side button", "Sketch");
+  await click(".side.right button", "Top plane");
+  await click('[aria-label="Corner rectangle"]');
+  const middle = await js("const b = document.querySelector('.board').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map(Math.round)");
+  // Both corners by typing: X and Y, then width and height.
+  await hover(middle);
+  await keys("-45\uE004-20\uE007");
+  await hover([middle[0] + 200, middle[1] - 80]);
+  await keys("90\uE00440\uE007");
+  await text("4 curves, 4 constraints, 1 closed outlines");
+  same(await js("return [...document.querySelectorAll('.sketching .side .field input')].map((i) => i.value)"), ["90", "40"], "typed sizes become dimensions");
   await shot("sketch");
   await click("button", "Finish sketch");
+  await text("Add Sketch 1");
+  await field("Depth", "14");
+  await click("button.primary", "Extrude");
   await text("Mass, solid");
   for (const x of ["-25", "25"]) {
     await click(".tools button", "Hole");
@@ -118,8 +131,8 @@ try {
     await click("button.primary", "Add hole");
     await gone("Cancel");
   }
-  // 14 * (90 * 40 - (4 - pi) * 16 - 2 * pi * 7.6^2)
-  await text((14 * (3600 - (4 - Math.PI) * 16 - 2 * Math.PI * 57.76)).toLocaleString("en-US", { maximumFractionDigits: 3 }));
+  // 14 * (90 * 40 - 2 * pi * 7.6^2)
+  await text((14 * (3600 - 2 * Math.PI * 57.76)).toLocaleString("en-US", { maximumFractionDigits: 3 }));
   same(project().parts[0].features.length, 3, "a drawn plate with two holes has the volume worked out by hand");
   await click(".tools button", "Fillet");
   await field("Radius", "50");
@@ -151,7 +164,7 @@ try {
   await text("design changes [");
   same(project().parts, [], "a click on a step goes there");
   await click(".strip button", "Rename Part 1");
-  await text("Go forward 4 design changes");
+  await text("Go forward 5 design changes");
   same(project().parts[0].at, ["12", "0", "0"], "the assembly keeps its own changes");
   await click("[role=tab]", "Assembly");
   await press("Roll back");

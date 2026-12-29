@@ -11,7 +11,7 @@ const grouped = (value: number, digits: number) => value.toLocaleString("en-US",
 const plain = (text: string) => /^-?(\d+\.?\d*|\.\d+)$/.test(text);
 
 /** "1/2" or "40 + 2": undefined for anything else. The window's security rules do not allow `Function`. */
-function arithmetic(text: string): number | undefined {
+export function arithmetic(text: string): number | undefined {
   const tokens = text.match(/\d+\.?\d*|\.\d+|\S/g) ?? [];
   let at = 0;
   const single = (): number => {
@@ -73,6 +73,8 @@ export function units(used: Values) {
 
   return {
     unit,
+    /** How many mm one of the unit is. */
+    factor,
     show,
     read,
     circle,

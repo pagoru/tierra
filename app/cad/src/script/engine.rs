@@ -162,7 +162,7 @@ fn state(document: &Document) -> String {
         .parts
         .iter()
         .map(|p| {
-            let built = p.build(&document.variables);
+            let built = p.build(document);
             let solid = built.solid();
             let at = p.place(&document.variables).unwrap_or_default();
             let volume = solid.and_then(|s| s.volume().ok()).unwrap_or(0.0);
