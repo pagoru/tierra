@@ -13,7 +13,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: canary
+  # Per branch, so a manual build of a branch does not cancel the one of master.
+  group: canary-${{ github.ref }}
   cancel-in-progress: true
 
 env:
