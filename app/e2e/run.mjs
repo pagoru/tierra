@@ -486,6 +486,20 @@ try {
     await click("button.primary", "Accept");
     await done(message);
   };
+  // M puts arrows on the picked part: drag one, type a turn, and it is one step.
+  await click(".side .item button", "Wide carriage");
+  await keys("m");
+  const tip = await until("the arrows", () => js("const c = document.querySelector('.triad [aria-label=\\'Move along Z\\']'); if (!c) return null; const b = c.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map(Math.round)"));
+  await drag(tip, [tip[0] + 30, tip[1] - 40]);
+  await until("the drag", () => js("return !!document.querySelector('.moving input') && [...document.querySelectorAll('.moving input')].some((i) => i.value !== '0')"));
+  await field("Turn Z (°)", "90");
+  await until("the preview", () => js("return [...document.querySelectorAll('.side.right button.primary')].some((b) => !b.disabled)"));
+  await shot("move");
+  await accept("Transform Wide carriage");
+  const moved = project().parts[0].features.at(-1).by;
+  same([moved.kind, moved.rz, [moved.x, moved.y, moved.z].some((v) => v !== "0")], ["free", "90", true], "a part is dragged and turned with the arrows");
+  await click('.side.right [aria-label^="Delete Transform"]');
+  await done("Delete the transform of Wide carriage");
   await tool("Plane", "Plane");
   await shot("plane");
   await accept("Add Plane 1");

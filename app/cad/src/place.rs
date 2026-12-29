@@ -65,6 +65,18 @@ pub enum Move {
     Mirror {
         plane: PlaneRef,
     },
+    /// What the arrows and rings on a part do: turns about `about`, then a shift. `about` is where the
+    /// parts are seen, so it is moved into the space of each part when the step is made.
+    Free {
+        x: String,
+        y: String,
+        z: String,
+        /// Degrees about X, then Y, then Z.
+        rx: String,
+        ry: String,
+        rz: String,
+        about: P,
+    },
     /// From one point to another, as between two mate connectors.
     Points {
         from: P,
@@ -112,6 +124,17 @@ pub enum Layout {
     Mirror {
         plane: PlaneRef,
     },
+}
+
+impl Move {
+    /// The same move in the space of a part that stands at `at`.
+    pub fn seen_from(&self, at: P) -> Self {
+        let mut own = self.clone();
+        if let Self::Free { about, .. } = &mut own {
+            *about = [0, 1, 2].map(|i| about[i] - at[i]);
+        }
+        own
+    }
 }
 
 fn unit(v: P) -> Result<P, String> {
@@ -162,6 +185,18 @@ impl Move {
             Self::Along { axis, distance } => {
                 let (d, by) = (axis.line()?.1, eval(distance, v)?);
                 about(SAME, [0.0; 3], d.map(|c| c * by))
+            }
+            Self::Free { x, y, z, rx, ry, rz, about: at } => {
+                let mut turned = SAME;
+                for (axis, angle) in [(0, rx), (1, ry), (2, rz)] {
+                    let (sin, cos) = eval(angle, v)?.to_radians().sin_cos();
+                    let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+                    // Turns the two rows across the axis.
+                    let (u, w) = (turned[a], turned[b]);
+                    turned[a] = [0, 1, 2].map(|c| cos * u[c] - sin * w[c]);
+                    turned[b] = [0, 1, 2].map(|c| sin * u[c] + cos * w[c]);
+                }
+                about(turned, *at, [eval(x, v)?, eval(y, v)?, eval(z, v)?])
             }
             Self::Rotate { axis, angle } => {
                 let (at, [x, y, z]) = axis.line()?;
