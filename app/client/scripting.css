@@ -1,0 +1,22 @@
+.scripting { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; }
+.scripting .bar { flex: none; padding: 6px 10px; }
+.scripting .editor { flex: 1; min-height: 0; user-select: text; -webkit-user-select: text; cursor: text; }
+.scripting .editor .cm-editor { height: 100%; }
+.scripting .status { display: flex; flex: none; align-items: center; gap: 12px; padding: 2px 10px; border-top: 1px solid var(--border); color: var(--dim); font-size: 12px; }
+.scripting .status button { min-height: 0; padding: 0 6px; }
+.scripting .problems { flex: none; max-height: 140px; overflow: auto; padding: 4px; border-top: 1px solid var(--border); }
+.scripting .problems button { width: 100%; justify-content: flex-start; gap: 10px; min-height: 24px; font-size: 12px; text-align: left; }
+.scripting .problems b { flex: none; color: var(--bad); }
+.scripting .problems b.use { color: var(--link); }
+.side .kinds { display: flex; flex-wrap: wrap; gap: 4px; }
+.side .kinds button { min-height: 24px; padding: 1px 8px; border-color: var(--border); }
+.outline button { width: 100%; justify-content: flex-start; gap: 8px; min-height: 24px; font: 12px var(--font-code); }
+.outline i { flex: none; width: 16px; height: 16px; border-radius: 5px; font: 700 10px/16px var(--font-ui); font-style: normal; text-align: center; background: color-mix(in srgb, var(--icon-react) 22%, transparent); color: var(--icon-react); }
+.outline i.method, .outline i.function { background: color-mix(in srgb, var(--icon-orange) 22%, transparent); color: var(--icon-orange); }
+.outline i.property { background: color-mix(in srgb, var(--icon-purple) 22%, transparent); color: var(--icon-purple); }
+.side.calls > button { display: block; text-align: left; padding: 4px 8px; }
+.calls code { font: 12px var(--font-code); color: var(--syn-function); }
+.calls small { display: block; white-space: normal; }
+.rename { position: fixed; z-index: 30; padding: 6px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--raised); box-shadow: 0 8px 24px #0008; }
+/* Tierra's project letter has this class too. */
+.cm-type-info .badge { display: inline-block; width: auto; height: auto; }
