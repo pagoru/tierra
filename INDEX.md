@@ -11,7 +11,7 @@ Next id: 0055
 | 0005 | feature | done | p2 | cad | Materials and variables |
 | 0006 | feature | open | p2 | print | Send G-code to the Prusa Mini through Moonraker |
 | 0007 | feature | done | p1 | app | First usable version of the app |
-| 0008 | feature | open | p2 | geometry | Rebuild a 50-feature part in under 200 ms |
+| 0008 | feature | done | p2 | geometry | Rebuild a 50-feature part in under 200 ms |
 | 0009 | feature | done | p1 | app | Release Tierra for Linux like Brisa |
 | 0010 | feature | done | p1 | cad | Run TypeScript actions from script menus |
 | 0011 | feature | done | p1 | app | Give each tab its own history, with rollback, forward and versions |
