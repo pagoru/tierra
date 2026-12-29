@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0023
+Next id: 0024
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -26,3 +26,4 @@ Next id: 0023
 | 0020 | feature | done | p2 | app | images on issues |
 | 0021 | feature | done | p1 | cad | setting to define the system |
 | 0022 | feature | open | p2 | cad | select polygon to extrude |
+| 0023 | bug | open | p0 | cad | somehow after finishing a second sketch, screen is blank |
