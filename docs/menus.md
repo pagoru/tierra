@@ -23,3 +23,7 @@ A right **drag** still turns the view: the menu opens only if the pointer did no
 ## Inside
 
 `app/client/ContextMenu.tsx` draws one menu at a time: `openMenu(at, items)`, or `menuFor(items)` as an `onContextMenu`. It also asks for a name (`askText`) or a yes (`askYes`).
+
+## Dialogs
+
+Dialogs and Settings close on Esc or a press outside, and what was typed and not saved is dropped. In Filament's spool form, that goes back to the shelf. With Settings to the side (**See on app**), a press outside works on the app and Settings stays.
