@@ -1,12 +1,12 @@
 ---
 id: "0056"
 type: feature
-status: open
+status: done
 priority: p2
 area: cad
 summary: IDE improvements from brisa
 assignee: ""
-resolution: ""
+resolution: "PR #48"
 created: 2026-12-29
 ---
 

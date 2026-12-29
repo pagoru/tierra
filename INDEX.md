@@ -59,7 +59,7 @@ Next id: 0062
 | 0053 | bug | done | p2 | app | crash on closing app |
 | 0054 | feature | done | p2 | app | materials |
 | 0055 | feature | open | p2 | cad | on adding when extruding |
-| 0056 | feature | open | p2 | cad | IDE improvements from brisa |
+| 0056 | feature | done | p2 | cad | IDE improvements from brisa |
 | 0057 | bug | done | p2 | app | filament dialog small |
 | 0058 | bug | done | p2 | cad | selecting parts |
 | 0059 | feature | open | p2 | cad | grouping |
