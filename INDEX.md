@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0071
+Next id: 0072
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -74,3 +74,4 @@ Next id: 0071
 | 0068 | bug | done | p2 | cad | red not visible when transforming moving |
 | 0069 | feature | done | p2 | cad | selectors improvements and other options |
 | 0070 | bug | done | p1 | cad | sketching windo |
+| 0071 | bug | open | p2 | app | tilt shift error |
