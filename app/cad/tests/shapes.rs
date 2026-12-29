@@ -33,8 +33,11 @@ fn near(got: f64, want: f64) {
 #[test]
 fn a_hole_repeats_along_two_directions_and_around() {
     let mut d = block();
-    run(&mut d, json!({ "do": "addFeature", "part": "p1", "feature": { "kind": "hole", "x": "-15", "y": "-5", "diameter": "4" } }))
-        .unwrap();
+    run(
+        &mut d,
+        json!({ "do": "addFeature", "part": "p1", "feature": { "kind": "hole", "x": "-15", "y": "-5", "diameter": "4" } }),
+    )
+    .unwrap();
     let first = json!({ "axis": { "kind": "x" }, "distance": "10", "count": "4" });
     let second = json!({ "axis": { "kind": "y" }, "distance": "10", "count": "2" });
     let layout = json!({ "kind": "linear", "first": first, "second": second });
@@ -96,7 +99,8 @@ fn booleans_use_up_their_tools_unless_kept() {
 #[test]
 fn split_and_transform() {
     let mut d = block();
-    run(&mut d, json!({ "do": "split", "parts": ["p1"], "plane": { "kind": "face", "normal": [1, 0, 0], "offset": 10 } })).unwrap();
+    run(&mut d, json!({ "do": "split", "parts": ["p1"], "plane": { "kind": "face", "normal": [1, 0, 0], "offset": 10 } }))
+        .unwrap();
     assert_eq!(d.parts.len(), 2);
     near(volume(&d, 0), 2000.0);
     near(volume(&d, 1), 6000.0);

@@ -409,6 +409,23 @@ try {
   await text("1 edge");
   await until("the fillet", () => git("log", "-1", "--format=%s") === "Add a fillet to Wide carriage");
   same(project().parts[0].features.at(-1).points?.length, 1, "a picked edge is filleted");
+  // A mirrored copy as a part of its own, then deleted again.
+  const parts = project().parts.length;
+  await click('[aria-label="More Linear pattern tools"]');
+  await click('[aria-label="Design tools"] .menu button', "Mirror");
+  await click(".side.right .seg button", "New parts");
+  await until("the preview", () => js("return [...document.querySelectorAll('.side.right button.primary')].some((b) => !b.disabled)"));
+  await shot("mirror");
+  await click("button.primary", "Accept");
+  await until("the mirror", () => git("log", "-1", "--format=%s") === "Mirror Wide carriage");
+  same([project().parts.length, project().parts.at(-1).features[0].kind], [parts + 1, "copy"], "a mirrored part is added and follows its source");
+  await click(".side .item button", "Wide carriage 2");
+  await click('[aria-label="More Boolean tools"]');
+  await click('[aria-label="Design tools"] .menu button', "Delete part");
+  await click("button.primary", "Accept");
+  await until("the delete", () => git("log", "-1", "--format=%s") === "Delete Wide carriage 2");
+  same(project().parts.length, parts, "the part is gone");
+  console.log("ok: Delete part removes it");
   same(git("status", "--porcelain"), "", "the repo is clean at the end");
   await click(".titlebar .dropdown button", "Z axis");
   await shot("project-menu");

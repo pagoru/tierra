@@ -39,7 +39,29 @@ export type FaceRef = { part: string; normal: Point; offset: number; at: Point }
 export type Profile = { kind: "sketch"; sketch: string; regions?: [number, number][] } | { kind: "face"; face: FaceRef };
 export type ProfileExtrude = { kind: "profileExtrude"; profiles: Profile[]; op: Op; depth: Value; reverse?: boolean; through?: boolean };
 
+export type PlaneRef = { kind: "top" | "front" | "right" } | { kind: "face"; normal: Point; offset: number };
+export type AxisRef = { kind: "x" | "y" | "z" } | { kind: "line"; at: Point; dir: Point };
+export type Move =
+  | { kind: "translate"; x: Value; y: Value; z: Value }
+  | { kind: "along"; axis: AxisRef; distance: Value }
+  | { kind: "rotate"; axis: AxisRef; angle: Value }
+  | { kind: "scale"; x: Value; y: Value; z: Value; about: Point }
+  | { kind: "mirror"; plane: PlaneRef }
+  | { kind: "points"; from: Point; to: Point };
+export type Direction = { axis: AxisRef; distance: Value; count: Value };
+export type Layout =
+  | { kind: "linear"; first: Direction; second?: Direction; centered: boolean }
+  | { kind: "circular"; axis: AxisRef; angle: Value; count: Value; equal: boolean; centered: boolean }
+  | { kind: "curve"; sketch: string; count: Value; spacing?: Value; tangent: boolean }
+  | { kind: "mirror"; plane: PlaneRef };
+export type Combine = "union" | "subtract" | "intersect";
+
 export type Feature =
+  | { kind: "pattern"; of: number[]; layout: Layout }
+  | { kind: "transform"; by: Move }
+  | { kind: "copy"; part: string; moves?: Move[] }
+  | { kind: "boolean"; op: Combine; tools: { part: string; at: Triple; features?: Feature[] }[]; clearance?: Value }
+  | { kind: "split"; plane: PlaneRef; back: boolean }
   | ProfileExtrude
   | { kind: "join"; part: string; at: Triple; features: Feature[] }
   | Extrude
@@ -121,6 +143,11 @@ export type Snapshot = {
 };
 
 export type Command =
+  | { do: "pattern"; parts: string[]; of: number[]; layout: Layout; separate: boolean }
+  | { do: "transform"; parts: string[]; by: Move; copy: boolean }
+  | { do: "boolean"; op: Combine; tools: string[]; targets: string[]; clearance?: Value; keep: boolean }
+  | { do: "split"; parts: string[]; plane: PlaneRef; keep?: "front" | "back" }
+  | { do: "deleteParts"; parts: string[] }
   | { do: "describe"; name: string; description: string }
   | { do: "addPart"; name: string; material: string; color: string; feature: Feature }
   | { do: "removePart"; part: string }

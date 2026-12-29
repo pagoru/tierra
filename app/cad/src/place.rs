@@ -15,7 +15,10 @@ pub enum PlaneRef {
     Front,
     Right,
     /// A flat face: the way it looks and how far along that it is.
-    Face { normal: P, offset: f64 },
+    Face {
+        normal: P,
+        offset: f64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -25,20 +28,43 @@ pub enum AxisRef {
     Y,
     Z,
     /// A picked straight edge, or the middle of a circle and the way it looks.
-    Line { at: P, dir: P },
+    Line {
+        at: P,
+        dir: P,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Move {
-    Translate { x: String, y: String, z: String },
-    Along { axis: AxisRef, distance: String },
+    Translate {
+        x: String,
+        y: String,
+        z: String,
+    },
+    Along {
+        axis: AxisRef,
+        distance: String,
+    },
     /// Degrees.
-    Rotate { axis: AxisRef, angle: String },
-    Scale { x: String, y: String, z: String, about: P },
-    Mirror { plane: PlaneRef },
+    Rotate {
+        axis: AxisRef,
+        angle: String,
+    },
+    Scale {
+        x: String,
+        y: String,
+        z: String,
+        about: P,
+    },
+    Mirror {
+        plane: PlaneRef,
+    },
     /// From one point to another, as between two mate connectors.
-    Points { from: P, to: P },
+    Points {
+        from: P,
+        to: P,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

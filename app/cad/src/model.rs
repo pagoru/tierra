@@ -100,9 +100,17 @@ pub enum Feature {
         through: bool,
     },
     /// Another part that an extrude merged into this one.
-    Join { part: String, at: [String; 3], features: Vec<Feature> },
+    Join {
+        part: String,
+        at: [String; 3],
+        features: Vec<Feature>,
+    },
     /// From the top, all the way through.
-    Hole { x: String, y: String, diameter: String },
+    Hole {
+        x: String,
+        y: String,
+        diameter: String,
+    },
     /// `points` (one on each picked edge) and `faces` (all their edges) replace `edges` when there are any.
     Fillet {
         edges: Edges,
@@ -133,7 +141,9 @@ pub enum Feature {
         of: Vec<usize>,
         layout: Layout,
     },
-    Transform { by: Move },
+    Transform {
+        by: Move,
+    },
     /// Another part as it is, moved. It follows that part.
     Copy {
         part: String,
@@ -770,14 +780,7 @@ fn patterned(s: &Solid, of: &[usize], layout: &Layout, scope: Scope, own: &Owner
     Ok(out)
 }
 
-fn combined(
-    s: &Solid,
-    op: Combine,
-    tools: &[Body],
-    clearance: Option<&str>,
-    scope: Scope,
-    own: &Owner,
-) -> Result<Solid, String> {
+fn combined(s: &Solid, op: Combine, tools: &[Body], clearance: Option<&str>, scope: Scope, own: &Owner) -> Result<Solid, String> {
     let v = scope.variables;
     let to = point(&own.at, v)?;
     let mut out = s.moved([0.0; 3])?;
@@ -785,8 +788,12 @@ fn combined(
         let (solid, from) = if body.features.is_empty() {
             other(&body.part, scope, own)?
         } else {
-            let inner =
-                Owner { id: body.part.clone(), at: body.at.clone(), waiting: own.waiting.clone(), features: body.features.clone() };
+            let inner = Owner {
+                id: body.part.clone(),
+                at: body.at.clone(),
+                waiting: own.waiting.clone(),
+                features: body.features.clone(),
+            };
             let mut built: Option<Solid> = None;
             for f in &body.features {
                 built = Some(apply(built.as_ref(), f, scope, &inner)?);

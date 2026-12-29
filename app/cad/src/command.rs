@@ -485,7 +485,8 @@ impl Document {
                         {
                             return Err(format!("unsuppress the steps of {} first", p.name));
                         }
-                        features = p.features.iter().enumerate().filter(|f| !p.suppressed.contains(&f.0)).map(|f| f.1.clone()).collect();
+                        features =
+                            p.features.iter().enumerate().filter(|f| !p.suppressed.contains(&f.0)).map(|f| f.1.clone()).collect();
                     }
                     bodies.push(Body { part: p.id, at: p.at, features });
                 }
@@ -647,8 +648,23 @@ impl Document {
     fn rename_variable(&mut self, from: &str, to: &str) -> Result<(), String> {
         /// The fields that hold a number or a formula, and the lists and maps of them.
         const TYPED: [&str; 17] = [
-            "x", "y", "w", "h", "r", "d", "from", "depth", "diameter", "radius", "size", "thickness", "distance", "angle",
-            "count", "spacing", "clearance",
+            "x",
+            "y",
+            "w",
+            "h",
+            "r",
+            "d",
+            "from",
+            "depth",
+            "diameter",
+            "radius",
+            "size",
+            "thickness",
+            "distance",
+            "angle",
+            "count",
+            "spacing",
+            "clearance",
         ];
         fn walk(value: &mut Json, typed: bool, from: &str, to: &str) {
             match value {
