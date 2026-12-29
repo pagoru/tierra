@@ -123,6 +123,13 @@ TopoDS_Shape isocline(const TopoDS_Face &face, const gp_Dir &dir, double angle) 
   return out;
 }
 
+} // namespace
+
+extern "C" double tc_area(const TopoDS_Shape *s);
+#include "fab.inc"
+
+namespace {
+
 TopoDS_Shape make_geo(const std::string &op, const std::vector<TopoDS_Shape> &in, const double *d, size_t n) {
   BRep_Builder build;
   TopoDS_Compound many;
@@ -179,7 +186,28 @@ TopoDS_Shape make_geo(const std::string &op, const std::vector<TopoDS_Shape> &in
     if (!wire.IsDone()) fail("the route is broken");
     return wire.Wire();
   }
+  if (op == "frame") return frame(d, n);
   need(1);
+  if (op == "endcap") return endcaps(in[0], std::vector<TopoDS_Shape>(in.begin() + 1, in.end()), d[0]);
+  if (op == "gusset") {
+    need(3);
+    return gusset(in[0], in[1], in[2], d[0], d[1]);
+  }
+  if (op == "flange") {
+    // edge point, length, angle, radius
+    const Fold f = fold_at(in[0], gp_Pnt(d[0], d[1], d[2]));
+    return clean(united(in[0], flange(f, d[3], d[4], d[5])));
+  }
+  if (op == "jog") {
+    // edge point, how far it steps, the length after, radius: two right angles, one each way
+    const Fold f = fold_at(in[0], gp_Pnt(d[0], d[1], d[2]));
+    const double radius = d[5], step = d[3] - f.thickness - 2 * radius;
+    if (step < 0) fail("the offset is less than the two bends take");
+    const TopoDS_Shape first = united(in[0], flange(f, step, M_PI / 2, radius));
+    const Fold second = fold_at(first, tip(f, step, M_PI / 2, radius, true));
+    return united(first, flange(second, d[4], M_PI / 2, radius));
+  }
+  if (op == "unfold") return unfold(in[0], d, n);
   if (op == "compound") {
     for (const auto &s : in) build.Add(many, s);
     return many;

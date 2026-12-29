@@ -1,7 +1,7 @@
 /** The tools over the model, after the Part Studio toolbar of Onshape. What is not built names its issue. */
 import { useState } from "react";
 import { KINDS, type Kind } from "./make";
-import { CURVES, SURFACES, TOOLS } from "./construct";
+import { CURVES, FRAMES, SHEET, SURFACES, TOOLS } from "./construct";
 import type { Tool } from "./Modify";
 import { SHAPE_NAMES, type ShapeTool } from "./Shapes";
 
@@ -15,7 +15,6 @@ const EXTRUDE = "M3 11l5 2.5 5-2.5-5-2.5zM8 8V1.5M5.5 4L8 1.5 10.5 4";
 
 /** An icon, its issue and the tools under it. `null` is a line between groups. */
 const TODO: ([string, string, string[]] | null)[] = [
-  ["M2 4h8l4 4v4M2 4v8h12", "0045", ["Sheet metal", "Frames"]],
 ];
 
 const MAKE: [Kind, string][] = [
@@ -31,6 +30,8 @@ const MAKE: [Kind, string][] = [
 const MENUS: [string, string, readonly string[]][] = [
   ["Surface tools", "M2 10c4-6 8 4 12-2", SURFACES],
   ["Curve tools", "M2 12C3 2 13 14 14 4", CURVES],
+  ["Frame tools", "M3 14V3h10v11", FRAMES],
+  ["Sheet metal tools", "M2 4h8l4 4v4M2 4v8h12", SHEET],
 ];
 
 /** The modeling tools in their groups: the tool, its title and icon. */

@@ -19,6 +19,7 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [sketches.md](sketches.md) | Sketch mode and dimensions |
 | [solids.md](solids.md) | Extrude, revolve, sweep, loft, thicken, enclose, rib |
 | [surfaces.md](surfaces.md) | Curves and surfaces |
+| [fabrication.md](fabrication.md) | Frames and sheet metal |
 | [features.md](features.md) | Holes, threads, blends, shells, draft, direct editing |
 | [menus.md](menus.md) | Right-click menus |
 | [shapes.md](shapes.md) | Patterns, mirror, boolean, split, planes, mate connectors, derived, composite |
