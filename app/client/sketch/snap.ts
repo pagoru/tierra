@@ -15,10 +15,18 @@ export type SnapKind = (typeof SNAPS)[number][0];
 export type Snaps = Record<SnapKind, boolean>;
 export const DEFAULT_SNAPS: Snaps = { vertex: true, mid: true, center: true, inter: true, curve: false, grid: true, hv: true, move: false };
 
-export type Snapped = { p: P; kind: "vertex" | "center" | "origin" | "mid" | "inter" | "curve" | "grid" | "free"; id?: number; rank: number };
+export type Snapped = { p: P; kind: "vertex" | "center" | "origin" | "mid" | "inter" | "curve" | "grid" | "free"; id?: number; rank: number; label?: string };
+
+/** What shows under the sketch, in its own u and v: parts and other sketches, to snap to. */
+export type Under = {
+  points: { p: P; kind: "vertex" | "mid" | "center"; of: string }[];
+  /** `off` is not on the plane of the sketch. */
+  lines: { a: P; b: P; of: string; off: boolean }[];
+};
+const NAMES = { vertex: "Corner", mid: "Midpoint", center: "Center" };
 
 /** `skip` holds points that are being moved. `reach` is in mm. */
-export function snap(model: Model, on: Snaps, m: P, reach: number, skip = new Set<number>(), cell = 1): Snapped {
+export function snap(model: Model, on: Snaps, m: P, reach: number, skip = new Set<number>(), cell = 1, under?: Under): Snapped {
   const found: (Snapped & { d: number })[] = [];
   const add = (kind: Snapped["kind"], p: P, rank: number, id?: number) => {
     const d = dist(p, m);
@@ -41,6 +49,14 @@ export function snap(model: Model, on: Snaps, m: P, reach: number, skip = new Se
       segments.push({ a: s[i - 1], b: s[i], of: e.id });
       if (on.curve) add("curve", q, 4);
     }
+  }
+  for (const u of under?.points ?? []) {
+    const d = dist(u.p, m);
+    if (on[u.kind] && d < reach) found.push({ p: u.p, kind: u.kind, rank: u.kind === "mid" ? 3 : 1.5, label: `${NAMES[u.kind]} of ${u.of}`, d });
+  }
+  for (const l of under?.lines ?? []) {
+    const q = onSegment(l.a, l.b, m), d = dist(q, m);
+    if (d < reach) found.push({ p: q, kind: "curve", rank: 5, label: `Edge of ${l.of}`, d });
   }
   if (on.inter) {
     segments.forEach((s, i) =>

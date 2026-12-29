@@ -1,8 +1,9 @@
 //! Shapes against volumes worked out by hand.
 
+use serde_json::json;
 use std::f64::consts::PI;
 use tierra_cad::command::Command;
-use tierra_cad::model::{Built, Document, Feature, Part, Shape, Side};
+use tierra_cad::model::{Built, Document, Feature, Op, Part, Scope, Shape, Side};
 use tierra_cad::sketch::Sketch;
 use tierra_cad::solid::{Edges, Solid};
 use tierra_cad::value::Variables;
@@ -222,4 +223,85 @@ fn changing_a_sketch_changes_the_part() {
     assert!(d.run(Command::RemoveSketch { sketch: s("s1") }).unwrap_err().contains("Plate"));
     wider.entities.pop();
     assert!(d.run(Command::SetSketch { sketch: wider }).unwrap_err().contains("no closed outline"));
+}
+
+fn square(id: &str, x: f64, y: f64, size: f64, on: serde_json::Value) -> Command {
+    let corners = [(x, y), (x + size, y), (x + size, y + size), (x, y + size)];
+    let points: Vec<_> = corners.iter().enumerate().map(|(i, p)| json!({"id": i + 1, "x": p.0, "y": p.1})).collect();
+    let lines: Vec<_> = (0..4).map(|i| json!({"t": "line", "id": 10 + i, "a": i + 1, "b": (i + 1) % 4 + 1})).collect();
+    let mut sketch = json!({"id": id, "name": id, "plane": "top", "points": points, "entities": lines});
+    if !on.is_null() {
+        sketch["on"] = on;
+    }
+    Command::AddSketch { sketch: serde_json::from_value(sketch).unwrap() }
+}
+
+fn pull(profiles: serde_json::Value, op: Op, scope: &[&str], depth: &str, reverse: bool, through: bool) -> Command {
+    Command::Extrude {
+        profiles: serde_json::from_value(profiles).unwrap(),
+        op,
+        scope: scope.iter().map(|s| s.to_string()).collect(),
+        depth: depth.into(),
+        reverse,
+        through,
+        name: "Block".into(),
+        material: "PLA".into(),
+        color: "#888888".into(),
+    }
+}
+
+fn volumes(d: &Document) -> Vec<f64> {
+    d.parts.iter().map(|p| p.finished(Scope::from(d)).unwrap().volume().unwrap()).collect()
+}
+
+/// The top face of a 20 × 20 × 10 block that starts at x 0, or somewhere over it.
+fn top(part: &str) -> serde_json::Value {
+    json!([{"kind": "face", "face": {"part": part, "normal": [0, 0, 1], "offset": 10, "at": [5, 5, 10]}}])
+}
+
+#[test]
+fn extrudes_regions_and_faces() {
+    let mut d: Document = serde_json::from_value(json!({"format": 1, "name": "t"})).unwrap();
+    d.run(square("s1", 0.0, 0.0, 20.0, json!(null))).unwrap();
+    d.run(square("s2", 5.0, 5.0, 4.0, json!(null))).unwrap();
+    let block = json!([{"kind": "sketch", "sketch": "s1", "regions": [[1, 1]]}]);
+    d.run(pull(block, Op::New, &[], "10", false, false)).unwrap();
+    assert_eq!(d.format, 2);
+    near(volumes(&d)[0], 4000.0);
+    let id = d.parts[0].id.clone();
+
+    // A face of the part, pulled further and then back into it.
+    d.run(pull(top(&id), Op::Add, &[&id], "5", false, false)).unwrap();
+    near(volumes(&d)[0], 6000.0);
+    d.run(pull(json!([{"kind": "sketch", "sketch": "s2"}]), Op::Remove, &[&id], "1", false, true)).unwrap();
+    near(volumes(&d)[0], 6000.0 - 16.0 * 15.0);
+    d.run(pull(json!([{"kind": "sketch", "sketch": "s2"}]), Op::Intersect, &[&id], "3", false, false))
+        .expect_err("that place is a hole now");
+
+    // Two parts that an added extrude reaches become one.
+    d.run(square("s3", 30.0, 0.0, 20.0, json!(null))).unwrap();
+    d.run(pull(json!([{"kind": "sketch", "sketch": "s3"}]), Op::New, &[], "10", false, false)).unwrap();
+    let other = d.parts[1].id.clone();
+    d.run(square("s4", 10.0, 0.0, 30.0, json!(null))).unwrap();
+    let bridge = json!([{"kind": "sketch", "sketch": "s4"}]);
+    d.run(pull(bridge, Op::Add, &[&id, &other], "10", false, false)).unwrap();
+    assert_eq!(d.parts.len(), 1);
+}
+
+#[test]
+fn a_part_from_the_face_of_another_keeps_it() {
+    let mut d: Document = serde_json::from_value(json!({"format": 1, "name": "t"})).unwrap();
+    d.run(square("s1", 0.0, 0.0, 20.0, json!(null))).unwrap();
+    d.run(pull(json!([{"kind": "sketch", "sketch": "s1"}]), Op::New, &[], "10", false, false)).unwrap();
+    let id = d.parts[0].id.clone();
+    d.run(Command::MovePart { part: id.clone(), at: ["100".into(), "0".into(), "0".into()] }).unwrap();
+    d.run(pull(top(&id), Op::New, &[], "2", false, false)).unwrap();
+    near(volumes(&d)[1], 800.0);
+    let on = json!({"part": id, "origin": [0, 0, 10], "x": [1, 0, 0], "normal": [0, 0, 1]});
+    d.run(square("s2", 2.0, 2.0, 5.0, on)).unwrap();
+    d.run(pull(json!([{"kind": "sketch", "sketch": "s2"}]), Op::New, &[], "4", false, false)).unwrap();
+    let last = d.parts[2].finished(Scope::from(&d)).unwrap().bounds().unwrap();
+    near(last[0], 102.0);
+    near(last[2], 10.0);
+    assert!(d.run(Command::RemovePart { part: id }).unwrap_err().contains("pulled from"));
 }

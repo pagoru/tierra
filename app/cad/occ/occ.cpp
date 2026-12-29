@@ -6,7 +6,10 @@
 #include <Geom_TrimmedCurve.hxx>
 #include <TColgp_Array1OfPnt.hxx>
 #include <gp_Elips.hxx>
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepClass_FaceClassifier.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -63,6 +66,10 @@ constexpr double NEAR = 1e-6;
 struct Mesh {
   std::vector<float> points, normals, lines;
   std::vector<uint32_t> triangles;
+  /** Per face: first triangle, triangles, flat, outward normal, offset along it. */
+  std::vector<double> faces;
+  /** Per edge, in the order of the lines: segments, kind (0 line, 1 circle, 2 other), center. */
+  std::vector<double> edges;
 };
 
 template <class T> T guard(T failed, const std::function<T()> &run) {
@@ -137,6 +144,18 @@ TopoDS_Shape clean(const TopoDS_Shape &s) {
   return u.Shape();
 }
 
+/** The normal of a flat face, out of the solid, and how far along it the face is. */
+bool flat_face(const TopoDS_Face &f, gp_Dir &n, double &offset) {
+  const BRepAdaptor_Surface surface(f);
+  if (surface.GetType() != GeomAbs_Plane) return false;
+  const gp_Pln plane = surface.Plane();
+  n = plane.Axis().Direction();
+  if (!plane.Direct()) n.Reverse();
+  if (f.Orientation() == TopAbs_REVERSED) n.Reverse();
+  offset = gp_Vec(plane.Location().XYZ()).Dot(gp_Vec(n));
+  return true;
+}
+
 TopoDS_Shape *prism(const TopoDS_Wire &w, double depth) {
   return keep(BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(w, Standard_True).Face(), gp_Vec(0, 0, depth)).Shape());
 }
@@ -182,8 +201,8 @@ TopoDS_Shape *tc_circle(double x, double y, double r, double z, double depth) {
   });
 }
 
-/** One closed outline, drawn flat and then stood on its plane: 0 top, 1 front, 2 right. See src/sketch.rs. */
-TopoDS_Shape *tc_profile(const double *data, size_t n, int plane, double z, double depth) {
+/** One closed outline, drawn flat and then stood on its plane: origin, x and normal. See src/sketch.rs. */
+TopoDS_Shape *tc_profile(const double *data, size_t n, const double *frame, double z, double depth) {
   return guard<TopoDS_Shape *>(nullptr, [&] {
     BRepBuilderAPI_MakeWire wire;
     for (size_t i = 0; i + 2 <= n;) {
@@ -220,28 +239,73 @@ TopoDS_Shape *tc_profile(const double *data, size_t n, int plane, double z, doub
     BRepBuilderAPI_MakeFace face(wire.Wire(), Standard_True);
     if (!face.IsDone()) fail("the outline does not make a face");
     TopoDS_Shape shape = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, depth)).Shape();
-    if (plane != 0) {
-      gp_Trsf t;
-      // Front looks along +Y and right along -X: x is to the right and y is up, as drawn.
-      if (plane == 1) t.SetValues(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0);
-      else t.SetValues(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0);
-      shape = BRepBuilderAPI_Transform(shape, t, Standard_True).Shape();
-    }
+    const gp_Vec o(frame[0], frame[1], frame[2]), x(frame[3], frame[4], frame[5]), up(frame[6], frame[7], frame[8]);
+    const gp_Vec y = up.Crossed(x);
+    gp_Trsf t;
+    t.SetValues(x.X(), y.X(), up.X(), o.X(), x.Y(), y.Y(), up.Y(), o.Y(), x.Z(), y.Z(), up.Z(), o.Z());
+    shape = BRepBuilderAPI_Transform(shape, t, Standard_True).Shape();
     // An outline that crosses itself does not pass the check.
     return keep(shape);
   });
 }
 
-TopoDS_Shape *tc_boolean(const TopoDS_Shape *a, const TopoDS_Shape *b, bool cut) {
+/** 0 joins, 1 cuts b from a, 2 keeps what they share. */
+TopoDS_Shape *tc_boolean(const TopoDS_Shape *a, const TopoDS_Shape *b, int how) {
   return guard<TopoDS_Shape *>(nullptr, [&] {
-    if (cut) {
+    if (how == 1) {
       BRepAlgoAPI_Cut op(*a, *b);
       if (!op.IsDone()) fail("the cut failed");
+      return keep(clean(op.Shape()));
+    }
+    if (how == 2) {
+      BRepAlgoAPI_Common op(*a, *b);
+      if (!op.IsDone()) fail("the shapes could not be intersected");
       return keep(clean(op.Shape()));
     }
     BRepAlgoAPI_Fuse op(*a, *b);
     if (!op.IsDone()) fail("the shapes could not be joined");
     return keep(clean(op.Shape()));
+  });
+}
+
+/** The shortest way from a to b; 0 when they touch. */
+bool tc_distance(const TopoDS_Shape *a, const TopoDS_Shape *b, double *out) {
+  return guard<bool>(false, [&] {
+    BRepExtrema_DistShapeShape d(*a, *b);
+    if (!d.IsDone()) fail("the distance could not be measured");
+    *out = d.Value();
+    return true;
+  });
+}
+
+/** A flat face of s, picked by its normal, offset and a point on it, pulled along its normal. */
+TopoDS_Shape *tc_face_prism(const TopoDS_Shape *s, const double *normal, double offset, const double *at, double from, double depth) {
+  return guard<TopoDS_Shape *>(nullptr, [&] {
+    const gp_Dir want(normal[0], normal[1], normal[2]);
+    const gp_Pnt picked(at[0], at[1], at[2]);
+    TopoDS_Face found, other;
+    int others = 0;
+    for (TopExp_Explorer x(*s, TopAbs_FACE); x.More() && found.IsNull(); x.Next()) {
+      const TopoDS_Face f = TopoDS::Face(x.Current());
+      gp_Dir n;
+      double d;
+      if (!flat_face(f, n, d) || n.Dot(want) < 1 - 1e-6) continue;
+      // The point moved onto this face, so that a face that moved along its normal is still found.
+      const gp_Pnt on = picked.Translated(gp_Vec(n) * (d - gp_Vec(picked.XYZ()).Dot(gp_Vec(n))));
+      BRepClass_FaceClassifier where(f, on, 1e-4);
+      if (where.State() != TopAbs_IN && where.State() != TopAbs_ON) continue;
+      if (std::abs(d - offset) < 1e-3) found = f;
+      else other = f, others++;
+    }
+    if (found.IsNull() && others == 1) found = other;
+    if (found.IsNull()) fail("the face it was pulled from is no longer there");
+    gp_Dir n;
+    double d;
+    flat_face(found, n, d);
+    gp_Trsf t;
+    t.SetTranslation(gp_Vec(n) * from);
+    const TopoDS_Shape moved = BRepBuilderAPI_Transform(found, t, Standard_True).Shape();
+    return keep(BRepPrimAPI_MakePrism(moved, gp_Vec(n) * depth).Shape());
   });
 }
 
@@ -321,6 +385,12 @@ Mesh *tc_mesh(const TopoDS_Shape *s, double linear, double angular) {
       const BRepAdaptor_Surface surface(f);
       const bool flip = f.Orientation() == TopAbs_REVERSED;
       const uint32_t first = m->points.size() / 3;
+      gp_Dir out;
+      double offset = 0;
+      const bool flat = flat_face(f, out, offset);
+      for (double v : {double(m->triangles.size() / 3), double(t->NbTriangles()), flat ? 1.0 : 0.0, flat ? out.X() : 0.0,
+                       flat ? out.Y() : 0.0, flat ? out.Z() : 0.0, offset})
+        m->faces.push_back(v);
       for (int i = 1; i <= t->NbNodes(); i++) {
         const gp_Pnt p = t->Node(i).Transformed(at);
         // From the true surface, so that round faces look round.
@@ -347,6 +417,11 @@ Mesh *tc_mesh(const TopoDS_Shape *s, double linear, double angular) {
       BRepAdaptor_Curve c(e);
       GCPnts_QuasiUniformDeflection d(c, linear);
       if (!d.IsDone()) continue;
+      const bool circle = c.GetType() == GeomAbs_Circle;
+      const gp_Pnt center = circle ? c.Circle().Location() : gp_Pnt();
+      for (double v : {double(std::max(0, d.NbPoints() - 1)), c.GetType() == GeomAbs_Line ? 0.0 : circle ? 1.0 : 2.0, center.X(),
+                       center.Y(), center.Z()})
+        m->edges.push_back(v);
       for (int k = 1; k < d.NbPoints(); k++)
         for (const gp_Pnt &p : {d.Value(k), d.Value(k + 1)})
           for (double v : {p.X(), p.Y(), p.Z()}) m->lines.push_back(v);
@@ -358,6 +433,8 @@ void tc_mesh_free(Mesh *m) { delete m; }
 const float *tc_mesh_points(const Mesh *m, size_t *n) { return *n = m->points.size(), m->points.data(); }
 const float *tc_mesh_normals(const Mesh *m, size_t *n) { return *n = m->normals.size(), m->normals.data(); }
 const float *tc_mesh_lines(const Mesh *m, size_t *n) { return *n = m->lines.size(), m->lines.data(); }
+const double *tc_mesh_faces(const Mesh *m, size_t *n) { return *n = m->faces.size(), m->faces.data(); }
+const double *tc_mesh_edges(const Mesh *m, size_t *n) { return *n = m->edges.size(), m->edges.data(); }
 const uint32_t *tc_mesh_triangles(const Mesh *m, size_t *n) { return *n = m->triangles.size(), m->triangles.data(); }
 
 bool tc_write_step(const TopoDS_Shape *const *shapes, size_t n, const char *path) {

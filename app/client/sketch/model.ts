@@ -1,5 +1,5 @@
 /** Sketch geometry for drawing: what is on screen while a sketch is edited. The core builds the solids. */
-import type { Constraint, Dimension, Entity, Plane, Sketch, SketchPoint } from "../api";
+import type { Constraint, Dimension, Entity, Sketch, SketchPoint } from "../api";
 import type { DistributiveEntity } from "./types";
 
 export type P = [number, number];
@@ -282,16 +282,43 @@ export class Model {
 export const pointsOf = (e: Entity): number[] =>
   e.t === "line" ? [e.a, e.b] : e.t === "arc" ? [e.c, e.a, e.b] : "ids" in e ? e.ids : [e.c];
 
+export type V3 = [number, number, number];
+/** Where a sketch lies: u goes along x and v along y. */
+export type Space = { o: V3; x: V3; y: V3; n: V3 };
+
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+
+/** `at` is where the part of the face stands, for a sketch drawn on one. */
+export function spaceOf(sketch: Pick<Sketch, "plane" | "on">, at: V3 = [0, 0, 0]): Space {
+  const [x, n]: [V3, V3] = sketch.on ? [sketch.on.x, sketch.on.normal] : sketch.plane === "top" ? [[1, 0, 0], [0, 0, 1]] : sketch.plane === "front" ? [[1, 0, 0], [0, -1, 0]] : [[0, 1, 0], [1, 0, 0]];
+  return { o: sketch.on ? add(sketch.on.origin, at) : [0, 0, 0], x, y: cross(n, x), n };
+}
+
 /** A point of a sketch in the space of the 3D view. */
-export function inSpace(plane: Plane, [u, v]: P): [number, number, number] {
-  return plane === "top" ? [u, v, 0] : plane === "front" ? [u, 0, v] : [0, u, v];
+export const inSpace = (s: Space, [u, v]: P): V3 => add(add(s.o, s.x, u), s.y, v);
+/** And back: u, v and how far off the plane. */
+export const inPlane = (s: Space, p: V3): V3 => {
+  const d = add(p, s.o, -1);
+  return [dot(d, s.x), dot(d, s.y), dot(d, s.n)];
+};
+
+/** The frame of a new sketch on a face: up stays up where it can. */
+export function faceSpace(normal: V3, offset: number): { x: V3; origin: V3 } {
+  const origin = normal.map((n) => round(n * offset, 1e6)) as V3;
+  if (Math.abs(normal[2]) > 0.999) return { origin, x: [Math.sign(normal[2]), 0, 0] };
+  const v = add([0, 0, 1], normal, -normal[2]);
+  const l = Math.hypot(...v);
+  return { origin, x: cross(v.map((c) => c / l) as V3, normal) };
 }
 
 /** The curves of a saved sketch as lines in space, a pair of points for each piece. */
-export function wires(sketch: Sketch) {
+export function wires(sketch: Sketch, space: Space) {
   const model = new Model(sketch);
   return model.entities.flatMap((e) => {
     const s = model.samples(e);
-    return s.slice(1).flatMap((p, i) => [inSpace(sketch.plane, s[i]), inSpace(sketch.plane, p)]);
+    return s.slice(1).flatMap((p, i) => [inSpace(space, s[i]), inSpace(space, p)]);
   });
 }
+
