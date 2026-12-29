@@ -162,6 +162,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const shown = useMemo(() => shownOf(document, open.parts, hidden, picked), [document, open.parts, hidden, picked]);
   const part = document.parts.find((p) => p.id === picked);
   const visible = useMemo(() => (document.sketches ?? []).filter((k) => !hidden.has(k.id) || k.id === chosen), [document.sketches, hidden, chosen]);
+  const dimensioned = useMemo(() => visible.filter((k) => !hidden.has(k.id)).map((k) => ({ sketch: k, space: sketchSpace(k, open.parts) })), [visible, hidden, open.parts]);
   /** The picked plane or mate connector. */
   const [marked, setMarked] = useState<string>();
   const regions = useMemo(() => visible.flatMap(regionsOf), [visible]);
@@ -886,6 +887,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
         control={viewport}
         shown={previewed ?? shown}
         sketches={lines}
+        dimensioned={dimensioned}
         onPick={pickPart}
         picking={picking}
         over={

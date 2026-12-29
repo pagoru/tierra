@@ -24,7 +24,7 @@ export const ViewsContext = createContext<ScriptViews | undefined>(undefined);
 
 const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
 
-export function Overlay({ viewport, part }: { viewport: Viewport | undefined; part: string | null }) {
+export function Overlay({ viewport, part, sizes }: { viewport: Viewport | undefined; part: string | null; sizes: boolean }) {
   const u = useUnits();
   const context = useContext(ViewsContext);
   const [views, setViews] = useState<Views>();
@@ -39,7 +39,7 @@ export function Overlay({ viewport, part }: { viewport: Viewport | undefined; pa
   }, [id, hash, tab, part, states, onError]);
 
   const shown = views?.views.filter((v) => !context?.hidden.has(v.file)) ?? [];
-  const items = shown.flatMap((view) => view.items.map((item, i) => ({ view, item, i, key: `${view.file} ${i}` })));
+  const items = shown.flatMap((view) => view.items.map((item, i) => ({ view, item, i, key: `${view.file} ${i}` }))).filter(({ item }) => sizes || item.kind !== "dimension");
 
   // Anchored pieces follow their point each time the view is drawn.
   useEffect(() => {

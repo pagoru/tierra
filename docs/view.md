@@ -13,7 +13,9 @@ As in [Onshape](onshape/view.md), with these choices.
 
 The view cube looks from the face, edge or corner that is clicked, and turns the view when dragged. The house under it goes to isometric.
 
-The bar at the bottom holds the views, the projection (orthographic or perspective), the style (shaded with edges, shaded, hidden edges visible, translucent), the orbit (around the screen's axes, or keeping z up) and fit. The choices last until the app is closed.
+The bar at the bottom holds the views, the projection (orthographic or perspective), the style (shaded with edges, shaded, hidden edges visible, translucent), the orbit (around the screen's axes, or keeping z up), dimensions and fit. The choices last until the app is closed.
+
+**Dimensions** (Design, on at start) shows or hides the sizes over the model: each part's width, depth and heights between flat faces, the diameters of holes and bosses, the radii of rounded edges, the dimensions of the visible [sketches](sketches.md) and those of script views. Unlike Onshape, which shows them one sketch at a time. They are always shown while a sketch is edited.
 
 ## Tools
 
