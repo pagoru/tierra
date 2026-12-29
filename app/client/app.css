@@ -355,8 +355,8 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .triad .square:hover, .triad .tip:hover, .triad .ball:hover { fill: #ffc66d; fill-opacity: 1; }
 .triad .grab:hover { stroke: #ffc66d80; }
 .moving input { width: 52px; }
-/* A dark rim, so that the handles show on a part of their own color. */
-.triad, .arrow { filter: drop-shadow(1.5px 0 0 #101114) drop-shadow(-1.5px 0 0 #101114) drop-shadow(0 1.5px 0 #101114) drop-shadow(0 -1.5px 0 #101114); }
+/* A light rim, so that the handles show on a part of their own color. */
+.triad, .arrow { filter: drop-shadow(1.5px 0 0 #ffffff) drop-shadow(-1.5px 0 0 #ffffff) drop-shadow(0 1.5px 0 #ffffff) drop-shadow(0 -1.5px 0 #ffffff); }
 
 /* A glow of one's own color. */
 :root[data-glow-color="true"] .app {

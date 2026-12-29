@@ -364,9 +364,9 @@ export class Viewport {
   private mark() {
     dispose(this.marked);
     this.marked.clear();
-    /** A line over everything, on a dark rim so that it shows on a part of its own color. */
+    /** A line over everything, on a light rim so that it shows on a part of its own color. */
     const rimmed = (geometry: () => LineSegmentsGeometry, color: string, width: number, at: [number, number, number]) => {
-      for (const [ink, linewidth, order] of [["#101114", width + 3, 2], [color, width, 2.1]] as const) {
+      for (const [ink, linewidth, order] of [["#ffffff", width + 3, 2], [color, width, 2.1]] as const) {
         const material = new LineMaterial({ color: ink, linewidth, depthTest: false, transparent: true });
         material.resolution.set(this.box.clientWidth, this.box.clientHeight);
         const line = new LineSegments2(geometry(), material);
