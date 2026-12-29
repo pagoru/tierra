@@ -1,30 +1,21 @@
 /** The 3D view. It only draws the meshes that the CAD core sends: no geometry is worked out here. */
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Document, Plane, View, Motion } from "./api";
+import { Camera, facing, prefs, VIEWS, type Side, type Style } from "./view/camera";
+import { Cube } from "./view/cube";
 
 /** The curves of a sketch: each pair of points is a line. */
 export type Lines = { points: [number, number, number][]; on: boolean };
 
 /** `ghost`: only its edges, dashed, for a part that is not in what is shown. */
 export type Shown = { view: View; color: string; on?: boolean; ghost?: boolean };
-export type Side = "iso" | "top" | "front" | "right";
-
-const DIRECTIONS: Record<Side, [number, number, number]> = {
-  iso: [-1, -1.4, 0.9],
-  // Not straight down: the camera's up is z.
-  top: [0, -0.0001, 1],
-  front: [0, -1, 0],
-  right: [1, 0, 0],
-};
-
 export const shownOf = (document: Document, views: View[], hidden?: Set<string>, picked?: string): Shown[] =>
   views.flatMap((view) => {
     const part = document.parts.find((p) => p.id === view.id);
     return part && view.mesh && !hidden?.has(view.id) ? [{ view, color: part.color, on: view.id === picked }] : [];
   });
 
-function model({ view, color, on, ghost }: Shown) {
+function model({ view, color, on, ghost }: Shown, style: Style = "edges") {
   const mesh = view.mesh!;
   const group = new THREE.Group();
   group.name = view.id;
@@ -36,7 +27,7 @@ function model({ view, color, on, ghost }: Shown) {
   faces.setIndex(mesh.triangles);
   const body = new THREE.Mesh(
     faces,
-    new THREE.MeshStandardMaterial({ color, roughness: 0.75, emissive: on ? "#1c6238" : "#000000", polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.75, emissive: on ? "#1c6238" : "#000000", polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent: style === "translucent", opacity: style === "translucent" ? 0.45 : 1, depthWrite: style !== "translucent" }),
   );
   body.userData.part = view.id;
   const edges = new THREE.BufferGeometry();
@@ -49,7 +40,12 @@ function model({ view, color, on, ghost }: Shown) {
     group.add(lines);
     return group;
   }
-  group.add(body, new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: on ? "#a8f0c0" : "#101114" })));
+  group.add(body);
+  const ink = on ? "#a8f0c0" : "#101114";
+  if (style !== "shaded" || on) group.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: ink })));
+  else edges.dispose();
+  // The edges behind the faces, faintly, over everything.
+  if (style === "hidden") group.add(new THREE.LineSegments(edges.clone(), new THREE.LineBasicMaterial({ color: "#808691", depthTest: false, transparent: true, opacity: 0.45 })));
   return group;
 }
 
@@ -68,31 +64,16 @@ function stage() {
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(-150, -260, 400);
   scene.add(sun);
-  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 20000);
-  camera.up.set(0, 0, 1);
-  return { scene, camera };
-}
-
-/** Points the camera at all of `parts`. */
-function frame(camera: THREE.PerspectiveCamera, parts: THREE.Object3D, side: Side, target: THREE.Vector3) {
-  const box = new THREE.Box3().setFromObject(parts);
-  if (box.isEmpty()) box.set(new THREE.Vector3(-50, -50, 0), new THREE.Vector3(50, 50, 20));
-  const ball = box.getBoundingSphere(new THREE.Sphere());
-  const narrow = Math.min(1, camera.aspect);
-  const distance = (ball.radius * 1.1) / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) / narrow;
-  target.copy(ball.center);
-  camera.position.copy(ball.center).addScaledVector(new THREE.Vector3(...DIRECTIONS[side]).normalize(), distance);
-  camera.near = distance / 100;
-  camera.far = distance * 20;
-  camera.updateProjectionMatrix();
-  camera.lookAt(target);
+  return scene;
 }
 
 export class Viewport {
   private renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  private stage = stage();
+  private scene = stage();
+  private camera: Camera;
+  private cube: Cube;
   private parts = new THREE.Group();
-  private controls: OrbitControls;
+  private shown: Shown[] = [];
   private waiting = 0;
   private framed = false;
   private playing = 0;
@@ -104,11 +85,12 @@ export class Viewport {
   private onPlane?: (plane: Plane) => void;
   private resize: ResizeObserver;
 
-  constructor(private box: HTMLElement, onPick: (part: string | undefined) => void) {
+  constructor(private box: HTMLElement, cube: HTMLElement, onPick: (part: string | undefined) => void) {
     const canvas = this.renderer.domElement;
     this.renderer.setPixelRatio(window.devicePixelRatio);
     box.append(canvas);
-    const { scene, camera } = this.stage;
+    this.camera = new Camera(() => this.draw());
+    this.cube = new Cube(cube, (turn) => this.camera.go({ turn }), (x, y) => this.camera.rotate(x, y));
     // Half see-through gray, so that it reads on a dark view and on a light one.
     const grid = new THREE.GridHelper(400, 40, "#808691", "#808691");
     Object.assign(grid.material, { transparent: true, opacity: 0.25 });
@@ -116,52 +98,78 @@ export class Viewport {
     grid.position.z = -0.02;
     this.marks.renderOrder = 1;
     this.marks.frustumCulled = false;
-    scene.add(grid, this.parts, this.marks, this.sketches, this.choices);
-    this.controls = new OrbitControls(camera, canvas);
-    this.controls.addEventListener("change", this.draw);
-    // Before there is a part to frame: at the origin the camera would see nothing.
-    frame(camera, this.parts, "iso", this.controls.target);
-    this.controls.update();
+    this.scene.add(grid, this.parts, this.marks, this.sketches, this.choices);
     this.resize = new ResizeObserver(() => {
       const { clientWidth: w, clientHeight: h } = box;
       if (!w || !h) return;
       this.renderer.setSize(w, h);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      this.camera.aspect = w / h;
       this.draw();
     });
     this.resize.observe(box);
-    // A click picks; a drag turns the view.
-    let down = [0, 0];
-    canvas.addEventListener("pointerdown", (e) => (down = [e.clientX, e.clientY]));
-    canvas.addEventListener("click", (e) => {
-      if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+    // Before there is a part to frame: something to see, not the middle of nothing.
+    if (box.clientHeight) this.camera.aspect = box.clientWidth / box.clientHeight;
+    this.camera.go(this.camera.framing(this.parts), false);
+
+    const bodies = () => this.parts.children.map((g) => g.children[0]).filter((o) => o instanceof THREE.Mesh);
+    const ray = (e: MouseEvent) => {
       const at = canvas.getBoundingClientRect();
       const ray = new THREE.Raycaster();
-      ray.setFromCamera(new THREE.Vector2(((e.clientX - at.left) / at.width) * 2 - 1, 1 - ((e.clientY - at.top) / at.height) * 2), camera);
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - at.left) / at.width) * 2 - 1, 1 - ((e.clientY - at.top) / at.height) * 2), this.camera.lens);
+      return ray;
+    };
+    // A click picks; a drag with the left or right button turns the view, with the middle one (or Ctrl and right) moves it.
+    let down: { x: number; y: number; last: [number, number]; moved: boolean; pan: boolean; pivot: THREE.Vector3 } | undefined;
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("pointerdown", (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      const pivot = ray(e).intersectObjects(bodies(), false)[0]?.point ?? this.camera.target.clone();
+      down = { x: e.clientX, y: e.clientY, last: [e.clientX, e.clientY], moved: false, pan: e.button === 1 || (e.button === 2 && e.ctrlKey), pivot };
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!down) return;
+      down.moved ||= Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4;
+      if (!down.moved) return;
+      const [x, y] = [e.clientX - down.last[0], e.clientY - down.last[1]];
+      down.last = [e.clientX, e.clientY];
+      if (down.pan) this.camera.pan(x, y, box.clientHeight);
+      else this.camera.rotate(x * 0.008, y * 0.008, down.pivot);
+    });
+    canvas.addEventListener("pointerup", (e) => {
+      const was = down;
+      down = undefined;
+      if (!was || was.moved || e.button !== 0) return;
       if (this.onPlane) {
-        const plane = ray.intersectObjects(this.choices.children, false)[0]?.object.userData.plane as Plane | undefined;
+        const plane = ray(e).intersectObjects(this.choices.children, false)[0]?.object.userData.plane as Plane | undefined;
         if (plane) this.onPlane(plane);
         return;
       }
-      const bodies = this.parts.children.map((g) => g.children[0]);
-      onPick(ray.intersectObjects(bodies, false)[0]?.object.userData.part);
+      onPick(ray(e).intersectObjects(bodies(), false)[0]?.object.userData.part);
     });
+    canvas.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const at = canvas.getBoundingClientRect();
+        this.camera.zoom(Math.exp(e.deltaY * 0.001), e.clientX - at.left - at.width / 2, at.height / 2 - (e.clientY - at.top), at.height);
+      },
+      { passive: false },
+    );
   }
 
   /** Only when something changed: a still view costs nothing. */
   private draw = () => {
     this.waiting ||= requestAnimationFrame(() => {
       this.waiting = 0;
-      this.renderer.render(this.stage.scene, this.stage.camera);
+      this.renderer.render(this.scene, this.camera.lens);
+      this.cube.draw(this.camera.turn);
       this.onDraw?.();
     });
   };
 
   /** Where a point shows, in pixels of the view. Nothing when it is behind the camera. */
   project(point: [number, number, number]): [number, number] | undefined {
-    const { camera } = this.stage;
-    camera.updateMatrixWorld();
+    const camera = this.camera.lens;
     const p = new THREE.Vector3(...point).project(camera);
     if (p.z > 1 || p.z < -1) return undefined;
     return [((p.x + 1) / 2) * this.box.clientWidth, ((1 - p.y) / 2) * this.box.clientHeight];
@@ -203,14 +211,35 @@ export class Viewport {
   }
 
   show(shown: Shown[]) {
-    dispose(this.parts);
-    this.parts.clear();
-    for (const s of shown) this.parts.add(model(s));
+    this.shown = shown;
+    this.restyle();
     if (!this.framed && shown.length) {
       this.framed = true;
-      this.look("iso");
+      this.camera.go(this.camera.framing(this.parts), false);
     }
     this.draw();
+  }
+
+  /** Draws the parts again, after the style changed. */
+  restyle() {
+    dispose(this.parts);
+    this.parts.clear();
+    for (const s of this.shown) this.parts.add(model(s, prefs.style));
+    this.draw();
+  }
+
+  /** Draws again, after the projection changed. */
+  refresh() {
+    this.draw();
+  }
+
+  /** Back to z up, when that is asked for. */
+  straighten() {
+    if (prefs.orbit === "upright") this.camera.go({ turn: facing(this.camera.forward.negate()) });
+  }
+
+  rotate(x: number, y: number) {
+    this.camera.rotate(x, y);
   }
 
   /** Plays a movement once, and stays on its last frame until something else is shown. */
@@ -234,19 +263,22 @@ export class Viewport {
     this.draw();
   }
 
+  /** Looks from a standard side, at all of the parts. */
   look(side: Side) {
-    const { clientWidth: w, clientHeight: h } = this.box;
-    if (w && h) this.stage.camera.aspect = w / h;
-    frame(this.stage.camera, this.parts, side, this.controls.target);
-    this.controls.update();
-    this.draw();
+    this.camera.go(this.camera.framing(this.parts, facing(new THREE.Vector3(...VIEWS[side]))));
+  }
+
+  /** All of the parts, seen as now. */
+  fit() {
+    this.camera.go(this.camera.framing(this.parts));
   }
 
   close() {
     cancelAnimationFrame(this.waiting);
     cancelAnimationFrame(this.playing);
     this.resize.disconnect();
-    this.controls.dispose();
+    this.camera.halt();
+    this.cube.close();
     dispose(this.parts);
     dispose(this.sketches);
     dispose(this.choices);
@@ -258,23 +290,25 @@ export class Viewport {
   }
 }
 
-let camera: { renderer: THREE.WebGLRenderer; stage: ReturnType<typeof stage> } | undefined;
+let painter: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: Camera } | undefined;
 
 /** A picture of a project, for its card. One hidden view draws them all. */
 export function picture(shown: Shown[]) {
   if (!shown.length) return "";
-  if (!camera) {
-    camera = { renderer: new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), stage: stage() };
-    camera.renderer.setSize(640, 400);
-    camera.stage.camera.aspect = 1.6;
+  if (!painter) {
+    painter = { renderer: new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), scene: stage(), camera: new Camera(() => {}) };
+    painter.renderer.setSize(640, 400);
+    painter.camera.aspect = 1.6;
   }
+  const { renderer, scene, camera } = painter;
   const parts = new THREE.Group();
   for (const s of shown) parts.add(model(s));
-  camera.stage.scene.add(parts);
-  frame(camera.stage.camera, parts, "iso", new THREE.Vector3());
-  camera.renderer.render(camera.stage.scene, camera.stage.camera);
-  const url = camera.renderer.domElement.toDataURL("image/png");
-  camera.stage.scene.remove(parts);
+  scene.add(parts);
+  // Always from the same side, whatever the views are set to.
+  camera.go(camera.framing(parts, facing(new THREE.Vector3(...VIEWS.isometric))), false);
+  renderer.render(scene, camera.lens);
+  const url = renderer.domElement.toDataURL("image/png");
+  scene.remove(parts);
   dispose(parts);
   return url;
 }

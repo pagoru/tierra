@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { Motion, Plane } from "./api";
 import { Overlay } from "./Overlay";
-import { Viewport, type Lines, type Shown, type Side } from "./scene";
+import { Viewport, type Lines, type Shown } from "./scene";
+import { VIEWS, type Side } from "./view/camera";
+import { ViewBar } from "./view/ViewBar";
 
-const SIDES: [Side, string][] = [["iso", "Iso"], ["top", "Top"], ["front", "Front"], ["right", "Right"]];
+/** Shift and 1 to 7 look from a side, as in Onshape. */
+const SIDES = Object.keys(VIEWS).slice(0, 7) as Side[];
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 type Props = {
   shown: Shown[];
   onPick: (part: string | undefined) => void;
-  hint: string;
+  /** Said at the bottom of the view, when there is something to say. */
+  hint?: string;
   motion?: Motion;
   sketches?: Lines[];
   /** While set, the three planes are shown to pick one. */
@@ -17,6 +22,7 @@ type Props = {
 
 export function View3D({ shown, onPick, hint, motion, sketches, onPlane }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  const cube = useRef<HTMLDivElement>(null);
   const view = useRef<Viewport>(undefined);
   const pick = useRef(onPick);
   pick.current = onPick;
@@ -26,7 +32,7 @@ export function View3D({ shown, onPick, hint, motion, sketches, onPlane }: Props
   const [started, setStarted] = useState(false);
   useEffect(() => {
     try {
-      view.current = new Viewport(box.current!, (part) => pick.current(part));
+      view.current = new Viewport(box.current!, cube.current!, (part) => pick.current(part));
       setStarted(true);
     } catch (e) {
       setFailed(`The 3D view could not start: ${e instanceof Error ? e.message : e}`);
@@ -35,6 +41,24 @@ export function View3D({ shown, onPick, hint, motion, sketches, onPlane }: Props
       view.current?.close();
       view.current = undefined;
     };
+  }, []);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const at = e.target as HTMLElement;
+      if (e.altKey || e.metaKey || at.closest("input, textarea, select, [contenteditable], [role=menu]") || document.querySelector("[aria-modal]")) return;
+      const side = e.shiftKey && !e.ctrlKey ? SIDES[Number(/^Digit([1-7])$/.exec(e.code)?.[1]) - 1] : undefined;
+      const arrow = ARROWS[e.key];
+      if (side) view.current?.look(side);
+      else if (arrow) {
+        // 15 degrees, 90 with Shift, 5 with Ctrl.
+        const step = ((e.shiftKey ? 90 : e.ctrlKey ? 5 : 15) * Math.PI) / 180;
+        view.current?.rotate(arrow[0] * step, arrow[1] * step);
+      } else if (e.key === "f" && !e.ctrlKey) view.current?.fit();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
   }, []);
   useEffect(() => view.current?.show(shown), [shown]);
   useEffect(() => view.current?.drawings(sketches ?? []), [sketches, started]);
@@ -49,10 +73,16 @@ export function View3D({ shown, onPick, hint, motion, sketches, onPlane }: Props
     <div className="view card">
       <div className="canvas" ref={box} />
       <Overlay viewport={view.current} part={shown.find((s) => s.on)?.view.id ?? null} />
-      <div className="over top">
-        {SIDES.map(([side, name]) => <button key={side} onClick={() => view.current?.look(side)}>{name}</button>)}
+      <div className="over cube">
+        <div ref={cube} />
+        <button title="Isometric view" aria-label="Isometric view" onClick={() => view.current?.look("isometric")}>⌂</button>
       </div>
-      <div className="over bottom">{failed || hint}</div>
+      <ViewBar
+        onSide={(side) => view.current?.look(side)}
+        onChange={(changed) => (changed === "style" ? view.current?.restyle() : changed === "orbit" ? view.current?.straighten() : view.current?.refresh())}
+        onFit={() => view.current?.fit()}
+      />
+      {(failed || hint) && <div className="over bottom">{failed || hint}</div>}
     </div>
   );
 }

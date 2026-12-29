@@ -160,9 +160,27 @@ try {
     return png;
   };
   const came = await picture();
-  await click(".view .top button", "Iso");
+  await click('.view [aria-label="Isometric view"]');
   same((await picture()) === came, true, "the view is framed after a sketch with all parts hidden");
   await click('[aria-label="Show Z carriage"]');
+
+  // The view bar, and both buttons turn the view.
+  const pill = async (title, option) => {
+    await click(`.viewbar [title="${title}"]`);
+    await click(".viewbar .menu button", option);
+  };
+  await pill("Projection", "Perspective");
+  await pill("Style", "Translucent");
+  await pill("Views", "Top");
+  await pause(400);
+  const above = await picture();
+  const [x, y] = await js("const r = arguments[0].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2].map(Math.round)", canvas);
+  await drag([x, y], [x + 120, y + 60]);
+  same((await picture()) !== above, true, "a drag turns the view");
+  await shot("view");
+  await pill("Projection", "Orthographic");
+  await pill("Style", "Shaded with edges");
+  await click('.view [aria-label="Isometric view"]');
 
   const before = project();
 

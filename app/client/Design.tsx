@@ -187,7 +187,7 @@ export function Design({ open, act, goto, onSketching, start: run, onError }: Pr
         sketches={lines}
         onPick={pickPart}
         onPlane={placing ? draw : undefined}
-        hint={placing ? "Click the plane to draw on." : count || many ? "Click a part to select it. Drag to orbit, right-drag to pan." : "Your sketches and parts show up here."}
+        hint={placing ? "Click the plane to draw on." : count || many ? undefined : "Your sketches and parts show up here."}
       />
       <aside className="side right card">
         {placing ? (
