@@ -33,6 +33,7 @@
 #include <GCPnts_QuasiUniformDeflection.hxx>
 #include <GProp_GProps.hxx>
 #include <IFSelect_ReturnStatus.hxx>
+#include <IMeshTools_Parameters.hxx>
 #include <Interface_Static.hxx>
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
@@ -98,7 +99,7 @@ template <class T> T guard(T failed, const std::function<T()> &run) {
 TopoDS_Shape *keep(const TopoDS_Shape &s) {
   if (s.IsNull()) fail("the result is empty");
   if (!TopExp_Explorer(s, TopAbs_SOLID).More()) fail("nothing is left of the part");
-  if (!BRepCheck_Analyzer(s).IsValid()) fail("the result is not a valid solid");
+  if (!BRepCheck_Analyzer(s, Standard_True, Standard_True).IsValid()) fail("the result is not a valid solid");
   return new TopoDS_Shape(s);
 }
 
@@ -161,13 +162,31 @@ bool flat_face(const TopoDS_Face &f, gp_Dir &n, double &offset) {
   return true;
 }
 
+TopoDS_Shape bare_prism(const TopoDS_Wire &w, double depth) {
+  return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(w, Standard_True).Face(), gp_Vec(0, 0, depth)).Shape();
+}
+
 TopoDS_Shape *prism(const TopoDS_Wire &w, double depth) {
   return keep(BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(w, Standard_True).Face(), gp_Vec(0, 0, depth)).Shape());
 }
 
-void triangulate(const TopoDS_Shape &s, double linear, double angular) {
+void triangulate(const TopoDS_Shape &s, double linear, double angular, IMeshTools_MeshAlgoType algorithm = IMeshTools_MeshAlgoType_Watson) {
   BRepTools::Clean(s);
-  BRepMesh_IncrementalMesh(s, linear, Standard_False, angular, Standard_True);
+  IMeshTools_Parameters how;
+  how.Deflection = linear;
+  how.Angle = angular;
+  how.InParallel = Standard_True;
+  how.MeshAlgo = algorithm;
+  BRepMesh_IncrementalMesh(s, how);
+}
+
+/** For the screen. Delabella is several times faster on a face with many holes; Watson takes what it cannot. */
+void triangulate_to_show(const TopoDS_Shape &s, double linear, double angular) {
+  triangulate(s, linear, angular, IMeshTools_MeshAlgoType_Delabella);
+  for (TopExp_Explorer x(s, TopAbs_FACE); x.More(); x.Next()) {
+    TopLoc_Location at;
+    if (BRep_Tool::Triangulation(TopoDS::Face(x.Current()), at).IsNull()) return triangulate(s, linear, angular);
+  }
 }
 /** The flat face with this normal under the point; one that moved along its normal is still found. */
 TopoDS_Face find_face(const TopoDS_Shape &s, const double *normal, double offset, const double *at, const char *lost) {
@@ -424,6 +443,39 @@ TopoDS_Shape *tc_boolean(const TopoDS_Shape *a, const TopoDS_Shape *b, int how) 
   });
 }
 
+/**
+ * Cuts many round holes at once, which is far faster than one by one. `holes` is x, y, radius for each.
+ * They must not overlap. Fails unless every hole is seen to take material away.
+ */
+TopoDS_Shape *tc_drill(const TopoDS_Shape *s, const double *holes, size_t n, double z, double depth) {
+  return guard<TopoDS_Shape *>(nullptr, [&] {
+    TopTools_ListOfShape part, drills;
+    part.Append(*s);
+    std::vector<TopoDS_Face> walls;
+    for (size_t i = 0; i < n; i++) {
+      const gp_Circ c(gp_Ax2(gp_Pnt(holes[3 * i], holes[3 * i + 1], z), gp::DZ(), gp::DX()), holes[3 * i + 2]);
+      const TopoDS_Shape drill = bare_prism(BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(c)).Wire(), depth);
+      drills.Append(drill);
+      for (TopExp_Explorer f(drill, TopAbs_FACE); f.More(); f.Next())
+        if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() != GeomAbs_Plane) walls.push_back(TopoDS::Face(f.Current()));
+    }
+    BRepAlgoAPI_Cut op;
+    op.SetArguments(part);
+    op.SetTools(drills);
+    op.Build();
+    if (!op.IsDone()) fail("the cut failed");
+    TopTools_IndexedMapOfShape left;
+    TopExp::MapShapes(op.Shape(), TopAbs_FACE, left);
+    for (const TopoDS_Face &wall : walls) {
+      bool cut = false;
+      for (TopTools_ListIteratorOfListOfShape piece(op.Modified(wall)); piece.More(); piece.Next())
+        cut = cut || left.Contains(piece.Value());
+      if (!cut) fail("a hole does not touch the part");
+    }
+    return keep(clean(op.Shape()));
+  });
+}
+
 /** The shortest way from a to b; 0 when they touch. */
 bool tc_distance(const TopoDS_Shape *a, const TopoDS_Shape *b, double *out) {
   return guard<bool>(false, [&] {
@@ -516,11 +568,12 @@ TopoDS_Shape *tc_move(const TopoDS_Shape *s, double x, double y, double z) {
   });
 }
 
-/** `exact` integrates until the error is below 1e-10, which is slow. */
+/** `exact` integrates until the error is below 1e-10. */
 bool tc_volume(const TopoDS_Shape *s, bool exact, double *out) {
   return guard<bool>(false, [&] {
     GProp_GProps props;
-    if (exact) BRepGProp::VolumeProperties(*s, props, 1e-10);
+    // Gauss-Kronrod: as close as the adaptive Gauss one, many times faster.
+    if (exact) BRepGProp::VolumePropertiesGK(*s, props, 1e-10);
     else BRepGProp::VolumeProperties(*s, props);
     *out = props.Mass();
     return true;
@@ -536,7 +589,7 @@ bool tc_bounds(const TopoDS_Shape *s, double *out) {
 
 Mesh *tc_mesh(const TopoDS_Shape *s, double linear, double angular) {
   return guard<Mesh *>(nullptr, [&] {
-    triangulate(*s, linear, angular);
+    triangulate_to_show(*s, linear, angular);
     auto m = std::make_unique<Mesh>();
     for (TopExp_Explorer x(*s, TopAbs_FACE); x.More(); x.Next()) {
       const TopoDS_Face f = TopoDS::Face(x.Current());
