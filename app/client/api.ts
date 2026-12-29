@@ -41,8 +41,8 @@ export type PointRef = { part: string; at: Point };
 export type Axis = { kind: "world"; axis: "x" | "y" | "z" } | { kind: "line"; sketch: string; entity: number } | { kind: "edge"; part: string; at: Point };
 export type Until = { kind: "next"; parts?: string[] } | { kind: "face"; face: FaceRef } | { kind: "part"; part: string } | { kind: "vertex"; vertex: PointRef };
 export type Thin = { wall: "one" | "two" | "mid"; t1: Value; t2?: Value; flip?: boolean };
-export type Body = { thin?: Thin; surface?: boolean };
-export type ProfileExtrude = Body & {
+export type MadeBody = { thin?: Thin; surface?: boolean };
+export type ProfileExtrude = MadeBody & {
   kind: "profileExtrude"; profiles: Profile[]; op: Op; depth: Value; reverse?: boolean; through?: boolean;
   until?: Until; endOffset?: Value; direction?: Axis; startOffset?: Value; symmetric?: boolean;
   second?: { through?: boolean; depth?: Value }; draft?: { angle: Value; outward?: boolean };
@@ -50,9 +50,9 @@ export type ProfileExtrude = Body & {
 export type Path = { kind: "sketch"; sketch: string } | { kind: "edges"; part: string; points: Point[] };
 export type Control = { kind: "none" | "keep" } | { kind: "faces"; face: FaceRef } | { kind: "direction"; axis: Axis };
 export type Condition = { leave: "normal" | "tangent" | "along"; magnitude: Value; axis?: Axis };
-export type Revolve = Body & { kind: "revolve"; profiles: Profile[]; op: Op; axis: Axis; angle?: Value; until?: Until; endOffset?: Value; reverse: boolean; symmetric: boolean; second?: Value };
-export type Sweep = Body & { kind: "sweep"; profiles: Profile[]; op: Op; path: Path; control?: Control; twist?: { by: "turns" | "angle" | "pitch"; value: Value }; endScale?: Value; reverse: boolean; full: boolean };
-export type Loft = Body & { kind: "loft"; profiles: Profile[]; op: Op; start?: Condition; end?: Condition; turn?: Value; path?: Path };
+export type Revolve = MadeBody & { kind: "revolve"; profiles: Profile[]; op: Op; axis: Axis; angle?: Value; until?: Until; endOffset?: Value; reverse: boolean; symmetric: boolean; second?: Value };
+export type Sweep = MadeBody & { kind: "sweep"; profiles: Profile[]; op: Op; path: Path; control?: Control; twist?: { by: "turns" | "angle" | "pitch"; value: Value }; endScale?: Value; reverse: boolean; full: boolean };
+export type Loft = MadeBody & { kind: "loft"; profiles: Profile[]; op: Op; start?: Condition; end?: Condition; turn?: Value; path?: Path };
 export type Thicken = { kind: "thicken"; faces: FaceRef[]; surfaces: string[]; op: Op; t1: Value; t2?: Value; mid: boolean; reverse: boolean };
 export type PlaneRef = { kind: "world"; plane: Plane } | { kind: "sketch"; sketch: string };
 export type Enclose = { kind: "enclose"; planes: PlaneRef[]; faces: FaceRef[]; parts: string[]; op: Op };
@@ -77,7 +77,11 @@ export type Feature =
 
 export type Part = { id: string; name: string; material: string; color: string; at: Triple; features: Feature[]; names?: Record<number, string>; suppressed?: number[] };
 export type Variables = Record<string, Value>;
-export type Document = { name: string; description: string; materials?: string[]; variables: Variables; parts: Part[]; sketches?: Sketch[]; copies?: { id: string; of: string; at: Triple }[] };
+/** Something picked for a curve or a surface. `at` is a point on the face or edge; none is all of it. */
+export type Source = { of: string; at?: Point; face?: boolean };
+/** A curve or a surface. */
+export type Body = { id: string; name: string; tool: string; picks: Source[][]; values: Record<string, string> };
+export type Document = { name: string; description: string; materials?: string[]; variables: Variables; parts: Part[]; sketches?: Sketch[]; bodies?: Body[]; copies?: { id: string; of: string; at: Triple }[] };
 
 export type Face = { first: number; count: number; flat: boolean; normal: Point; offset: number };
 /** `kind`: 0 a straight edge, 1 a circle, 2 another curve. */
@@ -165,6 +169,9 @@ export type Command =
   | { do: "addSketch"; sketch: Sketch }
   | { do: "setSketch"; sketch: Sketch }
   | { do: "removeSketch"; sketch: string }
+  | { do: "addBody"; body: Body }
+  | { do: "setBody"; body: Body }
+  | { do: "removeBody"; body: string }
   | { do: "setVariable"; name: string; value: Value }
   | { do: "removeVariable"; name: string }
   | { do: "renameVariable"; name: string; to: string }

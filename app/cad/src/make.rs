@@ -1,7 +1,8 @@
 //! The features that make a shape from picks: extrude, revolve, sweep, loft, thicken, enclose and rib.
 //! After Onshape's: see docs/solids.md.
 
-use crate::model::{FaceRef, Op, Owner, Profile, Scope, other, point, positive};
+use crate::body;
+use crate::model::{Document, FORMAT, FaceRef, Op, Owner, Profile, Scope, is_body, other, point, positive};
 use crate::sketch::{Plane, Sketch};
 use crate::solid::Solid;
 use crate::value::eval;
@@ -461,9 +462,31 @@ impl Maker<'_> {
             let s = self.before.ok_or("it needs a part that is there already")?;
             return Ok((s.moved([0.0; 3])?, [0.0; 3]));
         }
+        if is_body(id) {
+            let at = point(&self.own.at, self.scope.variables)?;
+            return Ok((self.body(id)?, at.map(|c| -c)));
+        }
         let (solid, at) = other(id, self.scope, self.own)?;
         let shift = sub(at, point(&self.own.at, self.scope.variables)?);
         Ok((solid, shift))
+    }
+
+    /// A surface of the surface tools, where it is in space. One made from a part cannot be used here: the
+    /// part could then wait for itself.
+    fn body(&self, id: &str) -> Result<Solid, String> {
+        let document = Document {
+            format: FORMAT,
+            name: String::new(),
+            description: String::new(),
+            materials: Vec::new(),
+            variables: self.scope.variables.clone(),
+            parts: Vec::new(),
+            sketches: self.scope.sketches.to_vec(),
+            bodies: self.scope.bodies.to_vec(),
+            copies: Vec::new(),
+        };
+        let found = body::build(&document).into_iter().find(|b| b.0 == id).ok_or("that surface is no longer in the project")?;
+        found.1.map_err(|_| "that surface cannot be used here: it is made from a part, or it has an error".into())
     }
 
     /// The part `id`, moved into this part's space.
@@ -499,7 +522,7 @@ impl Maker<'_> {
                 let shape = if !curves {
                     drawn.faces(regions)?
                 } else if regions.is_empty() {
-                    drawn.wires()?
+                    drawn.chains()?
                 } else {
                     drawn.faces(regions)?.outlines()?
                 };
@@ -751,7 +774,7 @@ impl Maker<'_> {
         match path {
             Path::Sketch { sketch } => {
                 let (drawn, shift) = self.sketch(sketch)?;
-                moved(drawn.wires()?, shift)
+                moved(drawn.chains()?, shift)
             }
             Path::Edges { part, points } => {
                 let (s, shift) = self.part(part)?;
@@ -774,7 +797,7 @@ impl Maker<'_> {
             Some(t) => match t.by {
                 TwistBy::Turns => self.number(&t.value)? * 360.0,
                 TwistBy::Angle => self.number(&t.value)?,
-                TwistBy::Pitch => path.length()? / self.size("pitch", &t.value)? * 360.0,
+                TwistBy::Pitch => path.length() / self.size("pitch", &t.value)? * 360.0,
             },
         };
         let scale = if s.end_scale.is_empty() { 1.0 } else { self.size("end scale", &s.end_scale)? };
@@ -868,7 +891,7 @@ impl Maker<'_> {
 
     pub fn rib(&self, r: &Rib) -> Result<Solid, String> {
         let (drawn, shift) = self.sketch(&r.sketch)?;
-        let wires = moved(drawn.wires()?, shift)?;
+        let wires = moved(drawn.chains()?, shift)?;
         let obstacle = self.around(&r.parts)?;
         let normal = drawn.frame().normal;
         let thickness = self.size("thickness", &r.thickness)?;

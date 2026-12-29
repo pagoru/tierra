@@ -13,7 +13,8 @@ export type Hit =
   | { kind: "region"; key: string }
   | { kind: "face"; ref: FaceRef }
   | { kind: "edge"; part: string; at: Point }
-  | { kind: "part"; part: string };
+  /** `at` is where it was hit, on a face that is not flat. */
+  | { kind: "part"; part: string; at?: Point };
 /** A closed region of a sketch: its outline, then its holes. */
 export type Region = { key: string; loops: Point[][]; on: boolean };
 /** What can be pointed at, and what happens then. */
@@ -51,14 +52,18 @@ const sameAt = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2]
 export type Lines = { points: [number, number, number][]; on: boolean };
 
 /** `ghost`: only its edges, dashed, for a part that is not in what is shown. */
-export type Shown = { view: View; color: string; on?: boolean; ghost?: boolean };
+export type Shown = { view: View; color: string; on?: boolean; ghost?: boolean; sheet?: boolean };
 export const shownOf = (document: Document, views: View[], hidden?: Set<string>, picked?: string): Shown[] =>
   views.flatMap((view) => {
     const part = document.parts.find((p) => p.id === view.id);
-    return part && view.mesh && !hidden?.has(view.id) ? [{ view, color: part.color, on: view.id === picked }] : [];
+    const body = document.bodies?.find((b) => b.id === view.id);
+    if (!view.mesh || hidden?.has(view.id) || !(part || body)) return [];
+    // Surfaces are blue, curves (which have no triangles) orange.
+    const color = part?.color ?? (view.mesh.triangles.length ? "#6fa8d6" : "#ffa94d");
+    return [{ view, color, on: view.id === picked, sheet: !!body }];
   });
 
-function model({ view, color, on, ghost }: Shown, style: Style = "edges") {
+function model({ view, color, on, ghost, sheet }: Shown, style: Style = "edges") {
   const mesh = view.mesh!;
   const group = new THREE.Group();
   group.name = view.id;
@@ -70,7 +75,7 @@ function model({ view, color, on, ghost }: Shown, style: Style = "edges") {
   faces.setIndex(mesh.triangles);
   const body = new THREE.Mesh(
     faces,
-    new THREE.MeshStandardMaterial({ color, side: view.surface ? THREE.DoubleSide : THREE.FrontSide, roughness: 0.75, emissive: on ? "#1c6238" : "#000000", polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent: style === "translucent", opacity: style === "translucent" ? 0.45 : 1, depthWrite: style !== "translucent" }),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.75, emissive: on ? "#1c6238" : "#000000", polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent: style === "translucent", opacity: style === "translucent" ? 0.45 : 1, depthWrite: style !== "translucent", side: sheet || view.surface ? THREE.DoubleSide : THREE.FrontSide }),
   );
   body.userData.part = view.id;
   const edges = new THREE.BufferGeometry();
@@ -84,8 +89,9 @@ function model({ view, color, on, ghost }: Shown, style: Style = "edges") {
     return group;
   }
   group.add(body);
-  const ink = on ? "#a8f0c0" : "#101114";
-  if (style !== "shaded" || on) group.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: ink })));
+  const curve = !mesh.triangles.length;
+  const ink = on ? "#a8f0c0" : curve ? color : "#101114";
+  if (style !== "shaded" || on || curve) group.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: ink })));
   else edges.dispose();
   // The edges behind the faces, faintly, over everything.
   if (style === "hidden") group.add(new THREE.LineSegments(edges.clone(), new THREE.LineBasicMaterial({ color: "#808691", depthTest: false, transparent: true, opacity: 0.45 })));
@@ -298,9 +304,9 @@ export class Viewport {
     const part: string = body.object.userData.part;
     const mesh = (this.base ?? this.shown).find((s) => s.view.id === part)?.view.mesh;
     const face = mesh?.faces.find((f) => body.faceIndex! >= f.first && body.faceIndex! < f.first + f.count);
-    if (!face?.flat) return { kind: "part", part };
     const local = body.point.clone().sub(body.object.parent!.position);
     const point = local.toArray().map((v) => Math.round(v * 1e4) / 1e4) as Point;
+    if (!face?.flat) return { kind: "part", part, at: point };
     return { kind: "face", ref: { part, normal: face.normal, offset: face.offset, at: point } };
   }
 

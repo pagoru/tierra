@@ -124,7 +124,7 @@ fn extrude_up_to() {
     // The part that it runs up to cannot be deleted from under it.
     make(&mut d, extrude("s2", "1", json!({"until": {"kind": "next"}})), &[]).unwrap();
     assert!(d.run(Command::RemovePart { part: "p1".into() }).is_err());
-    assert_eq!(d.format, 5);
+    assert_eq!(d.format, 6);
 }
 
 fn revolve(more: Value) -> Value {
@@ -273,4 +273,18 @@ fn ribs() {
     d.sketches.last_mut().unwrap().on = Some(serde_json::from_value(lifted).unwrap());
     let down = json!({"kind": "rib", "sketch": "s3", "op": "new", "parts": ["p1"], "thickness": "1", "normal": true});
     near(made(&d, down), 10.0 * 1.0 * 6.0);
+}
+
+#[test]
+fn a_surface_of_the_surface_tools_is_thickened() {
+    let mut d = empty();
+    let helix = json!({"tool": "boundary", "picks": [[{"of": "s1"}, {"of": "s2"}]], "values": {}});
+    polygon(&mut d, "front", &[(0.0, 0.0), (10.0, 0.0)], true);
+    polygon(&mut d, "front", &[(0.0, 0.0), (10.0, 0.0)], true);
+    let lifted = json!({"part": "", "origin": [0, 5, 0], "x": [1, 0, 0], "normal": [0, -1, 0]});
+    d.sketches.last_mut().unwrap().on = Some(serde_json::from_value(lifted).unwrap());
+    d.run(Command::AddBody { body: serde_json::from_value(helix).unwrap() }).unwrap();
+    make(&mut d, json!({"kind": "thicken", "surfaces": ["b1"], "op": "new", "t1": "2"}), &[]).unwrap();
+    near(volume(&d, 0), 100.0);
+    assert!(d.run(Command::RemoveBody { body: "b1".into() }).unwrap_err().contains("made from it"));
 }

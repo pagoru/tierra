@@ -1,6 +1,6 @@
 /** The feature being set up with extrude, revolve, sweep, loft, thicken, enclose or rib: the choices,
  *  what was picked besides the profiles, and the feature they add up to. */
-import type { Axis, Body, Document, FaceRef, Feature, Op, Path, Plane, PlaneRef, Point, Profile, Until } from "../api";
+import type { Axis, MadeBody, Document, FaceRef, Feature, Op, Path, Plane, PlaneRef, Point, Profile, Until } from "../api";
 import { profiles, type Pick } from "./pick";
 
 export type Kind = "extrude" | "revolve" | "sweep" | "loft" | "thicken" | "enclose" | "rib";
@@ -122,7 +122,7 @@ function untilOf(end: string, s: Setup): Until | undefined | null {
   return undefined;
 }
 
-function bodyOf(s: Setup): Body {
+function bodyOf(s: Setup): MadeBody {
   if (s.make === "surface") return { surface: true };
   if (s.make !== "thin") return {};
   return { thin: { wall: s.wall, t1: s.wall1, t2: s.wall === "two" ? s.wall2 : "", flip: s.wallFlip } };
@@ -223,7 +223,7 @@ const facePicks = (all: FaceRef[]): Pick[] => all.map((ref) => ({ kind: "face", 
 
 /** A feature of the part `part`, opened again to change it. */
 export function setupOf(f: Feature, document: Document, edit: { part: string; index: number }): { setup: Setup; picks: Pick[] } | undefined {
-  const body = (b: Body): Partial<Setup> =>
+  const body = (b: MadeBody): Partial<Setup> =>
     b.surface ? { make: "surface" } : b.thin ? { make: "thin", wall: b.thin.wall, wall1: b.thin.t1, wall2: b.thin.t2 || "1", wallFlip: !!b.thin.flip } : {};
   const until = (u: Until | undefined): Partial<Setup> =>
     !u ? {} : u.kind === "face" ? { face: u.face } : u.kind === "part" ? { target: u.part } : u.kind === "vertex" ? { vertex: u.vertex } : {};

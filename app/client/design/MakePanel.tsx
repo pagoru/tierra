@@ -16,7 +16,7 @@ type Props = {
   rows: string[];
   onDrop: (row: number) => void;
   parts: Part[];
-  surfaces: string[];
+  surfaces: { id: string; name: string }[];
   sketches: Sketch[];
   hits: string[];
   scope: string[];
@@ -93,7 +93,7 @@ export function MakePanel({ setup: s, set, rows, onDrop, parts, surfaces, sketch
       {shaped && seg("Creation type", s.make, [["solid", "Solid"], ["surface", "Surface"], ["thin", "Thin"]], (make) => ({ make }))}
       {shaped && profiles(s.kind === "loft" ? "Profiles, in order" : "Faces and sketch regions", "Click a region of a sketch or a flat face.")}
       {s.kind === "thicken" && profiles("Faces to thicken", "Click flat faces.")}
-      {s.kind === "thicken" && many("Surfaces", parts.filter((p) => surfaces.includes(p.id)), s.parts, (v) => ({ parts: v }))}
+      {s.kind === "thicken" && many("Surfaces", surfaces, s.parts, (v) => ({ parts: v }))}
       {s.kind === "enclose" && profiles("Faces (their whole planes)", "Click flat faces.")}
       {s.kind === "enclose" && many("Planes", [{ id: "top", name: "Top plane" }, { id: "front", name: "Front plane" }, { id: "right", name: "Right plane" }, ...sketches.map((k) => ({ id: k.id, name: `Plane of ${k.name}` }))], s.planes, (v) => ({ planes: v }))}
       {s.kind === "enclose" && many("Parts", parts.filter((p) => p.id !== s.edit?.part), s.parts, (v) => ({ parts: v }))}

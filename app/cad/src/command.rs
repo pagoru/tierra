@@ -1,12 +1,14 @@
 //! Every change to a project. The window sends these, and scripts will use the same ones.
 
+use crate::body::{self, Body};
 use crate::make::Until;
-use crate::model::{Copied, Document, FORMAT, Feature, Op, Part, density};
+use crate::model::{Built, Copied, Document, FORMAT, Failure, Feature, Op, Part, density};
 use crate::sketch::Sketch;
 use crate::steps::Area;
 use crate::value::{eval, is_name};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
+use std::collections::HashMap;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "do")]
@@ -104,6 +106,16 @@ pub enum Command {
     RemoveSketch {
         sketch: String,
     },
+    AddBody {
+        body: Body,
+    },
+    /// The body with the same id takes its place.
+    SetBody {
+        body: Body,
+    },
+    RemoveBody {
+        body: String,
+    },
     SetVariable {
         name: String,
         value: String,
@@ -163,8 +175,14 @@ impl Document {
 
     /// Changes the document and says what changed, for the commit. On an error nothing has changed.
     pub fn run(&mut self, command: Command) -> Result<String, String> {
+        self.run_with(command, &mut HashMap::new())
+    }
+
+    /// Like `run`, with the solids of the parts from before, by id, so that trying whether a change
+    /// works only builds what it touches.
+    pub fn run_with(&mut self, command: Command, built: &mut HashMap<String, Built>) -> Result<String, String> {
         let mut next = self.clone();
-        let message = next.change(command)?;
+        let message = next.change(command, built)?;
         // Older versions of Tierra would build these wrong, so they are told that it is newer.
         let new = |f: &Feature| matches!(f, Feature::ProfileExtrude { .. } | Feature::Join { .. });
         // Unsuppressing everything, or deleting what is new, lets older versions open it again.
@@ -180,6 +198,9 @@ impl Document {
         if next.parts.iter().any(|p| !p.suppressed.is_empty()) {
             next.format = next.format.max(4);
         }
+        if !next.bodies.is_empty() {
+            next.format = next.format.max(5);
+        }
         if next.parts.iter().any(|p| p.features.iter().any(Feature::newest)) {
             next.format = FORMAT;
         }
@@ -187,7 +208,7 @@ impl Document {
         Ok(message)
     }
 
-    fn change(&mut self, command: Command) -> Result<String, String> {
+    fn change(&mut self, command: Command, cache: &mut HashMap<String, Built>) -> Result<String, String> {
         let gone = "that feature is no longer in the part";
         let lost = "that copy is no longer in the assembly";
         Ok(match command {
@@ -216,7 +237,7 @@ impl Document {
                     names: Default::default(),
                     suppressed: Default::default(),
                 };
-                self.check(&part)?;
+                self.check(&part, cache)?;
                 self.parts.push(part);
                 message
             }
@@ -283,7 +304,7 @@ impl Document {
                 p.features.push(feature);
                 let p = p.clone();
                 // A new feature has to work. One that stops working later stays, and shows its error.
-                self.check(&p)?;
+                self.check(&p, cache)?;
                 format!("Add a {label} to {}", p.name).replace("a extrude", "an extrude").replace("a enclose", "an enclose")
             }
             Command::SetFeature { part, index, feature } => {
@@ -291,8 +312,7 @@ impl Document {
                 *p.features.get_mut(index).ok_or(gone)? = feature;
                 let message = format!("Change the {} of {}", p.features[index].label().to_lowercase(), p.name);
                 let p = p.clone();
-                let built = p.build(&*self);
-                match built.failure {
+                match self.failure(&p, cache) {
                     Some(f) if f.feature == Some(index) => return Err(f.why),
                     _ => message,
                 }
@@ -317,7 +337,7 @@ impl Document {
                 self.fill_next(&mut feature);
                 let feature = *feature;
                 if op == Op::New {
-                    return self.change(Command::AddPart { name, material, color: c, feature });
+                    return self.change(Command::AddPart { name, material, color: c, feature }, cache);
                 }
                 let mut targets = Vec::new();
                 for p in &self.parts {
@@ -346,7 +366,7 @@ impl Document {
                 let mut names = Vec::new();
                 for id in &targets {
                     let p = self.part(id)?.clone();
-                    self.check(&p)?;
+                    self.check(&p, cache)?;
                     names.push(p.name);
                 }
                 let what = feature.label();
@@ -374,7 +394,7 @@ impl Document {
                 };
                 let p = p.clone();
                 if !on {
-                    self.check(&p)?;
+                    self.check(&p, cache)?;
                 }
                 format!("{} the {kind} of {}", if on { "Suppress" } else { "Unsuppress" }, p.name)
             }
@@ -402,8 +422,8 @@ impl Document {
                 let i = self.sketches.iter().position(|s| s.id == sketch.id).ok_or("that sketch is no longer in the project")?;
                 let users: Vec<Part> =
                     self.parts.iter().filter(|p| p.features.iter().any(|f| f.uses(&sketch.id))).cloned().collect();
-                let broken = |d: &Document, p: &Part| {
-                    let f = p.build(d).failure?;
+                let mut broken = |d: &Document, p: &Part| {
+                    let f = d.failure(p, cache)?;
                     f.feature.filter(|i| p.features[*i].uses(&sketch.id)).map(|_| format!("{}: {}", p.name, f.why))
                 };
                 // It has to keep working where it did.
@@ -421,6 +441,41 @@ impl Document {
                 }
                 let i = self.sketches.iter().position(|s| s.id == sketch).ok_or("that sketch is no longer in the project")?;
                 format!("Delete {}", self.sketches.remove(i).name)
+            }
+            Command::AddBody { mut body } => {
+                let kind = body::label(&body.tool)?;
+                let last = self.bodies.iter().filter_map(|b| b.id.strip_prefix('b')?.parse::<u64>().ok()).max();
+                body.id = format!("b{}", last.unwrap_or(0) + 1);
+                let number = self.bodies.iter().filter(|b| b.tool == body.tool).count() + 1;
+                body.name = named(&body.name).unwrap_or(format!("{kind} {number}"));
+                let message = format!("Add {}", body.name);
+                self.bodies.push(body);
+                self.check_bodies()?;
+                message
+            }
+            Command::SetBody { mut body } => {
+                body::label(&body.tool)?;
+                body.name = named(&body.name)?;
+                let i = self.bodies.iter().position(|b| b.id == body.id).ok_or("that body is no longer in the project")?;
+                let message = format!("Change {}", body.name);
+                self.bodies[i] = body;
+                self.check_bodies()?;
+                message
+            }
+            Command::RemoveBody { body } => {
+                let i = self.bodies.iter().position(|b| b.id == body).ok_or("that body is no longer in the project")?;
+                let takes = |p: &&Part| {
+                    let mut needs = Vec::new();
+                    p.features.iter().for_each(|f| f.needs(&p.id, &mut needs));
+                    needs.contains(&body)
+                };
+                if let Some(user) = self.parts.iter().find(takes) {
+                    return Err(format!("{} is made from it: delete that first", user.name));
+                }
+                if let Some(user) = self.bodies.iter().find(|b| b.picks.iter().flatten().any(|s| s.of == body)) {
+                    return Err(format!("{} is made from it: delete that first", user.name));
+                }
+                format!("Delete {}", self.bodies.remove(i).name)
             }
             Command::SetVariable { name, value } => {
                 if !is_name(&name) {
@@ -529,8 +584,19 @@ impl Document {
         Ok(())
     }
 
-    fn check(&self, part: &Part) -> Result<(), String> {
-        part.build(self).failure.map_or(Ok(()), |f| Err(f.why))
+    fn failure(&self, part: &Part, cache: &mut HashMap<String, Built>) -> Option<Failure> {
+        let built = cache.entry(part.id.clone()).or_default();
+        built.update(part, self.into());
+        built.failure.clone()
+    }
+
+    fn check(&self, part: &Part, cache: &mut HashMap<String, Built>) -> Result<(), String> {
+        self.failure(part, cache).map_or(Ok(()), |f| Err(f.why))
+    }
+
+    /// Every body has to build. One that a later change of a part breaks stays, and shows its error.
+    fn check_bodies(&self) -> Result<(), String> {
+        body::build(self).into_iter().find_map(|(_, shape)| shape.err()).map_or(Ok(()), Err)
     }
 
     fn next_id(&self) -> String {

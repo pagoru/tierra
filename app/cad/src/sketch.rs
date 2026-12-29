@@ -273,6 +273,18 @@ impl Sketch {
         self.on.clone().unwrap_or(Frame { part: String::new(), origin: [0.0; 3], x, normal })
     }
 
+    /// Its drawn curves as shapes, where they are in space.
+    pub fn wires(&self) -> Result<Solid, String> {
+        let mut data = Vec::new();
+        for c in self.curves()? {
+            c.encode(&mut data);
+        }
+        if data.is_empty() {
+            return Err(format!("{} has no curves", self.name));
+        }
+        Solid::wires(&data, &self.frame().numbers())
+    }
+
     fn prisms(&self, at: &[[f64; 2]], from: f64, depth: f64) -> Result<Solid, String> {
         let data = self.encoded(self.curves()?);
         Solid::regions(&data, &self.frame().numbers(), from, depth, at).map_err(|why| self.explain(why))
@@ -292,8 +304,8 @@ impl Sketch {
         Solid::sketch_faces(&data, &self.frame().numbers(), at).map_err(|why| self.explain(why))
     }
 
-    /// Its curves, open or closed, without construction geometry.
-    pub fn wires(&self) -> Result<Solid, String> {
+    /// Its curves joined end to end into chains, without construction geometry.
+    pub fn chains(&self) -> Result<Solid, String> {
         let data = self.encoded(self.curves()?);
         Solid::sketch_wires(&data, &self.frame().numbers()).map_err(|why| self.explain(why))
     }
