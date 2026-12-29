@@ -65,7 +65,7 @@ const moonraker = createServer((request, reply) => {
 });
 await new Promise((done) => moonraker.listen(0, "127.0.0.1", done));
 const driver = spawn("WebKitWebDriver", [`--port=${port}`], {
-  env: { ...process.env, TIERRA_HOME: home, TIERRA_SETTINGS: settings, TIERRA_ISSUES: join(issues, "data"), TIERRA_ISSUES_REMOTE: remote, TIERRA_GH: gh, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" },
+  env: { ...process.env, TIERRA_HOME: home, TIERRA_SETTINGS: settings, XDG_DATA_HOME: join(settings, "data"), TIERRA_ISSUES: join(issues, "data"), TIERRA_ISSUES_REMOTE: remote, TIERRA_GH: gh, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" },
   stdio: "inherit",
 });
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -478,7 +478,8 @@ try {
   await click("button.primary", "Accept");
   await until("the delete", () => git("log", "-1", "--format=%s") === "Delete Wide carriage 2");
   same(project().parts.length, parts, "the part is gone");
-  console.log("ok: Delete part removes it");
+  await find('[aria-label="Design tools"] .tool > button[aria-label="Delete part"]');
+  console.log("ok: Delete part removes it, and stays on the tool bar");
   // The commit is made before the window hears of it: wait for both.
   const done = async (message) => {
     await until(message, () => git("log", "-1", "--format=%s") === message);
@@ -789,11 +790,11 @@ try {
   await text("Remove folder spares");
   console.log("ok: folders group parts and change them together");
 
-  await click('[aria-label="Design tools"] [aria-label="Curve tools"]');
+  await click('[aria-label="Design tools"] [aria-label="More Curve tools"]');
   await click(".menu button", "Helix");
   await click("button.primary", "Accept");
   await find(".side .item", "Helix 1");
-  await click('[aria-label="Design tools"] [aria-label="Surface tools"]');
+  await click('[aria-label="Design tools"] [aria-label="More Surface tools"]');
   await click(".menu button", "Offset surface");
   await click(".side .item button", "Wide carriage");
   await find(".picks .item", "Wide carriage");
@@ -804,7 +805,7 @@ try {
   await shot("bodies");
   console.log("ok: a helix and an offset surface");
 
-  await click('[aria-label="Design tools"] [aria-label="Sheet metal tools"]');
+  await click('[aria-label="Design tools"] [aria-label="More Sheet metal tools"]');
   await click(".menu button", "Sheet metal");
   await click(".side .item button", "Sketch 1");
   const sheets = project().parts.length;
@@ -814,7 +815,7 @@ try {
   same(project().parts.at(-1).features[0].kind, "sheetMetal", "a sheet metal part is saved");
   // The window hears of the change a moment after the file is written.
   await until("the window to catch up", () => js("return document.querySelector('.titlebar .location').innerText.includes(arguments[0])", git("rev-parse", "--short=7", "HEAD")));
-  await click('[aria-label="Design tools"] [aria-label="Frame tools"]');
+  await click('[aria-label="Design tools"] [aria-label="More Frame tools"]');
   await click(".menu button", "Frame");
   await click(".side .item button", "Sketch 1");
   const frames = project().parts.length;

@@ -1,11 +1,5 @@
 /** The sketch tools, grouped like the list in issue 0019. */
-import { useState } from "react";
-
-const glyph = (d: string) => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d={d} />
-  </svg>
-);
+import { glyph, ToolGroup } from "../ToolGroup";
 
 const I: Record<string, string> = {
   select: "M4 2l8 7H8l-2 4z", line: "M3 13L13 3M3 13h.01M13 3h.01", mid: "M3 13L13 3M7 7l2 2", rect: "M3 4h10v8H3zM3 4h.01M13 12h.01", crect: "M3 4h10v8H3zM8 8h.01M8 8l5-4", arect: "M2 9l8-6 4 4-8 6z",
@@ -19,7 +13,8 @@ const I: Record<string, string> = {
   vertex: "M5 5h6v6H5zM2 2l3 3M14 14l-3-3", midpoint: "M2 13h12M8 5l3.5 6h-7z", center: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M8 6v4M6 8h4", inter: "M3 3l10 10M13 3L3 13M6 6h4v4H6z", curve: "M2 12C6 2 10 2 14 12M8 2.5v4M6 4.5h4", grid: "M2 5.5h12M2 10.5h12M5.5 2v12M10.5 2v12", hv: "M3 3v10h10M3 9h4v4", move: "M8 2v12M2 8h12M6 4l2-2 2 2M6 12l2 2 2-2M4 6L2 8l2 2M12 6l2 2-2 2",
   close: "M4 4l8 8M12 4l-8 8",
 };
-export const icon = (name: string) => glyph(I[name === "mid-snap" ? "midpoint" : name]);
+const path = (name: string) => I[name === "mid-snap" ? "midpoint" : name];
+export const icon = (name: string) => glyph(path(name));
 
 /** id, name, key */
 type Tool = [string, string, string?];
@@ -54,34 +49,13 @@ const GROUPS: (Tool[] | null)[] = [
 export const keyTool = (key: string) => GROUPS.flatMap((g) => g ?? []).find((t) => t[2] === key)?.[0];
 
 export function Toolbar({ tool, cons, onPick }: { tool: string; cons: boolean; onPick: (tool: string) => void }) {
-  const [open, setOpen] = useState<number>();
-  /** The tool that each group shows. */
-  const [shown, setShown] = useState<Record<number, string>>({});
   return (
     <div className="toolbar card" role="toolbar" aria-label="Sketch tools">
       {GROUPS.map((group, i) => {
         if (!group) return <span key={i} className="sep" />;
-        const t = group.find((x) => x[0] === tool) ?? group.find((x) => x[0] === shown[i]) ?? group[0];
-        const pick = (id: string) => {
-          setOpen(undefined);
-          setShown((all) => ({ ...all, [i]: id }));
-          onPick(id);
-        };
-        return (
-          <div key={i} className="tool" onMouseLeave={() => setOpen(undefined)}>
-            <button title={t[2] ? `${t[1]} (${t[2]})` : t[1]} aria-label={t[1]} aria-pressed={t[0] === "cons" ? cons : tool === t[0]} onClick={() => pick(t[0])}>{icon(t[0])}</button>
-            {group.length > 1 && <button className="more" aria-label={`More ${t[1]} tools`} aria-expanded={open === i} onClick={() => setOpen(open === i ? undefined : i)}>▾</button>}
-            {open === i && (
-              <div className="menu" role="menu">
-                {group.map(([id, name, key]) => (
-                  <button role="menuitem" key={id} onClick={() => pick(id)}>
-                    {icon(id)}<span className="grow">{name}</span><span className="dim">{key}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        );
+        const items = group.map(([id, name, key]) => ({ id, name, key, icon: path(id) }));
+        const construction = group[0][0] === "cons";
+        return <ToolGroup key={group[0][0]} id={`sketch-${group[0][0]}`} label={group[0][1]} items={items} active={construction ? undefined : tool} pressed={construction ? cons : undefined} onPick={onPick} />;
       })}
     </div>
   );
