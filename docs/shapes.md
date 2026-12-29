@@ -16,7 +16,7 @@ Onshape's tools, on the Design tool bar. The view shows the result before Accept
 | Derived | A part of another project, or of a named version of it |
 | Composite part | Several parts shown, hidden and exported (STEP) as one |
 
-## Kept in the recipe (format 5)
+## Kept in the recipe (format 7)
 
 - Patterns, booleans, splits, transforms, copies and derived parts are features: they can be suppressed, deleted and rolled back.
 - A feature pattern follows the steps it repeats. A part made by a pattern, mirror or copy follows its source, which cannot be deleted before it.

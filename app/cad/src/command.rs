@@ -284,6 +284,9 @@ impl Document {
         if !next.bodies.is_empty() {
             next.format = next.format.max(5);
         }
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::finishing)) {
+            next.format = next.format.max(6);
+        }
         if !next.references.is_empty() || !next.composites.is_empty() || next.parts.iter().any(|p| p.features.iter().any(newer)) {
             next.format = FORMAT;
         }
