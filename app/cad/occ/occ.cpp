@@ -11,6 +11,7 @@
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -47,6 +48,9 @@
 #include <TopTools_ListOfShape.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Iterator.hxx>
+#include <TopoDS_Wire.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Trsf.hxx>
@@ -202,50 +206,163 @@ TopoDS_Shape *tc_circle(double x, double y, double r, double z, double depth) {
 }
 
 /** One closed outline, drawn flat and then stood on its plane: origin, x and normal. See src/sketch.rs. */
-TopoDS_Shape *tc_profile(const double *data, size_t n, const double *frame, double z, double depth) {
+/** The edges of one sketch curve, at height z. */
+static TopoDS_Edge edge_of(int kind, const double *d, size_t count, double z) {
+  const auto at = [&](int k) { return gp_Pnt(d[k], d[k + 1], z); };
+  if (kind == 0) return BRepBuilderAPI_MakeEdge(at(0), at(2));
+  if (kind == 1) {
+    GC_MakeArcOfCircle arc(at(0), at(2), at(4));
+    if (!arc.IsDone()) fail("an arc is flat");
+    return BRepBuilderAPI_MakeEdge(arc.Value());
+  }
+  if (kind == 2) return BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(at(0), gp::DZ(), gp::DX()), d[2]));
+  if (kind == 3) {
+    double major = d[2], minor = d[3], turn = d[4];
+    if (minor > major) {
+      std::swap(major, minor);
+      turn += M_PI / 2;
+    }
+    const gp_Ax2 axis(at(0), gp::DZ(), gp_Dir(std::cos(turn), std::sin(turn), 0));
+    return BRepBuilderAPI_MakeEdge(gp_Elips(axis, major, minor));
+  }
+  TColgp_Array1OfPnt poles(1, static_cast<int>(count / 2));
+  for (int k = 0; k < poles.Length(); k++) poles.SetValue(k + 1, at(2 * k));
+  const Handle(Geom_BezierCurve) curve = new Geom_BezierCurve(poles);
+  return BRepBuilderAPI_MakeEdge(curve);
+}
+
+/** The face without the edges that bound nothing: loose ends and bridges inside it. */
+static TopoDS_Face bounded(const TopoDS_Face &face) {
+  BRep_Builder build;
+  const TopoDS_Face base = TopoDS::Face(face.Oriented(TopAbs_FORWARD));
+  TopoDS_Face out = TopoDS::Face(base.EmptyCopied());
+  for (TopoDS_Iterator w(base); w.More(); w.Next()) {
+    if (w.Value().ShapeType() != TopAbs_WIRE) continue;
+    TopTools_IndexedMapOfShape once, twice;
+    for (TopoDS_Iterator e(w.Value()); e.More(); e.Next())
+      if (!once.Contains(e.Value())) once.Add(e.Value());
+      else twice.Add(e.Value());
+    TopoDS_Wire wire;
+    build.MakeWire(wire);
+    bool any = false;
+    for (TopoDS_Iterator e(w.Value()); e.More(); e.Next()) {
+      const TopAbs_Orientation o = e.Value().Orientation();
+      if ((o != TopAbs_FORWARD && o != TopAbs_REVERSED) || twice.Contains(e.Value())) continue;
+      build.Add(wire, e.Value());
+      any = true;
+    }
+    if (any) build.Add(out, wire.Oriented(w.Value().Orientation()));
+  }
+  out.Orientation(face.Orientation());
+  return out;
+}
+
+/**
+ * Prisms of the areas that the curves of a sketch close off, crossing or not. `at` holds points inside
+ * the picked areas. With none, every area but the holes: what is inside an outline is a hole, and so on.
+ */
+TopoDS_Shape *tc_regions(const double *data, size_t n, const double *frame, double z, double depth, const double *at, size_t picks) {
   return guard<TopoDS_Shape *>(nullptr, [&] {
-    BRepBuilderAPI_MakeWire wire;
+    TopTools_ListOfShape tools;
+    Bnd_Box box;
     for (size_t i = 0; i + 2 <= n;) {
       const int kind = static_cast<int>(data[i]);
       const size_t count = static_cast<size_t>(data[i + 1]);
       const double *d = data + i + 2;
       i += 2 + count;
       if (i > n) fail("the outline is cut short");
-      const auto at = [&](int k) { return gp_Pnt(d[k], d[k + 1], z); };
-      if (kind == 0) {
-        wire.Add(BRepBuilderAPI_MakeEdge(at(0), at(2)));
-      } else if (kind == 1) {
-        GC_MakeArcOfCircle arc(at(0), at(2), at(4));
-        if (!arc.IsDone()) fail("an arc is flat");
-        wire.Add(BRepBuilderAPI_MakeEdge(arc.Value()));
-      } else if (kind == 2) {
-        wire.Add(BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(at(0), gp::DZ(), gp::DX()), d[2])));
-      } else if (kind == 3) {
-        double major = d[2], minor = d[3], turn = d[4];
-        if (minor > major) {
-          std::swap(major, minor);
-          turn += M_PI / 2;
+      const TopoDS_Edge edge = edge_of(kind, d, count, z);
+      BRepBndLib::Add(edge, box);
+      tools.Append(edge);
+    }
+    if (tools.IsEmpty()) fail("no closed outline");
+    // A sheet well around the drawing, cut by the curves: the piece that reaches its rim is outside.
+    double x0, y0, z0, x1, y1, z1;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    const double margin = 10 + (x1 - x0) + (y1 - y0);
+    const gp_Pln plane(gp_Pnt(0, 0, z), gp::DZ());
+    const TopoDS_Face sheet = BRepBuilderAPI_MakeFace(plane, x0 - margin, x1 + margin, y0 - margin, y1 + margin);
+    BRepAlgoAPI_Splitter split;
+    TopTools_ListOfShape arguments;
+    arguments.Append(sheet);
+    split.SetArguments(arguments);
+    split.SetTools(tools);
+    split.SetFuzzyValue(1e-4);
+    split.Build();
+    if (!split.IsDone()) fail("the outlines could not be worked out");
+    std::vector<TopoDS_Face> faces;
+    int outside = -1;
+    for (TopExp_Explorer f(split.Shape(), TopAbs_FACE); f.More(); f.Next()) {
+      const TopoDS_Face face = bounded(TopoDS::Face(f.Current()));
+      Bnd_Box its;
+      BRepBndLib::Add(face, its);
+      double a, b, c, d, e, g;
+      its.Get(a, b, c, d, e, g);
+      if (a < x0 - margin / 2) outside = static_cast<int>(faces.size());
+      faces.push_back(face);
+    }
+    if (outside < 0 || faces.size() < 2) fail("no closed outline");
+    std::vector<int> chosen;
+    if (picks == 0) {
+      // How many outlines are around each face: neighbors share the count, a hole adds one.
+      TopTools_IndexedDataMapOfShapeListOfShape users;
+      std::vector<TopTools_IndexedMapOfShape> inner(faces.size());
+      TopTools_IndexedMapOfShape all;
+      for (size_t i = 0; i < faces.size(); i++) {
+        all.Add(faces[i]);
+        TopExp::MapShapesAndUniqueAncestors(faces[i], TopAbs_EDGE, TopAbs_FACE, users);
+        const TopoDS_Wire rim = BRepTools::OuterWire(faces[i]);
+        for (TopoDS_Iterator w(faces[i]); w.More(); w.Next())
+          if (!w.Value().IsSame(rim)) TopExp::MapShapes(w.Value(), TopAbs_EDGE, inner[i]);
+      }
+      std::vector<int> around(faces.size(), -2);
+      around[outside] = -1;
+      std::vector<int> open{outside};
+      while (!open.empty()) {
+        const int i = open.back();
+        open.pop_back();
+        for (TopExp_Explorer e(faces[i], TopAbs_EDGE); e.More(); e.Next()) {
+          if (!users.Contains(e.Current())) continue;
+          for (TopTools_ListIteratorOfListOfShape other(users.FindFromKey(e.Current())); other.More(); other.Next()) {
+            const int k = all.FindIndex(other.Value()) - 1;
+            if (k < 0 || around[k] != -2) continue;
+            const bool into = inner[i].Contains(e.Current()), out = inner[k].Contains(e.Current());
+            around[k] = around[i] + (into ? 1 : 0) - (out ? 1 : 0);
+            open.push_back(k);
+          }
         }
-        const gp_Ax2 axis(at(0), gp::DZ(), gp_Dir(std::cos(turn), std::sin(turn), 0));
-        wire.Add(BRepBuilderAPI_MakeEdge(gp_Elips(axis, major, minor)));
-      } else {
-        TColgp_Array1OfPnt poles(1, static_cast<int>(count / 2));
-        for (int k = 0; k < poles.Length(); k++) poles.SetValue(k + 1, at(2 * k));
-        const Handle(Geom_BezierCurve) curve = new Geom_BezierCurve(poles);
-        wire.Add(BRepBuilderAPI_MakeEdge(curve));
+      }
+      for (size_t i = 0; i < faces.size(); i++)
+        if (static_cast<int>(i) != outside && around[i] >= 0 && around[i] % 2 == 0) chosen.push_back(static_cast<int>(i));
+    } else {
+      for (size_t p = 0; p < picks; p++) {
+        int found = -1;
+        for (size_t i = 0; i < faces.size() && found < 0; i++) {
+          if (static_cast<int>(i) == outside) continue;
+          BRepClass_FaceClassifier inside(faces[i], gp_Pnt(at[2 * p], at[2 * p + 1], z), 1e-7);
+          if (inside.State() == TopAbs_IN) found = static_cast<int>(i);
+        }
+        if (found < 0) fail("a picked region is no longer there");
+        if (std::find(chosen.begin(), chosen.end(), found) == chosen.end()) chosen.push_back(found);
       }
     }
-    if (!wire.IsDone()) fail("the outline is not closed");
-    BRepBuilderAPI_MakeFace face(wire.Wire(), Standard_True);
-    if (!face.IsDone()) fail("the outline does not make a face");
-    TopoDS_Shape shape = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, depth)).Shape();
+    TopoDS_Shape shape;
+    for (const int i : chosen) {
+      const TopoDS_Shape next = BRepPrimAPI_MakePrism(faces[i], gp_Vec(0, 0, depth)).Shape();
+      if (shape.IsNull()) {
+        shape = next;
+        continue;
+      }
+      BRepAlgoAPI_Fuse op(shape, next);
+      if (!op.IsDone()) fail("the regions could not be joined");
+      shape = clean(op.Shape());
+    }
+    if (shape.IsNull()) fail("no closed outline");
     const gp_Vec o(frame[0], frame[1], frame[2]), x(frame[3], frame[4], frame[5]), up(frame[6], frame[7], frame[8]);
     const gp_Vec y = up.Crossed(x);
     gp_Trsf t;
     t.SetValues(x.X(), y.X(), up.X(), o.X(), x.Y(), y.Y(), up.Y(), o.Y(), x.Z(), y.Z(), up.Z(), o.Z());
-    shape = BRepBuilderAPI_Transform(shape, t, Standard_True).Shape();
-    // An outline that crosses itself does not pass the check.
-    return keep(shape);
+    return keep(BRepBuilderAPI_Transform(shape, t, Standard_True).Shape());
   });
 }
 

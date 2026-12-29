@@ -180,35 +180,6 @@ export class Model {
     }
   }
 
-  /** Closed outlines, to shade them. */
-  outlines(): P[][] {
-    const out: P[][] = [], open: P[][] = [];
-    for (const e of this.entities) {
-      if (e.cons || e.t === "point") continue;
-      const s = this.samples(e);
-      (e.t === "circle" || e.t === "ellipse" ? out : open).push(s);
-    }
-    const near = (a: P, b: P) => dist(a, b) < 1e-3;
-    while (open.length) {
-      let loop = open.pop()!, grew = true;
-      while (grew && !near(loop[0], loop.at(-1)!)) {
-        grew = false;
-        for (let i = 0; i < open.length; i++) {
-          let s = open[i];
-          if (near(s.at(-1)!, loop.at(-1)!)) s = [...s].reverse();
-          if (near(s[0], loop.at(-1)!)) {
-            loop = loop.concat(s.slice(1));
-            open.splice(i, 1);
-            grew = true;
-            break;
-          }
-        }
-      }
-      if (near(loop[0], loop.at(-1)!) && loop.length > 3) out.push(loop.slice(1));
-    }
-    return out;
-  }
-
   /** Moves points until the constraints and dimensions hold, or as close as they can. */
   solve() {
     const P_ = (id: number) => this.points.get(id)!;

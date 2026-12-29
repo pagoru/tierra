@@ -1,6 +1,6 @@
 # Sketch: editing and import tools
 
-None of these are in Tierra.
+Tierra has Trim; the Tierra sketch screen also has simple forms of some others: see [sketches.md](../sketches.md).
 
 | Tool | Key | Input and behavior |
 | --- | --- | --- |

@@ -11,7 +11,7 @@ unsafe extern "C" {
     fn tc_free(s: Raw);
     fn tc_rect(x: f64, y: f64, w: f64, h: f64, r: f64, z: f64, depth: f64) -> Raw;
     fn tc_circle(x: f64, y: f64, r: f64, z: f64, depth: f64) -> Raw;
-    fn tc_profile(data: *const f64, n: usize, frame: *const f64, z: f64, depth: f64) -> Raw;
+    fn tc_regions(data: *const f64, n: usize, frame: *const f64, z: f64, depth: f64, at: *const f64, picks: usize) -> Raw;
     fn tc_face_prism(s: Raw, normal: *const f64, offset: f64, at: *const f64, from: f64, depth: f64) -> Raw;
     fn tc_distance(a: Raw, b: Raw, out: *mut f64) -> bool;
     fn tc_boolean(a: Raw, b: Raw, how: i32) -> Raw;
@@ -108,9 +108,11 @@ impl Solid {
         made(unsafe { tc_circle(x, y, r, z, depth) })
     }
 
-    /// One closed outline of a sketch, encoded as in occ.cpp.
-    pub fn profile(data: &[f64], frame: &[f64; 9], z: f64, depth: f64) -> Result<Self, String> {
-        made(unsafe { tc_profile(data.as_ptr(), data.len(), frame.as_ptr(), z, depth) })
+    /// The regions that the curves of a sketch close off, encoded as in occ.cpp. `at` holds points
+    /// inside the picked ones; with none it is every region but the holes.
+    pub fn regions(data: &[f64], frame: &[f64; 9], z: f64, depth: f64, at: &[[f64; 2]]) -> Result<Self, String> {
+        let at = at.as_flattened();
+        made(unsafe { tc_regions(data.as_ptr(), data.len(), frame.as_ptr(), z, depth, at.as_ptr(), at.len() / 2) })
     }
 
     /// A flat face of this solid, moved by `from` and pulled by `depth` along its normal.

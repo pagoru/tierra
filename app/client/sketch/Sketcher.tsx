@@ -4,9 +4,11 @@ import type { ConstraintKind, Dimension, Sketch } from "../api";
 import { Field, Length } from "../ui";
 import { useUnits } from "../units";
 import { AngleMark, Canvas, Measure, path, toPlane, toScreen, type View } from "./Canvas";
+import { curves, regions } from "./cross";
 import { alignedCorners, CLICKS, commit, LENGTHS, step, tangentArc, tangentAt, typed, type Locked } from "./draw";
-import { angle, degrees, dist, onSegment, offLine, polar, pointsOf, RAD, round, through, turn, TAU, Model, arcPoints, bezierPoints, ellipsePoints, splinePoints, type P } from "./model";
+import { angle, crossing, degrees, dist, onSegment, offLine, polar, pointsOf, RAD, round, through, turn, TAU, Model, arcPoints, bezierPoints, ellipsePoints, splinePoints, type P } from "./model";
 import * as modify from "./modify";
+import { piece, trim } from "./trim";
 import { DEFAULT_SNAPS, free, snap, SNAPS, type SnapKind, type Snapped, type Under } from "./snap";
 import { icon, keyTool, Toolbar } from "./toolbar";
 import { Values } from "./Values";
@@ -34,7 +36,7 @@ const HINTS: Record<string, string> = {
   offset: "Click a curve, move to a side, type the distance, Enter.",
   fillet: "Click a corner, type the radius, Enter.",
   chamfer: "Click a corner, type the distance, Enter.",
-  trim: "Click a curve to remove it.",
+  trim: "Click a piece, or drag across pieces, to remove it up to the nearest crossing. A curve that nothing crosses goes whole.",
   extend: "Click near one end of a line, type the length, Enter.",
   split: "Click a line, type where, Enter.",
   mirror: "Select the geometry first, then pick Mirror and click the line.",
@@ -51,7 +53,8 @@ type Moved = { ids: number[]; at: P[]; d: P; vertex: boolean; typed: Locked; don
 type Drag =
   | { kind: "pan"; from: [number, number] }
   | { kind: "points"; ids: number[]; at: P[]; from: P; bends: { id: number; q: never }[]; single: boolean; moved: boolean; to?: number; curves: number[] }
-  | { kind: "dim"; d: Dimension; from: [number, number]; moved: boolean };
+  | { kind: "dim"; d: Dimension; from: [number, number]; moved: boolean }
+  | { kind: "trim"; from: P; cut: boolean };
 
 type Props = {
   start: Sketch;
@@ -341,11 +344,10 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
     (document.activeElement as HTMLElement | null)?.blur?.();
     if (s.tool === "dim") return dimensionClick(s.mouse);
     if (s.tool === "trim") {
-      const h = hit(s.mouse);
-      if (h?.e !== undefined) {
-        save();
-        model.remove(h.e);
-      }
+      const drag = { kind: "trim" as const, from: s.mouse, cut: false };
+      s.drag = drag;
+      capture();
+      cutAt(s.mouse, drag);
       return redraw();
     }
     if (s.tool === "select") {
@@ -370,6 +372,32 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
       return place(free(now.point), set);
     }
     place(at, set);
+  };
+
+  /** One gesture of Trim is one step to undo. */
+  const cutAt = (m: P, drag: { cut: boolean }) => {
+    const found = piece(model, m, 9 / view.z);
+    if (!found) return;
+    if (!drag.cut) save();
+    drag.cut = true;
+    trim(model, found);
+    s.selected = [];
+  };
+
+  /** Cuts what the pointer really crossed on its way, so that a drag does not take the neighbors. */
+  const trimAlong = (drag: { from: P; cut: boolean }) => {
+    const from = drag.from, to = s.mouse, n = Math.ceil((dist(from, to) * view.z) / 4) || 1;
+    const along = (i: number): P => [from[0] + ((to[0] - from[0]) * i) / n, from[1] + ((to[1] - from[1]) * i) / n];
+    for (let i = 1; i <= n; i++) {
+      for (const id of curves(model).map((c) => c.e.id)) {
+        const c = curves(model).find((c) => c.e.id === id);
+        if (!c) continue;
+        const q = c.steps.map(c.at);
+        const x = q.slice(1).map((p, k) => crossing(along(i - 1), along(i), q[k], p)).find((p) => p !== undefined);
+        if (x) cutAt(x, drag);
+      }
+    }
+    drag.from = to;
   };
 
   /** Moves the dragged points by as far as the pointer went, or to what they can snap to. */
@@ -432,7 +460,8 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
     } else if (drag?.kind === "dim") {
       if (Math.hypot(e.clientX - drag.from[0], e.clientY - drag.from[1]) > 3) drag.moved = true;
       if (drag.moved) drag.d.at = s.mouse;
-    } else dragTo();
+    } else if (drag?.kind === "trim") trimAlong(drag);
+    else dragTo();
     redraw();
   };
 
@@ -609,7 +638,7 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
             onPointerMove={move}
             onPointerUp={up}
             onPointerCancel={up}
-            onPointerLeave={() => (s.over = false)}
+            onPointerLeave={() => ((s.over = false), redraw())}
             onDoubleClick={() => {
               if (s.tool !== "spline" && s.tool !== "bez") return;
               s.clicks.pop();
@@ -626,6 +655,7 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
               under={below?.lines.map((l, i) => <path key={i} className={l.off ? "under off" : "under"} d={path(view, [l.a, l.b])} />)}
             >
               {current && <Ghost view={view} model={model} tool={s.tool} clicks={s.clicks} point={current.point} sides={current.fields.find((f) => f.k === "n")?.v} sweep={current.fields.find((f) => f.k === "s")?.v} radius={current.fields.find((f) => f.k === "r")?.v} />}
+              {s.tool === "trim" && s.over && !s.drag && <TrimPreview view={view} points={piece(model, s.mouse, 9 / view.z)?.points} />}
               {modifying && <ModifyPreview view={view} model={model} state={{ ...s, typed: inMm(s.typed) }} ids={picked()} />}
               {showSnap && at.kind !== "grid" && at.kind !== "free" && <SnapMark view={view} at={at} />}
             </Canvas>
@@ -702,7 +732,7 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
           ))}
           {!model.dimensions.length && <p className="dim">Press D, click a line or circle, then click where the number goes.</p>}
           <h2 className="next">Geometry</h2>
-          <p className="dim">{model.entities.length} curves, {model.constraints.length} constraints, {model.outlines().length} closed outlines</p>
+          <p className="dim">{model.entities.length} curves, {model.constraints.length} constraints, {regions(model).length} closed regions</p>
           {model.constraints.length > 0 && <button onClick={() => (save(), (model.constraints = model.constraints.filter((c) => !s.selected.some((p) => p.e === c.e || p.e === c.f))), redraw())} disabled={!picked().length}>Remove constraints of selection</button>}
           <div className="row">
             <button className="primary" onClick={finish}>Finish sketch</button>
@@ -884,3 +914,8 @@ function ModifyPreview({ view, model, state, ids }: { view: View; model: Model; 
 
 /** A new, empty sketch. */
 export const blank = (plane: Sketch["plane"]): Sketch => ({ id: "", name: "", plane, points: [], entities: [], constraints: [], dimensions: [] });
+
+/** What a click would remove. */
+function TrimPreview({ view, points }: { view: View; points?: P[] }) {
+  return points?.length ? <path className="l trimmed" d={path(view, points)} /> : null;
+}

@@ -17,6 +17,8 @@
 .board .l { stroke: var(--shape); stroke-width: 1.6; }
 .board .l.cons { stroke: var(--dim); stroke-dasharray: 6 3 2 3; }
 .board .l.sel { stroke: var(--cutout); stroke-width: 2.6; }
+/* The piece that Trim would take. */
+.board .l.trimmed { stroke: #ff6b5e; stroke-width: 3.5; pointer-events: none; }
 .board .l.ghost { stroke-dasharray: 4 3; }
 .board .pt { fill: var(--shape); }
 .board .pt.sel { fill: var(--cutout); }
