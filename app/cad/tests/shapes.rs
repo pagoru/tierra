@@ -173,3 +173,43 @@ fn derived_parts_keep_their_own_sizes_and_composites_group() {
     run(&mut d, json!({ "do": "removePart", "part": "p2" })).unwrap();
     assert_eq!(d.composites[0].parts, ["p1"]);
 }
+
+/// The middle of the box around a part, in its own space.
+fn middle(d: &Document, i: usize) -> [f64; 3] {
+    let points = d.parts[i].view(d).mesh.unwrap().points;
+    [0, 1, 2].map(|axis| {
+        let along = points.iter().skip(axis).step_by(3).map(|v| f64::from(*v));
+        (along.clone().fold(f64::MAX, f64::min) + along.fold(f64::MIN, f64::max)) / 2.0
+    })
+}
+
+#[test]
+fn a_free_move_turns_about_x_then_y_then_z() {
+    let mut d = block();
+    let by = json!({ "kind": "free", "x": "0", "y": "0", "z": "0", "rx": "90", "ry": "0", "rz": "90", "about": [0, 0, 0] });
+    run(&mut d, json!({ "do": "transform", "parts": ["p1"], "by": by })).unwrap();
+    // 40 × 20 × 10 stands up, then turns a quarter: depth along X, width along Y, height 20.
+    let size = d.parts[0].view(&d).size;
+    near(size[0], 10.0);
+    near(size[1], 40.0);
+    near(size[2], 20.0);
+}
+
+#[test]
+fn a_free_move_turns_and_shifts_in_one_step() {
+    let mut d = block();
+    run(&mut d, json!({ "do": "movePart", "part": "p1", "at": ["100", "0", "0"] })).unwrap();
+    run(&mut d, json!({ "do": "setVariable", "name": "far", "value": "5" })).unwrap();
+    // 20 mm to the right of the middle of the part, where it is seen.
+    let by = json!({ "kind": "free", "x": "far", "y": "0", "z": "0", "rx": "0", "ry": "0", "rz": "90", "about": [120, 0, 0] });
+    let mut copied = d.clone();
+    run(&mut d, json!({ "do": "transform", "parts": ["p1"], "by": by })).unwrap();
+    run(&mut copied, json!({ "do": "transform", "parts": ["p1"], "by": by, "copy": true })).unwrap();
+    assert_eq!((d.format, copied.format), (10, 10));
+    assert_eq!((d.parts.len(), d.parts[0].features.len(), copied.parts.len()), (1, 2, 2));
+    for (of, i) in [(&d, 0), (&copied, 1)] {
+        for (got, want) in middle(of, i).into_iter().zip([25.0, -20.0, 5.0]) {
+            assert!((got - want).abs() < 1e-4, "got {got}, want {want}");
+        }
+    }
+}

@@ -77,7 +77,8 @@ export type Move =
   | { kind: "rotate"; axis: AxisRef; angle: Value }
   | { kind: "scale"; x: Value; y: Value; z: Value; about: Point }
   | { kind: "mirror"; plane: PlaneRef }
-  | { kind: "points"; from: Point; to: Point };
+  | { kind: "points"; from: Point; to: Point }
+  | { kind: "free"; x: Value; y: Value; z: Value; rx: Value; ry: Value; rz: Value; about: Point };
 export type Direction = { axis: AxisRef; distance: Value; count: Value };
 export type Layout =
   | { kind: "linear"; first: Direction; second?: Direction; centered: boolean }
