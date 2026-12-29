@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0048
+Next id: 0049
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -51,3 +51,4 @@ Next id: 0048
 | 0045 | feature | open | p3 | cad | Sheet metal and Frames |
 | 0046 | bug | open | p2 | cad | intersections between lines on an sketch |
 | 0047 | feature | in-progress | p2 | app | Refresh issues, show the last fetch and set auto fetch |
+| 0048 | feature | open | p2 | cad | contextual menu |
