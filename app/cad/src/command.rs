@@ -172,7 +172,7 @@ impl Document {
         // Older versions of Tierra would build these wrong, so they are told that it is newer.
         let new = |f: &Feature| matches!(f, Feature::ProfileExtrude { .. } | Feature::Join { .. });
         // Unsuppressing everything lets older versions open it again.
-        if next.format == FORMAT {
+        if next.format >= 4 {
             next.format = 1;
         }
         if next.sketches.iter().any(|s| s.on.is_some()) || next.parts.iter().any(|p| p.features.iter().any(new)) {
@@ -182,6 +182,9 @@ impl Document {
             next.format = next.format.max(3);
         }
         if next.parts.iter().any(|p| !p.suppressed.is_empty()) {
+            next.format = next.format.max(4);
+        }
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::finishing)) {
             next.format = FORMAT;
         }
         *self = next;

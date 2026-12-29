@@ -26,7 +26,18 @@ unsafe extern "C" {
         faces: *const f64,
         n_faces: usize,
     ) -> Raw;
-    fn tc_shell(s: Raw, open_top: bool, thickness: f64, faces: *const f64, n_faces: usize) -> Raw;
+    #[allow(clippy::too_many_arguments)]
+    fn tc_shell(s: Raw, open_top: bool, thickness: f64, faces: *const f64, n_faces: usize, outward: bool, closed: bool) -> Raw;
+    fn tc_revolve(profile: *const f64, n: usize, origin: *const f64, way: *const f64) -> Raw;
+    fn tc_screw(origin: *const f64, way: *const f64, inner: f64, outer: f64, pitch: f64, length: f64) -> Raw;
+    fn tc_cylinder(s: Raw, pick: *const f64, out: *mut f64) -> bool;
+    fn tc_inside(s: Raw, at: *const f64, out: *mut bool) -> bool;
+    fn tc_nearest(part: Raw, tool: Raw, at: *const f64) -> Raw;
+    fn tc_blend(s: Raw, a: *const f64, na: usize, b: *const f64, nb: usize, radius: f64) -> Raw;
+    fn tc_draft(s: Raw, neutral: *const f64, faces: *const f64, n: usize, angle: f64) -> Raw;
+    fn tc_offset_faces(s: Raw, faces: *const f64, n: usize, distance: f64) -> Raw;
+    fn tc_defeature(s: Raw, faces: *const f64, n: usize) -> Raw;
+    fn tc_refillet(s: Raw, at: *const f64, radius: f64) -> Raw;
     fn tc_move(s: Raw, x: f64, y: f64, z: f64) -> Raw;
     fn tc_volume(s: Raw, exact: bool, out: *mut f64) -> bool;
     fn tc_bounds(s: Raw, out: *mut f64) -> bool;
@@ -53,7 +64,8 @@ pub enum Edges {
     All,
 }
 
-/// A picked flat face of the part itself: where it faces, how far along that, and a point on it.
+/// A picked face of the part itself: where it faces, how far along that, and a point on it.
+/// A round face has no normal, and is found by the point alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FaceAt {
     pub normal: [f64; 3],
@@ -63,6 +75,15 @@ pub struct FaceAt {
 
 fn flat(faces: &[FaceAt]) -> Vec<f64> {
     faces.iter().flat_map(|f| f.normal.into_iter().chain([f.offset]).chain(f.at)).collect()
+}
+
+/// A round face: its axis from `base`, and whether it is the outside of a shaft.
+pub struct Cylinder {
+    pub base: [f64; 3],
+    pub axis: [f64; 3],
+    pub radius: f64,
+    pub length: f64,
+    pub shaft: bool,
 }
 
 /// What the window draws: triangles, and the lines of the true edges.
@@ -175,9 +196,63 @@ impl Solid {
     }
 
     /// Opens the picked faces, or else the top or bottom.
-    pub fn shell(&self, open_top: bool, thickness: f64, faces: &[FaceAt]) -> Result<Self, String> {
+    /// With `closed` and no faces it hollows the part without opening it.
+    pub fn shell(&self, open_top: bool, thickness: f64, faces: &[FaceAt], outward: bool, closed: bool) -> Result<Self, String> {
         let f = flat(faces);
-        made(unsafe { tc_shell(self.0, open_top, thickness, f.as_ptr(), faces.len()) })
+        made(unsafe { tc_shell(self.0, open_top, thickness, f.as_ptr(), faces.len(), outward, closed) })
+    }
+
+    /// (radius, height) pairs turned around the axis from `origin` along `way`.
+    pub fn revolve(profile: &[[f64; 2]], origin: [f64; 3], way: [f64; 3]) -> Result<Self, String> {
+        made(unsafe { tc_revolve(profile.as_flattened().as_ptr(), profile.len(), origin.as_ptr(), way.as_ptr()) })
+    }
+
+    /// A threaded rod whose surface runs between two radii.
+    pub fn screw(origin: [f64; 3], way: [f64; 3], inner: f64, outer: f64, pitch: f64, length: f64) -> Result<Self, String> {
+        made(unsafe { tc_screw(origin.as_ptr(), way.as_ptr(), inner, outer, pitch, length) })
+    }
+
+    pub fn cylinder(&self, face: &FaceAt) -> Result<Cylinder, String> {
+        let (pick, mut o) = (flat(std::slice::from_ref(face)), [0.0; 9]);
+        if !unsafe { tc_cylinder(self.0, pick.as_ptr(), o.as_mut_ptr()) } {
+            return Err(why());
+        }
+        Ok(Cylinder { base: [o[0], o[1], o[2]], axis: [o[3], o[4], o[5]], radius: o[6], length: o[7], shaft: o[8] != 0.0 })
+    }
+
+    pub fn inside(&self, at: [f64; 3]) -> Result<bool, String> {
+        let mut inside = false;
+        if unsafe { tc_inside(self.0, at.as_ptr(), &mut inside) } { Ok(inside) } else { Err(why()) }
+    }
+
+    /// The piece of what `tool` shares with this solid that is nearest `at`.
+    pub fn nearest(&self, tool: &Self, at: [f64; 3]) -> Result<Self, String> {
+        made(unsafe { tc_nearest(self.0, tool.0, at.as_ptr()) })
+    }
+
+    pub fn blend(&self, first: &[FaceAt], second: &[FaceAt], radius: f64) -> Result<Self, String> {
+        let (a, b) = (flat(first), flat(second));
+        made(unsafe { tc_blend(self.0, a.as_ptr(), first.len(), b.as_ptr(), second.len(), radius) })
+    }
+
+    /// `angle` in degrees.
+    pub fn draft(&self, neutral: &FaceAt, faces: &[FaceAt], angle: f64) -> Result<Self, String> {
+        let (n, f) = (flat(std::slice::from_ref(neutral)), flat(faces));
+        made(unsafe { tc_draft(self.0, n.as_ptr(), f.as_ptr(), faces.len(), angle.to_radians()) })
+    }
+
+    pub fn offset_faces(&self, faces: &[FaceAt], distance: f64) -> Result<Self, String> {
+        let f = flat(faces);
+        made(unsafe { tc_offset_faces(self.0, f.as_ptr(), faces.len(), distance) })
+    }
+
+    pub fn without_faces(&self, faces: &[FaceAt]) -> Result<Self, String> {
+        let f = flat(faces);
+        made(unsafe { tc_defeature(self.0, f.as_ptr(), faces.len()) })
+    }
+
+    pub fn fillet_near(&self, at: [f64; 3], radius: f64) -> Result<Self, String> {
+        made(unsafe { tc_refillet(self.0, at.as_ptr(), radius) })
     }
 
     pub fn moved(&self, at: [f64; 3]) -> Result<Self, String> {
