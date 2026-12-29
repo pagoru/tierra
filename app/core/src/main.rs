@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use tauri::{Manager, State, WebviewWindow, WindowEvent};
 use tierra_cad::command::Command;
+use tierra_cad::filament::Spool;
 use tierra_cad::github::Account;
 use tierra_cad::issues::{Board, Draft, Edit, Filed, Issues};
 use tierra_cad::model::{Document, MATERIALS, View};
@@ -227,6 +228,26 @@ fn set_setting(settings: State<Mutex<Settings>>, key: String, value: Option<serd
 }
 
 #[tauri::command(async)]
+fn spools(settings: State<Mutex<Settings>>) -> Reply<Vec<Spool>> {
+    tierra_cad::filament::read(settings.lock().unwrap_or_else(|e| e.into_inner()).folder())
+}
+
+#[tauri::command(async)]
+fn save_spool(settings: State<Mutex<Settings>>, spool: Spool) -> Reply<Vec<Spool>> {
+    tierra_cad::filament::save(settings.lock().unwrap_or_else(|e| e.into_inner()).folder(), spool)
+}
+
+#[tauri::command(async)]
+fn remove_spool(settings: State<Mutex<Settings>>, spool: String) -> Reply<Vec<Spool>> {
+    tierra_cad::filament::remove(settings.lock().unwrap_or_else(|e| e.into_inner()).folder(), &spool)
+}
+
+#[tauri::command(async)]
+fn use_filament(settings: State<Mutex<Settings>>, spool: String, what: String, grams: f64) -> Reply<Vec<Spool>> {
+    tierra_cad::filament::take(settings.lock().unwrap_or_else(|e| e.into_inner()).folder(), &spool, &what, grams)
+}
+
+#[tauri::command(async)]
 fn issues_board(issues: State<Mutex<Issues>>, fetch: bool) -> Reply<Board> {
     issues.lock().unwrap_or_else(|e| e.into_inner()).board(fetch)
 }
@@ -369,6 +390,10 @@ fn main() {
             materials,
             settings,
             set_setting,
+            spools,
+            save_spool,
+            remove_spool,
+            use_filament,
             issues_board,
             issues_create,
             issues_update,
