@@ -3,7 +3,7 @@
 use crate::body;
 use crate::command::Command;
 use crate::github::{self, Holds, Remote};
-use crate::model::{Built, Document, FORMAT, Feature, View, touched};
+use crate::model::{Built, Derived, Document, FORMAT, Feature, View, touched};
 use crate::repo::{FILE, Position, Repo, Tag, Version};
 use crate::script::{self, Call, Event, Menus, Motion, Places, Sources, Views};
 use crate::solid::Solid;
@@ -180,6 +180,8 @@ fn empty() -> Document {
         parts: vec![],
         sketches: Vec::new(),
         copies: Vec::new(),
+        references: Vec::new(),
+        composites: Vec::new(),
         bodies: Vec::new(),
     }
 }
@@ -800,7 +802,23 @@ impl Home {
         self.open(id)
     }
 
-    /// One part, or all of them where they stand (STEP only). Returns the file.
+    /// A part of another project, ready to be a feature of this one. `hash` picks a named version.
+    pub fn derived(&self, id: &str, part: &str, hash: Option<&str>) -> Result<Feature, String> {
+        let dir = self.dir(id)?;
+        let document = match hash {
+            Some(hash) => self.then(&Repo::new(&dir), hash)?,
+            None => read(&dir)?,
+        };
+        Ok(Feature::Derived { source: Box::new(Derived::of(&document, id, part)?) })
+    }
+
+    /// What can be derived from a project: its parts, and its named versions.
+    pub fn sources(&self, id: &str) -> Result<(Document, Vec<Tag>), String> {
+        let dir = self.dir(id)?;
+        Ok((read(&dir)?, Repo::new(&dir).tags()?))
+    }
+
+    /// One part or composite, or all parts where they stand (STEP only). Returns the file.
     pub fn export(&self, id: &str, part: Option<&str>, format: Format) -> Result<PathBuf, String> {
         let dir = self.dir(id)?;
         let document = read(&dir)?;
@@ -821,6 +839,16 @@ impl Home {
             Solid::write_step(&solids.iter().collect::<Vec<_>>(), &path)?;
             return Ok(path);
         };
+        if let Some(composite) = document.composites.iter().find(|c| c.id == part) {
+            if format == Format::Stl {
+                return Err("STL holds one part at a time: export the composite as STEP".into());
+            }
+            let held = document.parts.iter().filter(|p| composite.parts.contains(&p.id));
+            let solids = held.map(|p| p.finished(&document)?.moved(p.place(v)?)).collect::<Result<Vec<_>, _>>()?;
+            let path = folder.join(format!("{}-{}-{version}.step", slug(&composite.name), composite.id));
+            Solid::write_step(&solids.iter().collect::<Vec<_>>(), &path)?;
+            return Ok(path);
+        }
         let part = document.parts.iter().find(|p| p.id == part).ok_or("that part is no longer in the project")?;
         let flat = matches!(format, Format::FlatStep | Format::FlatStl);
         let solid = if flat { part.flat(&document)? } else { part.finished(&document)? };

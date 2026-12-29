@@ -1,7 +1,11 @@
 //! Every change to a project. The window sends these, and scripts will use the same ones.
 
 use crate::body::{self, Body};
-use crate::model::{Built, Copied, Document, FORMAT, Failure, Feature, Op, Part, Profile, density};
+use crate::model::{
+    Body as Tooled, Built, Combine, Composite, Copied, Document, FORMAT, Failure, Feature, Op, Part, Profile, density,
+};
+use crate::place::{Layout, Move, PlaneRef};
+use crate::reference::{Definition, Reference, follow, used};
 use crate::sketch::Sketch;
 use crate::steps::Area;
 use crate::value::{eval, is_name};
@@ -84,6 +88,57 @@ pub enum Command {
         material: String,
         color: String,
     },
+    /// Repeats the steps at `of` of one part, or whole parts: joined to them, or as parts of their own.
+    Pattern {
+        parts: Vec<String>,
+        #[serde(default)]
+        of: Vec<usize>,
+        layout: Layout,
+        #[serde(default)]
+        separate: bool,
+    },
+    Transform {
+        parts: Vec<String>,
+        by: Move,
+        /// Leaves the parts and moves copies of them.
+        #[serde(default)]
+        copy: bool,
+    },
+    /// A union or an intersection becomes the first tool. A subtraction takes the tools out of each target.
+    Boolean {
+        op: Combine,
+        tools: Vec<String>,
+        #[serde(default)]
+        targets: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        clearance: Option<String>,
+        #[serde(default)]
+        keep: bool,
+    },
+    /// None for `keep` leaves both sides, the one behind the plane as a new part.
+    Split {
+        parts: Vec<String>,
+        plane: PlaneRef,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keep: Option<Keep>,
+    },
+    DeleteParts {
+        parts: Vec<String>,
+    },
+    /// A plane or a mate connector. With an empty id it is new.
+    SetReference {
+        reference: Reference,
+    },
+    RemoveReference {
+        reference: String,
+    },
+    /// Several parts as one. With an empty id it is new.
+    SetComposite {
+        composite: Composite,
+    },
+    RemoveComposite {
+        composite: String,
+    },
     /// An empty name gives the kind back.
     RenameFeature {
         part: String,
@@ -132,6 +187,13 @@ pub enum Command {
         name: String,
         to: String,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Keep {
+    Front,
+    Back,
 }
 
 impl Command {
@@ -187,8 +249,25 @@ impl Document {
     pub fn run_with(&mut self, command: Command, built: &mut HashMap<String, Built>) -> Result<String, String> {
         let mut next = self.clone();
         let message = next.change(command, built)?;
+        next.follow()?;
+        // A composite cannot hold a part that is gone.
+        for c in &mut next.composites {
+            c.parts.retain(|id| next.parts.iter().any(|p| p.id == *id));
+        }
+        next.composites.retain(|c| !c.parts.is_empty());
         // Older versions of Tierra would build these wrong, so they are told that it is newer.
         let new = |f: &Feature| matches!(f, Feature::ProfileExtrude { .. } | Feature::Join { .. });
+        let newer = |f: &Feature| {
+            matches!(
+                f,
+                Feature::Pattern { .. }
+                    | Feature::Transform { .. }
+                    | Feature::Copy { .. }
+                    | Feature::Boolean { .. }
+                    | Feature::Split { .. }
+                    | Feature::Derived { .. }
+            )
+        };
         // Unsuppressing everything lets older versions open it again.
         if next.format >= 4 {
             next.format = 1;
@@ -207,6 +286,9 @@ impl Document {
         }
         if next.parts.iter().any(|p| p.features.iter().any(Feature::finishing)) {
             next.format = next.format.max(6);
+        }
+        if !next.references.is_empty() || !next.composites.is_empty() || next.parts.iter().any(|p| p.features.iter().any(newer)) {
+            next.format = next.format.max(7);
         }
         if next.parts.iter().any(|p| p.features.iter().any(Feature::fabrication)) {
             next.format = FORMAT;
@@ -332,7 +414,15 @@ impl Document {
                 if index >= p.features.len() {
                     return Err(gone.into());
                 }
+                if p.features.iter().any(|f| matches!(f, Feature::Pattern { of, .. } if of.contains(&index))) {
+                    return Err("a pattern repeats it: delete the pattern first".into());
+                }
                 let label = p.features.remove(index).label().to_lowercase();
+                for f in &mut p.features {
+                    if let Feature::Pattern { of, .. } = f {
+                        of.iter_mut().filter(|i| **i > index).for_each(|i| *i -= 1);
+                    }
+                }
                 // The features after it move up, and take their names and state along.
                 let up = |i: usize| if i > index { i - 1 } else { i };
                 p.names = std::mem::take(&mut p.names).into_iter().filter(|n| n.0 != index).map(|(i, n)| (up(i), n)).collect();
@@ -383,6 +473,193 @@ impl Document {
                     _ => "Extrude",
                 };
                 format!("{what} {}", names.join(", "))
+            }
+            Command::Pattern { parts, of, layout, separate } => {
+                let names = self.names(&parts)?;
+                let what = if matches!(layout, Layout::Mirror { .. }) { "Mirror" } else { "Pattern" };
+                if !of.is_empty() && parts.len() != 1 {
+                    return Err("pick the steps of one part".into());
+                }
+                for id in &parts {
+                    if separate && of.is_empty() {
+                        for moves in layout.instances(&self.sketches, &self.variables)? {
+                            let source = self.part(id)?.clone();
+                            self.another(&source, Feature::Copy { part: source.id.clone(), moves }, cache)?;
+                        }
+                    } else {
+                        let p = self.part(id)?;
+                        p.features.push(Feature::Pattern { of: of.clone(), layout: layout.clone() });
+                        let p = p.clone();
+                        self.check(&p, cache)?;
+                    }
+                }
+                format!("{what} {names}")
+            }
+            Command::Transform { parts, by, copy } => {
+                let names = self.names(&parts)?;
+                for id in &parts {
+                    if copy {
+                        let source = self.part(id)?.clone();
+                        self.another(&source, Feature::Copy { part: source.id.clone(), moves: vec![by.clone()] }, cache)?;
+                    } else {
+                        let p = self.part(id)?;
+                        p.features.push(Feature::Transform { by: by.clone() });
+                        let p = p.clone();
+                        self.check(&p, cache)?;
+                    }
+                }
+                format!("{} {names}", if copy { "Copy" } else { "Transform" })
+            }
+            Command::Boolean { op, mut tools, mut targets, clearance, keep } => {
+                if op != Combine::Subtract {
+                    if tools.len() < 2 {
+                        return Err("pick two parts or more".into());
+                    }
+                    targets = vec![tools.remove(0)];
+                }
+                if tools.is_empty() || targets.is_empty() {
+                    return Err("pick the tools and the targets".into());
+                }
+                if tools.iter().any(|t| targets.contains(t)) {
+                    return Err("a part cannot be its own tool".into());
+                }
+                let names = self.names(&targets)?;
+                let mut bodies = Vec::new();
+                for id in &tools {
+                    let p = self.part(id)?.clone();
+                    let mut features = Vec::new();
+                    if !keep {
+                        // Suppressed steps are not built, so they are not taken along.
+                        if p.features.iter().any(|f| matches!(f, Feature::Pattern { of, .. } if !of.is_empty()))
+                            && !p.suppressed.is_empty()
+                        {
+                            return Err(format!("unsuppress the steps of {} first", p.name));
+                        }
+                        features =
+                            p.features.iter().enumerate().filter(|f| !p.suppressed.contains(&f.0)).map(|f| f.1.clone()).collect();
+                    }
+                    bodies.push(Tooled { part: p.id, at: p.at, features });
+                }
+                for id in &targets {
+                    let p = self.part(id)?;
+                    p.features.push(Feature::Boolean { op, tools: bodies.clone(), clearance: clearance.clone() });
+                }
+                if !keep {
+                    for id in &tools {
+                        self.free(id)?;
+                        self.parts.retain(|p| p.id != *id);
+                        self.copies.retain(|c| c.of != *id);
+                    }
+                }
+                for id in &targets {
+                    let p = self.part(id)?.clone();
+                    self.check(&p, cache)?;
+                }
+                let what = match op {
+                    Combine::Union => "Join",
+                    Combine::Subtract => "Subtract from",
+                    Combine::Intersect => "Intersect",
+                };
+                format!("{what} {names}")
+            }
+            Command::Split { parts, plane, keep } => {
+                let names = self.names(&parts)?;
+                for id in &parts {
+                    let source = self.part(id)?.clone();
+                    let p = self.part(id)?;
+                    p.features.push(Feature::Split { plane: plane.clone(), back: keep == Some(Keep::Back) });
+                    let p = p.clone();
+                    self.check(&p, cache)?;
+                    if keep.is_none() {
+                        let mut other = source.clone();
+                        other.id = self.next_id();
+                        other.name = self.free_name(&source.name);
+                        other.features.push(Feature::Split { plane: plane.clone(), back: true });
+                        self.check(&other, cache)?;
+                        self.parts.push(other);
+                    }
+                }
+                format!("Split {names}")
+            }
+            Command::DeleteParts { parts } => {
+                let names = self.names(&parts)?;
+                // Those that are pulled from others of the list go first.
+                let mut left = parts.clone();
+                while !left.is_empty() {
+                    let Some(i) = left.iter().position(|id| self.free(id).is_ok()) else {
+                        self.free(&left[0])?;
+                        break;
+                    };
+                    let id = left.remove(i);
+                    self.parts.retain(|p| p.id != id);
+                    self.copies.retain(|c| c.of != id);
+                }
+                format!("Delete {names}")
+            }
+            Command::SetReference { mut reference } => {
+                let old = self.references.iter().position(|r| r.id == reference.id);
+                if !reference.id.is_empty() && old.is_none() {
+                    return Err("that plane is no longer in the project".into());
+                }
+                let what = if reference.by.is_mate() { "Mate connector" } else { "Plane" };
+                if old.is_none() {
+                    let last = self.references.iter().filter_map(|r| r.id.strip_prefix('r')?.parse::<u64>().ok()).max();
+                    let n = last.unwrap_or(0) + 1;
+                    reference.id = format!("r{n}");
+                    reference.name = named(&reference.name).unwrap_or(format!("{what} {n}"));
+                } else {
+                    reference.name = named(&reference.name)?;
+                }
+                // It can only be made from the ones before it.
+                let json = serde_json::to_value(&reference.by).map_err(|e| e.to_string())?;
+                let at = old.unwrap_or(self.references.len());
+                if self.references[at..].iter().any(|r| used(&json, &r.id)) {
+                    return Err("a plane can only use the ones made before it".into());
+                }
+                reference.frame = reference.by.place(&self.variables)?;
+                let message = format!("{} {}", if old.is_some() { "Change" } else { "Add" }, reference.name);
+                match old {
+                    Some(i) => self.references[i] = reference,
+                    None => self.references.push(reference),
+                }
+                message
+            }
+            Command::RemoveReference { reference } => {
+                let i = self.references.iter().position(|r| r.id == reference).ok_or("that plane is no longer in the project")?;
+                let json = serde_json::to_value(&*self).map_err(|e| e.to_string())?;
+                if used(&json, &reference) {
+                    return Err(format!("{} is in use: delete what was made with it first", self.references[i].name));
+                }
+                format!("Delete {}", self.references.remove(i).name)
+            }
+            Command::SetComposite { mut composite } => {
+                let old = self.composites.iter().position(|c| c.id == composite.id);
+                if !composite.id.is_empty() && old.is_none() {
+                    return Err("that composite part is no longer in the project".into());
+                }
+                self.names(&composite.parts)?;
+                if old.is_none() {
+                    let last = self.composites.iter().filter_map(|c| c.id.strip_prefix('k')?.parse::<u64>().ok()).max();
+                    let n = last.unwrap_or(0) + 1;
+                    composite.id = format!("k{n}");
+                    composite.name = named(&composite.name).unwrap_or(format!("Composite {n}"));
+                } else {
+                    composite.name = named(&composite.name)?;
+                }
+                let message = format!("{} {}", if old.is_some() { "Change" } else { "Add" }, composite.name);
+                match old {
+                    Some(i) => self.composites[i] = composite,
+                    None => self.composites.push(composite),
+                }
+                message
+            }
+            Command::RemoveComposite { composite } => {
+                let i = self
+                    .composites
+                    .iter()
+                    .position(|c| c.id == composite)
+                    .ok_or("that composite part is no longer in the project")?;
+                format!("Delete {}", self.composites.remove(i).name)
             }
             Command::RenameFeature { part, index, name } => {
                 let p = self.part(&part)?;
@@ -509,13 +786,34 @@ impl Document {
         })
     }
 
+    /// Works out where the planes and mate connectors are now, and moves what was made with them.
+    fn follow(&mut self) -> Result<(), String> {
+        if self.references.is_empty() {
+            return Ok(());
+        }
+        for i in 0..self.references.len() {
+            let mut json = serde_json::to_value(&self.references[i].by).map_err(|e| e.to_string())?;
+            follow(&mut json, &self.references[..i]);
+            let by: Definition = serde_json::from_value(json).map_err(|e| e.to_string())?;
+            let frame = by.place(&self.variables).map_err(|why| format!("{}: {why}", self.references[i].name))?;
+            (self.references[i].by, self.references[i].frame) = (by, frame);
+        }
+        let mut json = serde_json::to_value(&self.parts).map_err(|e| e.to_string())?;
+        follow(&mut json, &self.references);
+        self.parts = serde_json::from_value(json).map_err(|e| e.to_string())?;
+        for sketch in &mut self.sketches {
+            if let Some(r) = self.references.iter().find(|r| Some(&r.id) == sketch.reference.as_ref()) {
+                sketch.on = Some(r.frame.clone());
+            }
+        }
+        Ok(())
+    }
+
     /// Renames it where it is defined and in every typed value that uses it.
     fn rename_variable(&mut self, from: &str, to: &str) -> Result<(), String> {
         /// The fields that hold a number or a formula, and the lists and maps of them.
-        const TYPED: [&str; 17] = [
+        const TYPED: [&str; 22] = [
             "length",
-            "angle",
-            "offset",
             "wall",
             "k",
             "x",
@@ -530,9 +828,18 @@ impl Document {
             "radius",
             "size",
             "thickness",
+            "distance",
+            "angle",
+            "count",
+            "spacing",
+            "clearance",
+            "turn",
+            "offset",
         ];
         fn walk(value: &mut Json, typed: bool, from: &str, to: &str) {
             match value {
+                // Another project's variables.
+                Json::Object(map) if map.get("kind").and_then(Json::as_str) == Some("derived") => {}
                 Json::String(text) if typed => *text = renamed(text, from, to),
                 Json::Array(list) => list.iter_mut().for_each(|v| walk(v, typed, from, to)),
                 Json::Object(map) => {
@@ -567,6 +874,37 @@ impl Document {
                 return Err(format!("{} is pulled from a face of this part: change that first", p.name));
             }
         }
+        Ok(())
+    }
+
+    /// The names of the picked parts, which must all be there.
+    fn names(&mut self, ids: &[String]) -> Result<String, String> {
+        if ids.is_empty() {
+            return Err("pick a part".into());
+        }
+        let names = ids.iter().map(|id| self.part(id).map(|p| p.name.clone())).collect::<Result<Vec<_>, _>>()?;
+        Ok(names.join(", "))
+    }
+
+    fn free_name(&self, base: &str) -> String {
+        (2..).map(|n| format!("{base} {n}")).find(|name| self.parts.iter().all(|p| p.name != *name)).unwrap_or_default()
+    }
+
+    /// A new part that looks like `source` and starts with `feature`.
+    fn another(&mut self, source: &Part, feature: Feature, cache: &mut HashMap<String, Built>) -> Result<(), String> {
+        if self.parts.len() >= 1000 {
+            return Err("a project can have 1000 parts at most".into());
+        }
+        let part = Part {
+            id: self.next_id(),
+            name: self.free_name(&source.name),
+            features: vec![feature],
+            names: Default::default(),
+            suppressed: Default::default(),
+            ..source.clone()
+        };
+        self.check(&part, cache)?;
+        self.parts.push(part);
         Ok(())
     }
 

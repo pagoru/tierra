@@ -20,6 +20,7 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [fabrication.md](fabrication.md) | Frames and sheet metal |
 | [features.md](features.md) | Holes, threads, blends, shells, draft, direct editing |
 | [menus.md](menus.md) | Right-click menus |
+| [shapes.md](shapes.md) | Patterns, mirror, boolean, split, planes, mate connectors, derived, composite |
 | [history.md](history.md) | Rollback, forward and named versions |
 | [development.md](development.md) | Run, test, code layout |
 | [agents.md](agents.md) | Rules for agents |
