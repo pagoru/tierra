@@ -213,10 +213,18 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .viewbar .menu { top: auto; bottom: calc(100% + 10px); left: 0; min-width: 200px; border-radius: 12px; }
 .viewbar .menu button { display: flex; align-items: center; gap: 8px; border-radius: 8px; }
 .viewbar .menu button[aria-checked="true"] { background: var(--selection); }
+.viewbar button.toggle { display: flex; align-items: center; gap: 6px; padding: 4px 9px; }
+.viewbar button[aria-pressed="true"] { background: var(--selection); color: var(--accent); }
+.sizes { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.sizes line { stroke: var(--text); }
+.sizes line.extension { opacity: 0.45; }
+.sizes path { fill: var(--text); }
+.sizes rect { fill: var(--island); stroke: var(--edge); }
+.sizes text { fill: var(--text); font-size: 12px; text-anchor: middle; }
 .viewbar .check-mark { width: 12px; color: var(--accent); }
 .viewbar kbd { color: var(--dim); font: 11px monospace; }
 .view { container-type: inline-size; }
-@container (max-width: 640px) { .viewbar .dropdown > button span { display: none; } }
+@container (max-width: 640px) { .viewbar .dropdown > button span, .viewbar .toggle span { display: none; } }
 .sketch svg { width: 100%; height: 100%; touch-action: none; }
 .sketch svg:not(button svg) { cursor: crosshair; }
 .sketch path, .sketch rect, .sketch circle { vector-effect: non-scaling-stroke; }
@@ -328,3 +336,16 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .points textarea { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: inherit; font: inherit; resize: vertical; }
 .elsewhere { margin: 10px 4px 0; font-size: 13px; }
 .project.away { display: flex; border: 1px dashed var(--border); }
+.picks input, .picks .found { width: 100%; }
+.picks .item + input { margin-top: 4px; }
+.picks .found { justify-content: flex-start; }
+.triad { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; fill: currentColor; stroke: currentColor; }
+.triad * { touch-action: none; }
+.triad .shaft, .triad .ring { fill: none; stroke-width: 3; stroke-linecap: round; }
+.triad .grab { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: grab; }
+.triad .square { fill-opacity: 0.45; pointer-events: auto; cursor: grab; }
+.triad .tip, .triad .ball { pointer-events: auto; cursor: grab; }
+.triad .ball { fill: #e8ecea; stroke: #101114; }
+.triad .square:hover, .triad .tip:hover, .triad .ball:hover { fill: #ffc66d; fill-opacity: 1; }
+.triad .grab:hover { stroke: #ffc66d80; }
+.moving input { width: 52px; }

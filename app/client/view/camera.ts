@@ -19,7 +19,7 @@ export type Style = "edges" | "shaded" | "hidden" | "translucent";
 export type Orbit = "screen" | "upright";
 
 /** Kept while the app is open, and shared by every view. */
-export const prefs: { projection: Projection; style: Style; orbit: Orbit } = { projection: "orthographic", style: "edges", orbit: "screen" };
+export const prefs: { projection: Projection; style: Style; orbit: Orbit; dimensions: boolean } = { projection: "orthographic", style: "edges", orbit: "screen", dimensions: true };
 
 const FOV = 30;
 const Z = new THREE.Vector3(0, 0, 1);

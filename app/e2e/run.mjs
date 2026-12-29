@@ -233,10 +233,10 @@ try {
   const canvas = await find(".view .canvas");
   // The buttons over the canvas are hidden: the one just clicked stays lit.
   const snap = async () => {
-    await js("document.querySelectorAll('.view .over').forEach((e) => (e.style.visibility = 'hidden'))");
+    await js("document.querySelectorAll('.view .over, .view .sizes').forEach((e) => (e.style.visibility = 'hidden'))");
     await pause(400);
     const png = await on("GET", `/element/${canvas[KEY]}/screenshot`);
-    await js("document.querySelectorAll('.view .over').forEach((e) => (e.style.visibility = ''))");
+    await js("document.querySelectorAll('.view .over, .view .sizes').forEach((e) => (e.style.visibility = ''))");
     return png;
   };
   // A new view takes a moment to draw on a slow machine: wait until two pictures in a row agree.
@@ -250,6 +250,14 @@ try {
   const framed = await picture();
   same(framed === came, true, `the view is framed after a sketch with all parts hidden (${came.length} and ${framed.length} bytes)`);
   await click('[aria-label="Show Z carriage"]');
+
+  // The sizes of the model are over it, until the button hides them.
+  const sizes = () => js("return document.querySelectorAll('.view .sizes text').length");
+  same((await sizes()) > 0, true, "the model has its dimensions");
+  await click('.viewbar [title="Show or hide dimensions"]');
+  same(await sizes(), 0, "the button hides the dimensions");
+  await click('.viewbar [title="Show or hide dimensions"]');
+  same((await sizes()) > 0, true, "and shows them again");
 
   // The view bar, and both buttons turn the view.
   const pill = async (title, option) => {
@@ -451,6 +459,19 @@ try {
   await click("button.primary", "Accept");
   await until("the mirror", () => git("log", "-1", "--format=%s") === "Mirror Wide carriage");
   same([project().parts.length, project().parts.at(-1).features[0].kind], [parts + 1, "copy"], "a mirrored part is added and follows its source");
+  // Boolean lists only what is picked, and finds the rest by name.
+  await click(".side .item button", "Wide carriage 2");
+  await click('[aria-label="Design tools"] [aria-label="Boolean"]');
+  await find(".picks .item", "Wide carriage 2");
+  const listed = () => js("return [...document.querySelectorAll('.side.right .picks .item')].map((e) => e.innerText.trim())");
+  same(await listed(), ["Wide carriage 2"], "only the picked part is listed");
+  await type(await find('[aria-label="Search tools"]'), "wide carr\uE007");
+  await until("the found part", async () => (await listed()).length === 2);
+  await shot("boolean");
+  await click('[aria-label="Remove Wide carriage 2"]');
+  same(await listed(), ["Wide carriage"], "a picked part can be removed");
+  await click(".side.right button", "Cancel");
+  console.log("ok: Boolean picks parts by search");
   await click(".side .item button", "Wide carriage 2");
   await click('[aria-label="More Boolean tools"]');
   await click('[aria-label="Design tools"] .menu button', "Delete part");
@@ -473,6 +494,20 @@ try {
     await click("button.primary", "Accept");
     await done(message);
   };
+  // M puts arrows on the picked part: drag one, type a turn, and it is one step.
+  await click(".side .item button", "Wide carriage");
+  await keys("m");
+  const tip = await until("the arrows", () => js("const c = document.querySelector('.triad [aria-label=\\'Move along Z\\']'); if (!c) return null; const b = c.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map(Math.round)"));
+  await drag(tip, [tip[0] + 30, tip[1] - 40]);
+  await until("the drag", () => js("return !!document.querySelector('.moving input') && [...document.querySelectorAll('.moving input')].some((i) => i.value !== '0')"));
+  await field("Turn Z (°)", "90");
+  await until("the preview", () => js("return [...document.querySelectorAll('.side.right button.primary')].some((b) => !b.disabled)"));
+  await shot("move");
+  await accept("Transform Wide carriage");
+  const moved = project().parts[0].features.at(-1).by;
+  same([moved.kind, moved.rz, [moved.x, moved.y, moved.z].some((v) => v !== "0")], ["free", "90", true], "a part is dragged and turned with the arrows");
+  await click('.side.right [aria-label^="Delete Transform"]');
+  await done("Delete the transform of Wide carriage");
   await tool("Plane", "Plane");
   await shot("plane");
   await accept("Add Plane 1");
@@ -480,7 +515,8 @@ try {
   await click('[aria-label="Delete Plane 1"]');
   await done("Delete Plane 1");
   await tool("Variable", "Composite part");
-  await click(".side.right .check", "Spacer 1");
+  await type(await find('[aria-label="Search parts"]'), "Spacer 1\uE007");
+  await find(".picks .item", "Spacer 1");
   await shot("composite");
   await accept("Add Composite 1");
   await click('[aria-label="Delete Composite 1"]');

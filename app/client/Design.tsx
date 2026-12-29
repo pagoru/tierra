@@ -7,15 +7,16 @@ import { Construct } from "./design/Construct";
 import { blankBody, complete, FABRICATION, fabrication, picking as withPick, TOOLS as BODY_TOOLS } from "./design/construct";
 import { DepthArrow } from "./design/DepthArrow";
 import { DesignTools } from "./design/DesignTools";
+import { Triad } from "./design/Triad";
 import { featureOf, ModifyPanel, Options, plain, TOOL_OF, TOOLS, type Kind as Finishing, type Modify, type Picked, type Tool } from "./design/Modify";
 import { blankSetup, featureOf as madeOf, KINDS, missing, setupOf, type Kind, type Setup } from "./design/make";
 import { MakePanel } from "./design/MakePanel";
-import { axisAt, commandOf, given as shapePick, ShapePanel, shaping, snapAt, type Shaping, type ShapeTool } from "./design/Shapes";
+import { axisAt, commandOf, given as shapePick, pivotOf, ShapePanel, shaping, snapAt, snapsOf, type Shaping, type ShapeTool } from "./design/Shapes";
 import { anchor, holds, regionsOf, sketchSpace, underOf, type Pick } from "./design/pick";
 import { icons } from "./icons";
 import { ViewsContext } from "./Overlay";
 import { partItems, useScripts, type Start } from "./Scripts";
-import { shownOf, type EdgeAt, type Hit, type Picking, type Viewport } from "./scene";
+import { shownOf, type Shown, type EdgeAt, type Hit, type Picking, type Viewport } from "./scene";
 import { setting } from "./settings/store";
 import { Sketch } from "./Sketch";
 import { faceSpace, inSpace, wires } from "./sketch/model";
@@ -92,7 +93,7 @@ function summary(f: Feature, u: ReturnType<typeof units>) {
     case "flange": return `${u.typed(f.length)}, ${f.angle}°`;
     case "jog": return u.typed(f.offset);
     case "pattern": return f.layout.kind === "mirror" ? (f.of.length ? "Features" : "Part") : f.layout.kind;
-    case "transform": return f.by.kind;
+    case "transform": return f.by.kind === "free" ? [...[f.by.x, f.by.y, f.by.z].map(u.show), ...[f.by.rx, f.by.ry, f.by.rz].flatMap((a, i) => (a === "0" ? [] : [`${"XYZ"[i]} ${a}°`]))].join(", ") : f.by.kind;
     case "copy": return "";
     case "boolean": return f.op;
     case "split": return f.back ? "Back" : "Front";
@@ -113,6 +114,9 @@ function outline({ by, frame }: Reference): [number, number, number][] {
 
 /** The shapes of an older extrude feature, open to change. */
 type Shapes = { part: Part; index: number };
+
+/** The parts in a tool's selection boxes are lit in the view. */
+const lit = (shown: Shown[], ids: string[]) => shown.map((s) => ({ ...s, on: ids.includes(s.view.id) }));
 
 type Props = {
   open: Snapshot;
@@ -162,6 +166,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const shown = useMemo(() => shownOf(document, open.parts, hidden, picked), [document, open.parts, hidden, picked]);
   const part = document.parts.find((p) => p.id === picked);
   const visible = useMemo(() => (document.sketches ?? []).filter((k) => !hidden.has(k.id) || k.id === chosen), [document.sketches, hidden, chosen]);
+  const dimensioned = useMemo(() => visible.filter((k) => !hidden.has(k.id)).map((k) => ({ sketch: k, space: sketchSpace(k, open.parts) })), [visible, hidden, open.parts]);
   /** The picked plane or mate connector. */
   const [marked, setMarked] = useState<string>();
   const regions = useMemo(() => visible.flatMap(regionsOf), [visible]);
@@ -437,6 +442,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       else if (e.shiftKey && e.key.toLowerCase() === "w") startMake("revolve");
       else if (e.shiftKey && e.key.toLowerCase() === "s") startSketch();
       else if (e.shiftKey && e.key.toLowerCase() === "f") startModify("fillet");
+      else if (e.key.toLowerCase() === "m" && !e.shiftKey && !setup && !modify && !body && !placing) startShape("transform");
       else if (e.key === "Enter" && modify && !(e.target instanceof HTMLButtonElement)) void acceptModify();
       else if (e.key === "Escape") (stop(), setPlacing(false));
       else if (e.key === "Enter" && shape && !(e.target instanceof HTMLButtonElement)) void acceptShape();
@@ -516,7 +522,11 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       }
       if (hit?.kind === "edge" && shape.field === "points") {
         const mesh = open.parts.find((v) => v.id === hit.part)?.mesh;
-        return mesh && setShape(shapePick(shape, hit.part, undefined, undefined, snapAt(mesh, hit.at)));
+        if (!mesh) return;
+        const at = snapAt(mesh, hit.at);
+        // For a free move the point is where the arrows go.
+        if (shape.tool === "transform") return setShape({ ...shape, field: "parts", pivot: placed(hit.part, at) });
+        return setShape(shapePick(shape, hit.part, undefined, undefined, at));
       }
       if (hit?.kind === "edge") {
         const mesh = open.parts.find((v) => v.id === hit.part)?.mesh;
@@ -587,6 +597,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     const failed = !!open.parts.find((v) => v.id === of.id)?.failure;
     const save = (format: "step" | "stl" | "flatStep" | "flatStl") => () => void api.export(open.id, of.id, format).then((path) => onNote(`Saved to ${path}`), (e) => onError(String(e)));
     return [
+      { label: "Move…", key: "M", run: () => moveParts([of.id]) },
       { label: "Rename…", run: () => rename("Part name", of.name, (name) => ({ do: "renamePart", part: of.id, name })) },
       { label: "Material", sub: materials.map(([m]) => ({ label: m, checked: m === of.material, run: () => void act({ do: "setMaterial", part: of.id, material: m }) })) },
       { label: "Color", sub: PALETTE.map(([color, name]) => ({ label: name, checked: color === of.color, run: () => void act({ do: "setColor", part: of.id, color }) })) },
@@ -684,6 +695,15 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       { label: "View", sub: SIDES.map(([side, label], i) => ({ label, key: i ? undefined : "Shift+7", run: () => view.look(side) })) },
       { label: "Show all", disabled: !hidden.size, run: () => setHidden(new Set()) },
     ]);
+  };
+
+  /** Opens the arrows on the given parts, such as those of a composite. */
+  const moveParts = (ids: string[]) => {
+    const next = shaping("transform", ids[0], document);
+    stop();
+    setPlacing(false);
+    setChosen(undefined);
+    setShape({ ...next, parts: ids });
   };
 
   const picking: Picking = {
@@ -847,6 +867,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
             <div key={c.id}>
               <div className="item">
                 <span className="grow cut">{c.name}</span>
+                <button title="Move" aria-label={`Move ${c.name}`} onClick={() => moveParts(c.parts)}>Move</button>
                 <button title="Export STEP" onClick={save}>STEP</button>
                 <button title={off ? "Show" : "Hide"} aria-label={`${off ? "Show" : "Hide"} ${c.name}`} onClick={() => setHidden((all) => new Set(off ? [...all].filter((id) => !c.parts.includes(id)) : [...all, ...c.parts]))}>{off ? icons.eyeOff : icons.eye}</button>
                 <button title="Delete" aria-label={`Delete ${c.name}`} onClick={() => void act({ do: "removeComposite", composite: c.id })}>{icons.close}</button>
@@ -884,12 +905,26 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       <View3D
         onMenu={onMenu}
         control={viewport}
-        shown={previewed ?? shown}
+        shown={previewed ?? (shape ? lit(shown, [...shape.parts, ...shape.tools, ...shape.targets]) : shown)}
         sketches={lines}
+        dimensioned={dimensioned}
         onPick={pickPart}
         picking={picking}
         over={
-          first && extrude
+          shape?.tool === "transform" && shape.way === "free" && shape.parts.length
+            ? (viewport) => (
+                <Triad
+                  viewport={viewport}
+                  at={pivotOf(shape, open.parts)}
+                  snaps={snapsOf(shape, open.parts)}
+                  value={shape.free}
+                  onChange={(next) => setShape((s) => s && { ...s, free: { ...s.free, ...next } })}
+                  onPivot={(pivot) => setShape((s) => s && { ...s, pivot })}
+                  onAccept={() => void acceptShape()}
+                  onCancel={stop}
+                />
+              )
+            : first && extrude
             ? (viewport) => (
                 <DepthArrow
                   key={picks[0].kind}
