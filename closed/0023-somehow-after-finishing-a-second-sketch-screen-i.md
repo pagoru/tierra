@@ -1,12 +1,12 @@
 ---
 id: "0023"
 type: bug
-status: open
+status: done
 priority: p0
 area: cad
 summary: somehow after finishing a second sketch, screen is blank
 assignee: ""
-resolution: ""
+resolution: "PR #20"
 created: 2026-12-29
 ---
 

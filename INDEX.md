@@ -26,7 +26,7 @@ Next id: 0031
 | 0020 | feature | done | p2 | app | images on issues |
 | 0021 | feature | done | p1 | cad | setting to define the system |
 | 0022 | feature | open | p2 | cad | select polygon to extrude |
-| 0023 | bug | open | p0 | cad | somehow after finishing a second sketch, screen is blank |
+| 0023 | bug | done | p0 | cad | somehow after finishing a second sketch, screen is blank |
 | 0024 | bug | open | p3 | app | when closing app it says it crashed |
 | 0025 | feature | open | p1 | cad | creating new sketch, show plane selection |
 | 0026 | bug | open | p2 | cad | when creating sketch it doesnt show anything |
