@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0057
+Next id: 0058
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -60,3 +60,4 @@ Next id: 0057
 | 0054 | feature | done | p2 | app | materials |
 | 0055 | feature | open | p2 | cad | on adding when extruding |
 | 0056 | feature | open | p2 | cad | IDE improvements from brisa |
+| 0057 | bug | open | p2 | app | filament dialog small |
