@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Motion } from "./api";
 import { Overlay } from "./Overlay";
+import { useSettings } from "./settings/store";
 import { Viewport, type Hit, type Lines, type Picking, type Shown } from "./scene";
 import { prefs, VIEWS, type Side } from "./view/camera";
 import type { Drawn } from "./view/dimensions";
@@ -33,6 +34,7 @@ type Props = {
 export function View3D({ shown, onPick, hint, motion, sketches, dimensioned, picking, over, onMenu, control }: Props) {
   const menu = useRef(onMenu);
   menu.current = onMenu;
+  const root = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const cube = useRef<HTMLDivElement>(null);
   const view = useRef<Viewport>(undefined);
@@ -80,6 +82,17 @@ export function View3D({ shown, onPick, hint, motion, sketches, dimensioned, pic
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
+  // The view fills the window: what lies on it starts below the bars, where its row starts.
+  useLayoutEffect(() => {
+    const at = root.current!, row = at.parentElement!;
+    const measure = () => at.style.setProperty("--head", `${Math.max(0, row.getBoundingClientRect().top - at.getBoundingClientRect().top)}px`);
+    const watch = new ResizeObserver(measure);
+    watch.observe(row);
+    measure();
+    return () => watch.disconnect();
+  }, []);
+  const accent = useSettings().used["appearance.accent"];
+  useEffect(() => view.current?.restyle(), [accent]);
   useEffect(() => view.current?.show(shown), [shown]);
   useEffect(() => view.current?.drawings(sketches ?? []), [sketches, started]);
   useEffect(() => view.current?.picking(picking), [picking, started]);
@@ -91,13 +104,14 @@ export function View3D({ shown, onPick, hint, motion, sketches, dimensioned, pic
     return () => view.current?.stop();
   }, [motion, shown]);
   return (
-    <div className="view card">
+    <div className="view view3d card" ref={root}>
       <div className="canvas" ref={box} />
+      <div className="tilt top" />
+      <div className="tilt bottom" />
       {dimensioned && prefs.dimensions && view.current && <Dimensions viewport={view.current} shown={shown} sketches={dimensioned} />}
       <Overlay viewport={view.current} part={shown.find((s) => s.on)?.view.id ?? null} sizes={!dimensioned || prefs.dimensions} />
       <div className="over cube">
         <div ref={cube} />
-        <button title="Isometric view" aria-label="Isometric view" onClick={() => view.current?.look("isometric")}>⌂</button>
       </div>
       {view.current && over?.(view.current)}
       {tip && <div className="tip" style={{ left: tip.at[0] + 14, top: tip.at[1] + 16 }}>{tip.text}</div>}

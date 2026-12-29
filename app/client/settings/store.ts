@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { syncSoon } from "../sync/store";
-import { checked, keys, type Key, type Values } from "./schema";
+import { checked, definition, keys, type Key, type Values } from "./schema";
 
 /** What the core sends. `values` is settings.json as it is, with what other versions added. */
 type Stored = { path: string; hash: string | null; values: Record<string, unknown>; local: string[] };
@@ -19,7 +19,22 @@ function apply(values: Values) {
   const root = document.documentElement;
   root.dataset.theme = values["appearance.theme"];
   root.dataset.glow = String(values["appearance.glow"]);
-  root.style.setProperty("--radius", `${values["appearance.cornerRadius"]}px`);
+  const put = (name: string, value: string) => (value ? root.style.setProperty(name, value) : root.style.removeProperty(name));
+  put("--radius", `${values["appearance.cornerRadius"]}px`);
+  // Only a changed accent overrides the colors of the theme.
+  const accent = values["appearance.accent"] === definition("appearance.accent").default ? "" : values["appearance.accent"];
+  put("--accent", accent);
+  put("--button", accent && `color-mix(in srgb, ${accent} 75%, #000)`);
+  put("--selection", accent && `color-mix(in srgb, ${accent} 40%, var(--island))`);
+  put("--glow-color", values["appearance.glowColor"]);
+  root.dataset.glowColor = String(!!values["appearance.glowColor"]);
+  put("--glow-alpha", String(values["appearance.glowStrength"] / 100));
+  put("--view", values["appearance.viewColor"]);
+  put("--panel", `${values["appearance.panelOpacity"]}%`);
+  put("--panel-blur", `${values["appearance.panelBlur"]}px`);
+  root.dataset.tilt = String(values["appearance.tilt"]);
+  put("--tilt-size", `${values["appearance.tiltSize"]}%`);
+  put("--tilt-blur", `${values["appearance.tiltBlur"]}px`);
 }
 
 function set(next: Partial<State>) {

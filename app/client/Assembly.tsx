@@ -5,7 +5,7 @@ import { api, type Motion, type Part, type Snapshot } from "./api";
 import { icons } from "./icons";
 import { shownOf } from "./scene";
 import { useScripts } from "./Scripts";
-import { Length } from "./ui";
+import { Browser, Length } from "./ui";
 import { View3D } from "./View3D";
 
 export function Assembly({ open, act, onError }: { open: Snapshot; act: Act; onError: (why: string) => void }) {
@@ -47,7 +47,7 @@ export function Assembly({ open, act, onError }: { open: Snapshot; act: Act; onE
   );
   return (
     <>
-      <aside className="side card">
+      <Browser title="Browser">
         <h2>Parts</h2>
         {parts.map((p) => [
           item(p.id, p.name, p.color),
@@ -67,7 +67,7 @@ export function Assembly({ open, act, onError }: { open: Snapshot; act: Act; onE
             {playing?.file === m.file ? "Stop" : "Play"} {m.name}
           </button>
         ))}
-      </aside>
+      </Browser>
       <View3D shown={shown} motion={playing?.motion} onPick={setPicked} />
       <aside className="side right card">
         {part && at ? (
@@ -78,8 +78,7 @@ export function Assembly({ open, act, onError }: { open: Snapshot; act: Act; onE
             {view && <button onClick={addCopy}>{icons.plus}Add a copy</button>}
             {copy && <button className="danger" onClick={() => (setPicked(part.id), void act({ do: "removeCopy", copy: copy.id }))}>Delete copy</button>}
           </>
-        ) : <p className="dim">Select a part to place it.</p>}
-        <p className="dim">Mates, the exploded view and the assembly line are not built yet.</p>
+        ) : null}
       </aside>
     </>
   );

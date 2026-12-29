@@ -11,11 +11,15 @@ As in [Onshape](onshape/view.md), with these choices.
 | All in view | F |
 | Front, back, left, right, top, bottom, isometric | Shift+1 to 7, or the Views menu |
 
-The view cube looks from the face, edge or corner that is clicked, and turns the view when dragged. The house under it goes to isometric.
+The view cube looks from the face, edge or corner that is clicked, and turns the view when dragged.
 
 The bar at the bottom holds the views, the projection (orthographic or perspective), the style (shaded with edges, shaded, hidden edges visible, translucent), the orbit (around the screen's axes, or keeping z up), dimensions and fit. The choices last until the app is closed.
 
 **Dimensions** (Design, on at start) shows or hides the sizes over the model: each part's width, depth and heights between flat faces, the diameters of holes and bosses, the radii of rounded edges, the dimensions of the visible [sketches](sketches.md) and those of script views. Unlike Onshape, which shows them one sketch at a time. They are always shown while a sketch is edited.
+
+## Layout
+
+The view fills the window, and the bars and panels float over it on glass. The top and bottom have a tilt-shift blur. `[` or the arrow on the left panel hides it. The panel on the right shows only while something is picked or a tool runs, as in Fusion. Colors, glass and blur are in [Settings](settings.md) under Appearance.
 
 ## Tools
 

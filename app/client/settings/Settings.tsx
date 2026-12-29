@@ -33,7 +33,7 @@ export function Settings({ start, onClose, sync }: { start?: string; onClose: ()
     return () => window.removeEventListener("keydown", key);
   }, []);
   return (
-    <div className="settings-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={`settings-backdrop${!searching && page === "appearance" ? " aside" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="settings" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} ref={dialog}>
         <button className="close" title="Close (Esc)" aria-label="Close" onClick={onClose}>{icons.close}</button>
         <nav>
@@ -126,6 +126,9 @@ function Control({ name, value }: { name: Key; value: string | number | boolean 
           ))}
         </div>
       );
+    case "color":
+      // With no color of its own, the field shows the theme's.
+      return <input type="color" aria-label={it.label} value={String(value) || themed(name)} onChange={(e) => update(name, e.target.value)} />;
     case "text":
       return <input aria-label={it.label} placeholder={it.placeholder} spellCheck={false} value={String(value)} onChange={(e) => update(name, e.target.value || undefined)} />;
     case "choice":
@@ -141,6 +144,12 @@ function Control({ name, value }: { name: Key; value: string | number | boolean 
         </select>
       );
   }
+}
+
+/** What a color that follows the theme looks like now. */
+function themed(name: Key) {
+  const found = getComputedStyle(document.documentElement).getPropertyValue(name === "appearance.viewColor" ? "--view" : "--glow-sample").trim();
+  return /^#[0-9a-f]{6}$/i.test(found) ? found : "#000000";
 }
 
 /** A tiny window drawn with that theme's colors. */

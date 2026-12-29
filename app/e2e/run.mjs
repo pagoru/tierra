@@ -233,10 +233,10 @@ try {
   const canvas = await find(".view .canvas");
   // The buttons over the canvas are hidden: the one just clicked stays lit.
   const snap = async () => {
-    await js("document.querySelectorAll('.view .over, .view .sizes').forEach((e) => (e.style.visibility = 'hidden'))");
+    await js("document.querySelectorAll('.view .over, .view .sizes, .view .tilt, .side, .steps, .toolbar, .titlebar').forEach((e) => (e.style.visibility = 'hidden'))");
     await pause(400);
     const png = await on("GET", `/element/${canvas[KEY]}/screenshot`);
-    await js("document.querySelectorAll('.view .over, .view .sizes').forEach((e) => (e.style.visibility = ''))");
+    await js("document.querySelectorAll('.view .over, .view .sizes, .view .tilt, .side, .steps, .toolbar, .titlebar').forEach((e) => (e.style.visibility = ''))");
     return png;
   };
   // A new view takes a moment to draw on a slow machine: wait until two pictures in a row agree.
@@ -245,8 +245,12 @@ try {
     await until("a still view", async () => last === (last = await snap()));
     return last;
   };
+  const pill = async (title, option) => {
+    await click(`.viewbar [title="${title}"]`);
+    await click(".viewbar .menu button", option);
+  };
   const came = await picture();
-  await click('.view [aria-label="Isometric view"]');
+  await pill("Views", "Isometric");
   const framed = await picture();
   same(framed === came, true, `the view is framed after a sketch with all parts hidden (${came.length} and ${framed.length} bytes)`);
   await click('[aria-label="Show Z carriage"]');
@@ -260,10 +264,6 @@ try {
   same((await sizes()) > 0, true, "and shows them again");
 
   // The view bar, and both buttons turn the view.
-  const pill = async (title, option) => {
-    await click(`.viewbar [title="${title}"]`);
-    await click(".viewbar .menu button", option);
-  };
   await pill("Projection", "Perspective");
   await pill("Style", "Translucent");
   await pill("Views", "Top");
@@ -275,7 +275,7 @@ try {
   await shot("view");
   await pill("Projection", "Orthographic");
   await pill("Style", "Shaded with edges");
-  await click('.view [aria-label="Isometric view"]');
+  await pill("Views", "Isometric");
 
   const before = project();
 
@@ -736,7 +736,7 @@ try {
   same(project().parts.some((p) => p.name === "washer"), true, "a part is renamed from its menu");
   await press("Roll back");
   await text("Roll back: Rename Spacer 1");
-  const free = await js("const b = document.querySelector('.view .canvas').getBoundingClientRect(); return [b.x + b.width / 2, b.y + 90].map(Math.round)");
+  const free = await js("const b = document.querySelector('.view .canvas').getBoundingClientRect(); return [b.x + b.width / 2, b.bottom - 120].map(Math.round)");
   await on("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [
     { type: "pointerMove", duration: 0, x: free[0], y: free[1] },
     { type: "pointerDown", button: 2 },

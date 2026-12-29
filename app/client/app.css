@@ -67,10 +67,10 @@ input[type="color"] { width: 48px; padding: 2px; }
 
 .app {
   --glow:
-    radial-gradient(480px 260px at 8% 0, oklch(var(--glow-tone) 152 / 0.55), transparent),
-    radial-gradient(620px 260px at 55% -40px, oklch(var(--glow-tone) 172 / 0.55), transparent),
-    radial-gradient(420px 260px at 100% 40px, oklch(var(--glow-tone) 137 / 0.55), transparent),
-    radial-gradient(700px 260px at 30% 100%, oklch(var(--glow-tone) 162 / 0.55), transparent);
+    radial-gradient(480px 260px at 8% 0, oklch(var(--glow-tone) 152 / var(--glow-alpha, 0.55)), transparent),
+    radial-gradient(620px 260px at 55% -40px, oklch(var(--glow-tone) 172 / var(--glow-alpha, 0.55)), transparent),
+    radial-gradient(420px 260px at 100% 40px, oklch(var(--glow-tone) 137 / var(--glow-alpha, 0.55)), transparent),
+    radial-gradient(700px 260px at 30% 100%, oklch(var(--glow-tone) 162 / var(--glow-alpha, 0.55)), transparent);
   display: flex;
   flex-direction: column;
   gap: var(--gap);
@@ -355,3 +355,63 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .triad .square:hover, .triad .tip:hover, .triad .ball:hover { fill: #ffc66d; fill-opacity: 1; }
 .triad .grab:hover { stroke: #ffc66d80; }
 .moving input { width: 52px; }
+
+/* A glow of one's own color. */
+:root[data-glow-color="true"] .app {
+  --mix: color-mix(in srgb, var(--glow-color) calc(var(--glow-alpha, 0.55) * 100%), transparent);
+  --glow:
+    radial-gradient(480px 260px at 8% 0, var(--mix), transparent),
+    radial-gradient(620px 260px at 55% -40px, var(--mix), transparent),
+    radial-gradient(420px 260px at 100% 40px, var(--mix), transparent),
+    radial-gradient(700px 260px at 30% 100%, var(--mix), transparent);
+}
+
+/* Where there is a 3D view it fills the window, and everything else floats over it on glass. */
+.app { position: relative; }
+.app:has(.view3d) { background: var(--glow), var(--view); }
+:root[data-glow="false"] .app:has(.view3d) { background: var(--view); }
+.view3d { position: absolute; inset: 0; z-index: 0; }
+.view3d.card { border-radius: inherit; background: transparent; }
+.app:has(.view3d) :is(.titlebar, .steps, .notice, .toolbar, .side, .tree, .issues, .scripting) { position: relative; z-index: 1; }
+/* Menus drop over what comes after them. */
+.app:has(.view3d) .titlebar { z-index: 6; }
+.app:has(.view3d) .steps { z-index: 5; }
+.app:has(.view3d) .toolbar { z-index: 4; }
+.app:has(.view3d) :is(.steps, .toolbar, .side, .tree, .issues, .scripting) {
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--island) var(--panel, 62%), transparent);
+  -webkit-backdrop-filter: blur(var(--panel-blur, 18px));
+  backdrop-filter: blur(var(--panel-blur, 18px));
+  box-shadow: 0 10px 30px #0003;
+}
+.app:has(.view3d) .scripting { background: color-mix(in srgb, var(--island) 85%, transparent); }
+.app:has(.view3d) .side { align-self: flex-start; max-height: 100%; }
+.app:has(.view3d) .side:empty { display: none; }
+.app:has(.view3d) .side:is(.right, .calls) { max-height: calc(100% - 156px); margin: 156px 0 0 auto; }
+.app:has(.view3d) .scripting { flex: 0 1 52%; }
+
+/* What lies on the view stays clear of the header and the panels. */
+.view3d .over.cube { top: calc(var(--head, 0px) + 8px); }
+.view3d .over.bottom { top: calc(var(--head, 0px) + 8px); }
+.side:not(.right, .calls) ~ .view3d :is(.over.bottom, .corner.top-left, .corner.bottom-left) { left: 264px; }
+.view3d .corner.top-left { top: calc(var(--head, 0px) + 8px); }
+.view3d .corner.top-right { top: calc(var(--head, 0px) + 164px); }
+
+/* Tilt-shift: the far and near ends of the view are soft. */
+.tilt { position: absolute; right: 0; left: 0; -webkit-backdrop-filter: blur(var(--tilt-blur, 4px)); backdrop-filter: blur(var(--tilt-blur, 4px)); pointer-events: none; }
+.tilt.top { top: 0; height: calc(var(--head, 0px) + var(--tilt-size, 15%)); -webkit-mask-image: linear-gradient(#000 var(--head, 0px), #0000); mask-image: linear-gradient(#000 var(--head, 0px), #0000); }
+.tilt.bottom { bottom: 0; height: var(--tilt-size, 15%); -webkit-mask-image: linear-gradient(#0000, #000); mask-image: linear-gradient(#0000, #000); }
+:root[data-tilt="false"] .tilt { display: none; }
+
+/* The browser panel hides to a button where it was. */
+.browser-head { display: flex; align-items: center; gap: 4px; }
+.browser-head button, .browser-show { justify-content: center; width: 24px; min-height: 24px; height: 24px; padding: 0; }
+.app .browser-show { position: relative; z-index: 1; flex: none; align-self: flex-start; width: 30px; height: 30px; background: var(--over); border-color: var(--edge); }
+
+/* Named groups on the tool bar. */
+.toolbar .group { display: flex; flex-direction: column; align-items: center; }
+.toolbar .group > div { display: flex; align-items: center; gap: 2px; }
+.toolbar .group > small { color: var(--dim); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* The view stays beside the issues panel, not under it. */
+.app:has(.issues) .view3d { right: 390px; }

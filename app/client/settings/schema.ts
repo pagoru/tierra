@@ -13,6 +13,8 @@ type Base = { label: string; description: string };
 export type Definition =
   | (Base & { type: "boolean"; default: boolean })
   | (Base & { type: "number"; default: number; min: number; max: number; unit: string })
+  /** `#rrggbb`, or nothing where the default follows the theme. */
+  | (Base & { type: "color"; default: string })
   | (Base & { type: "theme"; default: string; options: Record<string, string> })
   | (Base & { type: "material"; default: string })
   | (Base & { type: "text"; default: string; placeholder: string })
@@ -28,6 +30,15 @@ export const settings = {
     description: "Roundness of the window, cards, buttons and menus.",
   },
   "appearance.glow": { type: "boolean", label: "Glow", default: true, description: "Green colors behind the header and between the cards." },
+  "appearance.accent": { type: "color", label: "Accent color", default: "#3a9d5d", description: "Buttons, selection and what is picked." },
+  "appearance.glowColor": { type: "color", label: "Glow color", default: "", description: "The colors behind the window." },
+  "appearance.glowStrength": { type: "number", label: "Glow strength", default: 55, min: 0, max: 100, unit: "%", description: "How strong the glow is." },
+  "appearance.viewColor": { type: "color", label: "3D background", default: "", description: "Behind the model." },
+  "appearance.panelOpacity": { type: "number", label: "Panel opacity", default: 62, min: 20, max: 100, unit: "%", description: "Lower shows more of the model through the panels." },
+  "appearance.panelBlur": { type: "number", label: "Panel blur", default: 18, min: 0, max: 40, unit: "px", description: "Blur behind the panels." },
+  "appearance.tilt": { type: "boolean", label: "Tilt-shift", default: true, description: "Blurs the top and bottom of the 3D view." },
+  "appearance.tiltSize": { type: "number", label: "Tilt-shift size", default: 15, min: 0, max: 40, unit: "%", description: "How far the blur reaches into the view." },
+  "appearance.tiltBlur": { type: "number", label: "Tilt-shift blur", default: 4, min: 0, max: 14, unit: "px", description: "How soft the blurred bands are." },
   "units.length": {
     type: "choice", label: "Length", default: "mm", description: "Sizes and positions.",
     options: { mm: "Millimeters", cm: "Centimeters", m: "Meters", in: "Inches", ft: "Feet" },
@@ -69,7 +80,7 @@ export const settings = {
 } satisfies Record<string, Definition>;
 
 export type Key = keyof typeof settings;
-export type Values = { "appearance.theme": string; "appearance.cornerRadius": number; "appearance.glow": boolean; "units.length": string; "units.angle": string; "units.circles": string; "units.mass": string; "units.temperature": string; "units.decimals": string; "parts.material": string; "printer.address": string; "issues.autoFetch": string; "update.auto": boolean; "update.channel": string };
+export type Values = { "appearance.theme": string; "appearance.cornerRadius": number; "appearance.glow": boolean; "appearance.accent": string; "appearance.glowColor": string; "appearance.glowStrength": number; "appearance.viewColor": string; "appearance.panelOpacity": number; "appearance.panelBlur": number; "appearance.tilt": boolean; "appearance.tiltSize": number; "appearance.tiltBlur": number; "units.length": string; "units.angle": string; "units.circles": string; "units.mass": string; "units.temperature": string; "units.decimals": string; "parts.material": string; "printer.address": string; "issues.autoFetch": string; "update.auto": boolean; "update.channel": string };
 
 export const keys = Object.keys(settings) as Key[];
 export const definition = (key: Key): Definition => settings[key];
@@ -78,6 +89,7 @@ export const definition = (key: Key): Definition => settings[key];
 export function checked(key: Key, value: unknown): string | number | boolean {
   const it = definition(key);
   switch (it.type) {
+    case "color": return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : it.default;
     case "boolean": return typeof value === "boolean" ? value : it.default;
     case "number": return typeof value === "number" ? Math.min(it.max, Math.max(it.min, value)) : it.default;
     case "theme": case "choice": return typeof value === "string" && Object.hasOwn(it.options, value) ? value : it.default;

@@ -355,7 +355,9 @@ export function App() {
                     <>
                       {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onNote={setNote} onError={setError} />}
                     {tab === "Scripting" && (
-                      <Scripting open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
+                      <Viewing open={open}>
+                        <Scripting open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
+                      </Viewing>
                     )}
                     {tab === "Assembly" && <Assembly open={open} act={act} onError={setError} />}
                     {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}
