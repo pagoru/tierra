@@ -1,6 +1,6 @@
 # History
 
-Each tab has a bar with its own history. The whole git line, with every branch, is in the branch menu.
+Each tab has a bar with its own history. The whole git line, with every branch, is the version tree.
 
 | Tab | What its history holds |
 | --- | --- |
@@ -20,6 +20,17 @@ Only Design and Assembly have them. `app/cad/src/steps.rs` reads everything from
 - Keys: Ctrl+Z, and Ctrl+Shift+Z or Ctrl+Y. Not while typing or sketching.
 
 Commits from Tierra 0.1 have no area: moves count as Assembly, the rest as Design. Its undo (`Tierra-Restores`) went back in both.
+
+## Version tree
+
+The button in the bar, or the branch menu. It is a panel beside the 3D view, or the whole window.
+
+- A mark in the Design and Assembly bars shows where other work starts. It opens the tree there.
+- Picking a change previews it, read only. Nothing changes.
+- **Open** goes to it. **Branch from here** starts a branch at it.
+- **Compare** shows what differs from what is open. Dashed red edges are only in what is open.
+- **Restore** brings its recipe back as a new change on the open branch. Scripts are not restored.
+- Unlike Onshape, every change is listed, not only versions, and there is no merge.
 
 ## Versions
 

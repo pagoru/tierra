@@ -7,8 +7,7 @@ import { icons, logo } from "./icons";
 import { Badge, Dropdown } from "./ui";
 
 export const TABS = ["Design", "Assembly", "Print", "Code"] as const;
-/** "History" is the whole git line. It opens from the branch menu. */
-export type Tab = (typeof TABS)[number] | "History";
+export type Tab = (typeof TABS)[number];
 
 function WindowControls() {
   const w = getCurrentWindow();
@@ -52,6 +51,7 @@ type Props = {
   projects: Card[];
   tab: Tab;
   onTab: (tab: Tab) => void;
+  onTree: () => void;
   onHome: () => void;
   onNew: () => void;
   onProject: (id: string) => void;
@@ -89,7 +89,7 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
       <Dropdown title="Git branch" label={<>{icons.branch}<span className="label">{position.branch ?? last?.tags[0] ?? "older change"}</span>{icons.down}</>}>
         {(close) => (
           <>
-            <button role="menuitem" onClick={() => (close(), on.onTab("History"))}>All changes and branches</button>
+            <button role="menuitem" onClick={() => (close(), on.onTree())}>Version tree</button>
             <div className="separator" />
             <div className="heading">Branches</div>
             {open.branches.map((b) => (

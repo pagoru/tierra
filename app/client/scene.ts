@@ -6,7 +6,8 @@ import type { Document, Plane, View, Motion } from "./api";
 /** The curves of a sketch: each pair of points is a line. */
 export type Lines = { points: [number, number, number][]; on: boolean };
 
-export type Shown = { view: View; color: string; on?: boolean };
+/** `ghost`: only its edges, dashed, for a part that is not in what is shown. */
+export type Shown = { view: View; color: string; on?: boolean; ghost?: boolean };
 export type Side = "iso" | "top" | "front" | "right";
 
 const DIRECTIONS: Record<Side, [number, number, number]> = {
@@ -23,7 +24,7 @@ export const shownOf = (document: Document, views: View[], hidden?: Set<string>,
     return part && view.mesh && !hidden?.has(view.id) ? [{ view, color: part.color, on: view.id === picked }] : [];
   });
 
-function model({ view, color, on }: Shown) {
+function model({ view, color, on, ghost }: Shown) {
   const mesh = view.mesh!;
   const group = new THREE.Group();
   group.name = view.id;
@@ -40,6 +41,14 @@ function model({ view, color, on }: Shown) {
   body.userData.part = view.id;
   const edges = new THREE.BufferGeometry();
   edges.setAttribute("position", new THREE.Float32BufferAttribute(mesh.lines, 3));
+  if (ghost) {
+    const lines = new THREE.LineSegments(edges, new THREE.LineDashedMaterial({ color: "#f75464", dashSize: 3, gapSize: 2, depthTest: false }));
+    lines.computeLineDistances();
+    faces.dispose();
+    (body.material as THREE.Material).dispose();
+    group.add(lines);
+    return group;
+  }
   group.add(body, new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: on ? "#a8f0c0" : "#101114" })));
   return group;
 }
