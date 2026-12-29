@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0027
+Next id: 0028
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -30,3 +30,4 @@ Next id: 0027
 | 0024 | bug | open | p3 | app | when closing app it says it crashed |
 | 0025 | feature | open | p1 | cad | creating new sketch, show plane selection |
 | 0026 | bug | open | p2 | cad | when creating sketch it doesnt show anything |
+| 0027 | feature | open | p1 | cad | sketch edit |
