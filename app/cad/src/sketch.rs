@@ -348,6 +348,18 @@ impl Sketch {
         Ok(path.into_iter().map(|p| [0, 1, 2].map(|i| frame.origin[i] + x[i] * p[0] + y[i] * p[1])).collect())
     }
 
+    /// Its drawn curves as shapes, where they are in space.
+    pub fn wires(&self) -> Result<Solid, String> {
+        let mut data = Vec::new();
+        for c in self.curves()? {
+            c.encode(&mut data);
+        }
+        if data.is_empty() {
+            return Err(format!("{} has no curves", self.name));
+        }
+        Solid::wires(&data, &self.frame().numbers())
+    }
+
     fn prisms(&self, at: &[[f64; 2]], from: f64, depth: f64) -> Result<Solid, String> {
         let mut data = Vec::new();
         for c in self.curves()? {

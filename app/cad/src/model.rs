@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 2 added extrudes of picked regions and faces, 3 picked edges and faces of fillets, chamfers and shells,
-/// 4 suppressed features, 5 patterns, mirrors, booleans, splits, transforms and copies of parts,
-/// planes and mate connectors, derived and composite parts.
-pub const FORMAT: u32 = 5;
+/// 4 suppressed features, 5 curves and surfaces, 6 patterns, mirrors, booleans, splits, transforms, copies,
+/// planes, mate connectors, derived and composite parts.
+pub const FORMAT: u32 = 6;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +30,9 @@ pub struct Document {
     /// Drawings on a plane. Parts extrude them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sketches: Vec<Sketch>,
+    /// Curves and surfaces.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bodies: Vec<crate::body::Body>,
     /// Planes and mate connectors, each able to use the ones before it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<Reference>,
@@ -433,7 +436,8 @@ pub struct Failure {
 /// does not build the early ones again.
 #[derive(Default)]
 pub struct Built {
-    steps: Vec<(Feature, Solid)>,
+    /// None: a hole that was cut together with the ones after it.
+    steps: Vec<(Feature, Option<Solid>)>,
     suppressed: BTreeSet<usize>,
     variables: Variables,
     /// The sketches that the steps were built from.
@@ -446,11 +450,11 @@ pub struct Built {
 
 impl Built {
     pub fn solid(&self) -> Option<&Solid> {
-        self.steps.last().map(|s| &s.1)
+        self.steps.last().and_then(|s| s.1.as_ref())
     }
 
     /// Builds what changed since the last time.
-    fn update(&mut self, part: &Part, scope: Scope) {
+    pub(crate) fn update(&mut self, part: &Part, scope: Scope) {
         let v = scope.variables;
         let used = |f: &Feature| scope.sketches.iter().filter(|s| f.uses(&s.id)).cloned().collect::<Vec<_>>();
         let sketches: Vec<Sketch> = part.features.iter().flat_map(used).collect();
@@ -470,15 +474,28 @@ impl Built {
             .count();
         self.suppressed = part.suppressed.clone();
         self.steps.truncate(same);
+        // Holes cut together are kept or built again together.
+        while self.steps.last().is_some_and(|s| s.1.is_none()) {
+            self.steps.pop();
+        }
         self.failure = None;
-        for (i, feature) in part.features.iter().enumerate().skip(same) {
+        while let Some(feature) = part.features.get(self.steps.len()) {
+            let i = self.steps.len();
+            if let Some((count, solid)) = self.solid().and_then(|s| drilled(s, part, i, v)) {
+                let holes = &part.features[i..i + count];
+                self.steps.extend(holes.iter().map(|f| (f.clone(), None)));
+                if let Some(last) = self.steps.last_mut() {
+                    last.1 = Some(solid);
+                }
+                continue;
+            }
             let built = match self.solid() {
                 // A suppressed step leaves the part as it was.
                 Some(s) if part.suppressed.contains(&i) => s.moved([0.0; 3]),
                 before => apply(before, feature, scope, &Owner::of(part)),
             };
             match built {
-                Ok(next) => self.steps.push((feature.clone(), next)),
+                Ok(next) => self.steps.push((feature.clone(), Some(next))),
                 Err(why) => {
                     self.failure = Some(Failure { feature: Some(i), why });
                     return;
@@ -500,6 +517,29 @@ pub struct View {
     pub size: [f64; 3],
     pub at: [f64; 3],
     pub failure: Option<Failure>,
+}
+
+/// The holes from `first` on that do not overlap, cut in one step. None: there are not two of them, or
+/// something is wrong, and building them one by one says what.
+fn drilled(s: &Solid, part: &Part, first: usize, v: &Variables) -> Option<(usize, Solid)> {
+    let mut holes: Vec<[f64; 3]> = Vec::new();
+    for (i, feature) in part.features.iter().enumerate().skip(first) {
+        let Feature::Hole { x, y, diameter } = feature else { break };
+        if part.suppressed.contains(&i) {
+            break;
+        }
+        let (Ok(x), Ok(y), Ok(d)) = (eval(x, v), eval(y, v), positive("diameter", diameter, v)) else { break };
+        if holes.iter().any(|h| (h[0] - x).hypot(h[1] - y) <= h[2] + d / 2.0 + 1e-3) {
+            break;
+        }
+        holes.push([x, y, d / 2.0]);
+    }
+    if holes.len() < 2 {
+        return None;
+    }
+    let b = s.bounds().ok()?;
+    let cut = s.drill(&holes, b[2] - 1.0, b[5] - b[2] + 2.0).ok()?;
+    Some((holes.len(), cut))
 }
 
 /// The parts that `part` needs, directly or through others.
@@ -894,8 +934,8 @@ impl Part {
         let mut built = self.build(scope);
         match (built.steps.pop(), built.failure) {
             (_, Some(f)) => Err(format!("{}: {}", self.name, f.why)),
-            (Some((_, s)), None) => Ok(s),
-            (None, None) => Err(format!("{} is empty", self.name)),
+            (Some((_, Some(s))), None) => Ok(s),
+            _ => Err(format!("{} is empty", self.name)),
         }
     }
 

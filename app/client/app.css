@@ -318,3 +318,7 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .project .row .chip.cut { max-width: 60%; }
 .side fieldset.picks { border-radius: var(--radius); border: 1px dashed var(--border); }
 .side fieldset.picks.on { border-style: solid; border-color: var(--accent); }
+.picks { cursor: pointer; }
+.picks.on { border-color: var(--link); }
+.points { display: flex; flex-direction: column; gap: 4px; }
+.points textarea { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: inherit; font: inherit; resize: vertical; }

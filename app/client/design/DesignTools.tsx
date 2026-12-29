@@ -1,5 +1,6 @@
 /** The tools over the model, after the Part Studio toolbar of Onshape. What is not built names its issue. */
 import { useState } from "react";
+import { CURVES, SURFACES, TOOLS } from "./construct";
 import type { Tool } from "./Modify";
 import { SHAPE_NAMES, type ShapeTool } from "./Shapes";
 
@@ -22,9 +23,12 @@ const TODO: ([string, string, string[]] | null)[] = [
   ["M8 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4", "0037", ["Hole with types", "External thread"]],
   null,
   ["M3 10h10M8 10V3M5 6l3-3 3 3", "0041", ["Move face", "Delete face", "Replace face", "Modify fillet"]],
-  ["M2 10c4-6 8 4 12-2", "0042", ["Offset surface", "Boundary surface", "Fill", "Ruled surface", "Constrained surface", "Move boundary", "Mutual trim"]],
-  ["M2 12C3 2 13 14 14 4", "0043", ["Helix", "3D fit spline", "Projected curve", "Bridging curve", "Composite curve", "Intersection curve", "Trim curve", "Isocline", "Offset curve", "Isoparametric curve", "Edit curve", "Routing curve"]],
   ["M2 4h8l4 4v4M2 4v8h12", "0045", ["Sheet metal", "Frames"]],
+];
+
+const MENUS: [string, string, readonly string[]][] = [
+  ["Surface tools", "M2 10c4-6 8 4 12-2", SURFACES],
+  ["Curve tools", "M2 12C3 2 13 14 14 4", CURVES],
 ];
 
 const MODIFY: [Tool, string, string][] = [
@@ -41,9 +45,9 @@ const SHAPES: [string, ShapeTool[]][] = [
   ["M3 4l5 8M8 4L3 12M10 6h4M10 10h4", ["variable", "derived", "composite"]],
 ];
 
-type Props = { onShape: (tool: ShapeTool) => void; shape?: ShapeTool; onSketch: () => void; onExtrude: () => void; onModify: (tool: Tool) => void; placing: boolean; extruding: boolean; modifying?: Tool };
+type Props = { onShape: (tool: ShapeTool) => void; shape?: ShapeTool; onSketch: () => void; onExtrude: () => void; onModify: (tool: Tool) => void; onConstruct: (tool: string) => void; constructing?: string; placing: boolean; extruding: boolean; modifying?: Tool };
 
-export function DesignTools({ onShape, shape, onSketch, onExtrude, onModify, placing, extruding, modifying }: Props) {
+export function DesignTools({ onShape, shape, onSketch, onExtrude, onModify, onConstruct, constructing, placing, extruding, modifying }: Props) {
   const [open, setOpen] = useState<number>();
   const [note, setNote] = useState("");
   const todo = (name: string, issue: string) => {
@@ -77,6 +81,18 @@ export function DesignTools({ onShape, shape, onSketch, onExtrude, onModify, pla
           </div>
         );
       })}
+      {MENUS.map(([label, icon, tools], i) => (
+        <div key={label} className="tool" onMouseLeave={() => setOpen(undefined)}>
+          <button title={label} aria-label={label} aria-expanded={open === -1 - i} aria-pressed={!!constructing && tools.includes(constructing)} onClick={() => setOpen(open === -1 - i ? undefined : -1 - i)}>{glyph(icon)} ▾</button>
+          {open === -1 - i && (
+            <div className="menu" role="menu">
+              {tools.map((tool) => (
+                <button role="menuitem" key={tool} onClick={() => (setOpen(undefined), onConstruct(tool))}><span className="grow">{TOOLS[tool].name}</span></button>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
       {TODO.map((group, i) => {
         if (!group) return <span key={i} className="sep" />;
         const [icon, issue, names] = group;

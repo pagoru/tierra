@@ -654,6 +654,21 @@ try {
   await until("the menu to close", () => js("return !document.querySelector('.menu.context')"));
   console.log("ok: the 3D view has a menu");
 
+  await click('[aria-label="Design tools"] [aria-label="Curve tools"]');
+  await click(".menu button", "Helix");
+  await click("button.primary", "Accept");
+  await find(".side .item", "Helix 1");
+  await click('[aria-label="Design tools"] [aria-label="Surface tools"]');
+  await click(".menu button", "Offset surface");
+  await click(".side .item button", "Wide carriage");
+  await find(".picks .item", "Wide carriage");
+  await shot("surface-pick");
+  await click("button.primary", "Accept");
+  await find(".side .item", "Offset surface 1");
+  same(project().bodies.map((b) => b.tool), ["helix", "offsetSurface"], "curves and surfaces are saved");
+  await shot("bodies");
+  console.log("ok: a helix and an offset surface");
+
   console.log("all passed");
 } catch (e) {
   console.error(e);

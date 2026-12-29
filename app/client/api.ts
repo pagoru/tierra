@@ -89,7 +89,11 @@ export type Feature =
 
 export type Part = { id: string; name: string; material: string; color: string; at: Triple; features: Feature[]; names?: Record<number, string>; suppressed?: number[] };
 export type Variables = Record<string, Value>;
-export type Document = { name: string; description: string; materials?: string[]; variables: Variables; parts: Part[]; sketches?: Sketch[]; references?: Reference[]; composites?: Composite[]; copies?: { id: string; of: string; at: Triple }[] };
+/** Something picked for a curve or a surface. `at` is a point on the face or edge; none is all of it. */
+export type Source = { of: string; at?: Point; face?: boolean };
+/** A curve or a surface. */
+export type Body = { id: string; name: string; tool: string; picks: Source[][]; values: Record<string, string> };
+export type Document = { name: string; description: string; materials?: string[]; variables: Variables; parts: Part[]; sketches?: Sketch[]; bodies?: Body[]; references?: Reference[]; composites?: Composite[]; copies?: { id: string; of: string; at: Triple }[] };
 
 export type Face = { first: number; count: number; flat: boolean; normal: Point; offset: number };
 /** `kind`: 0 a straight edge, 1 a circle, 2 another curve. */
@@ -184,6 +188,9 @@ export type Command =
   | { do: "addSketch"; sketch: Sketch }
   | { do: "setSketch"; sketch: Sketch }
   | { do: "removeSketch"; sketch: string }
+  | { do: "addBody"; body: Body }
+  | { do: "setBody"; body: Body }
+  | { do: "removeBody"; body: string }
   | { do: "setVariable"; name: string; value: Value }
   | { do: "removeVariable"; name: string }
   | { do: "renameVariable"; name: string; to: string }
