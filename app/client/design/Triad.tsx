@@ -157,8 +157,10 @@ export function Triad({ viewport, at, snaps, value, onChange, onPivot, onAccept,
         {AXES.map((axis, i) => (
           <g key={axis} style={{ color: HANDLES[i] }}>
             <polygon className="square" points={[on(i, 0.18, 0.18), on(i, 0.42, 0.18), on(i, 0.42, 0.42), on(i, 0.18, 0.42)].join(" ")} {...handle({ kind: "plane", axis: i }, `Move across ${axis.toUpperCase()}`)} />
+            <polyline className="rim" points={ring(i)} />
             <polyline className="ring" points={ring(i)} />
             <polyline className="grab" points={ring(i)} {...handle({ kind: "turn", axis: i }, `Rotate about ${axis.toUpperCase()}`)} />
+            <polyline className="rim" points={`${point(moved)} ${along(i, 1)}`} />
             <polyline className="shaft" points={`${point(moved)} ${along(i, 1)}`} />
             <circle className="tip" cx={along(i, 1).split(",")[0]} cy={along(i, 1).split(",")[1]} r={7} {...handle({ kind: "move", axis: i }, `Move along ${axis.toUpperCase()}`)} />
           </g>
