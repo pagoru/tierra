@@ -46,6 +46,7 @@ export function DepthArrow({ viewport, at, way, depth, fixed, text, onDrag, onTy
     <>
       {!fixed && (
         <svg className="arrow">
+          <line className="rim" x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} />
           <line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} />
           <circle
             aria-label="Drag depth"

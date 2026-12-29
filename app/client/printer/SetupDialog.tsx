@@ -14,7 +14,7 @@ export function SetupDialog({ onClose }: { onClose: () => void }) {
     printerApi.status(address.trim()).then(keep, (e) => (setError(String(e)), setAsking(false)));
   };
   return (
-    <div className="shade" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), onClose())}>
+    <div className="shade" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), onClose())}>
       <form className="card dialog" role="dialog" aria-label="Printer" onSubmit={(e) => (e.preventDefault(), connect())}>
         <h2>Printer</h2>
         <label className="field wide">

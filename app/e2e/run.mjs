@@ -594,6 +594,12 @@ try {
     }
   });
   console.log("ok: a theme is applied and committed");
+  await click(".settings .see", "See on app");
+  await until("the settings to the side", () => js("return !!document.querySelector('.settings-backdrop.aside')"));
+  await shot("settings-aside");
+  await click(".settings .see", "Back to Settings");
+  await until("the settings back", () => js("return !document.querySelector('.settings-backdrop.aside')"));
+  console.log("ok: appearance can be seen on the app");
   await shot("settings-light");
   await type(await find(".settings .query input"), "radius");
   await until("only the radius", () => js("return document.querySelectorAll('.settings .option').length === 1"));
@@ -699,6 +705,11 @@ try {
   // A printer: set up on the start screen, then followed there, on its page and from a project.
   const home_ = async () => (await click("[title]:has(.badge)"), await click(".menu button", "All projects"));
   await home_();
+  await click(".printer button", "Set up printer");
+  await find(".shade .dialog");
+  await drag([8, 400], [8, 400]);
+  await until("the dialog to close", () => js("return !document.querySelector('.shade')"));
+  console.log("ok: a press outside closes a dialog");
   await click(".printer button", "Set up printer");
   await type(await find(".dialog input"), `127.0.0.1:${moonraker.address().port}\uE007`);
   await text("spacer.gcode");

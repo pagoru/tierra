@@ -77,7 +77,7 @@ export function Welcome({ top, projects, creating, onCreating, onOpen, onCreate,
         <ProjectDialog onSubmit={onCreate} />
       ) : (
         creating && (
-          <div className="shade" onKeyDown={(e) => e.key === "Escape" && onCreating(false)}>
+          <div className="shade" onMouseDown={(e) => e.target === e.currentTarget && onCreating(false)} onKeyDown={(e) => e.key === "Escape" && onCreating(false)}>
             <ProjectDialog onSubmit={onCreate} onCancel={() => onCreating(false)} />
           </div>
         )

@@ -353,6 +353,11 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .triad .square:hover, .triad .tip:hover, .triad .ball:hover { fill: #ffc66d; fill-opacity: 1; }
 .triad .grab:hover { stroke: #ffc66d80; }
 .moving input { width: 52px; }
+/* A thin line of a darker shade around the handles, so that they show on a part of their own color. */
+.triad .rim { fill: none; stroke: color-mix(in srgb, currentColor 55%, #000); stroke-width: 5; stroke-linecap: round; }
+.triad .square, .triad .tip { stroke: color-mix(in srgb, currentColor 55%, #000); }
+.arrow line.rim { stroke: color-mix(in srgb, #ffc66d 55%, #000); stroke-width: 4; stroke-linecap: round; }
+.arrow circle { stroke: color-mix(in srgb, #ffc66d 55%, #000); }
 
 /* A glow of one's own color. */
 :root[data-glow-color="true"] .app {
