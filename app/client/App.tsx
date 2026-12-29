@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Area, type Card, type Command, type Details, type Place, type ScriptAction, type Snapshot } from "./api";
 import { Assembly } from "./Assembly";
-import { Code } from "./Code";
 import { askText, askYes, ContextMenu, type Item as MenuItem } from "./ContextMenu";
 import { Design } from "./Design";
 import { Filament } from "./filament/Filament";
@@ -14,6 +13,7 @@ import { PrinterPage } from "./printer/PrinterPage";
 import { SetupDialog } from "./printer/SetupDialog";
 import { usePrinter } from "./printer/store";
 import { ProjectDialog } from "./ProjectDialog";
+import { Scripting } from "./Scripting";
 import { Search, useDoubleShift, type Item } from "./Search";
 import { Params, ScriptsMenu, type Start } from "./Scripts";
 import { shownOf } from "./scene";
@@ -313,7 +313,7 @@ export function App() {
               />
             )}
           />
-          {tab !== "Code" && (
+          {tab !== "Scripting" && (
             <StepBar
               key={`steps of ${open.id}`}
               open={open}
@@ -354,8 +354,8 @@ export function App() {
                   ) : (
                     <>
                       {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onNote={setNote} onError={setError} />}
-                    {tab === "Code" && (
-                      <Code open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
+                    {tab === "Scripting" && (
+                      <Scripting open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
                     )}
                     {tab === "Assembly" && <Assembly open={open} act={act} onError={setError} />}
                     {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}

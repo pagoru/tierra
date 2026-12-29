@@ -8,7 +8,7 @@ import { restart, useUpdateReady } from "./updates";
 import { icons, logo } from "./icons";
 import { Badge, Dropdown } from "./ui";
 
-export const TABS = ["Design", "Assembly", "Print", "Code"] as const;
+export const TABS = ["Design", "Assembly", "Print", "Scripting"] as const;
 export type Tab = (typeof TABS)[number];
 
 function WindowControls() {

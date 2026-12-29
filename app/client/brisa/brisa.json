@@ -1,0 +1,15 @@
+{
+  "repository": "https://github.com/pagoru/brisa.git",
+  "folder": "app/client",
+  "commit": "a664dc0b1f05a1f2ac2d36baadf9a16f474f70df",
+  "files": [
+    "editor/completionPanel.css",
+    "editor/completionPanel.ts",
+    "editor/hover.ts",
+    "editor/hoverGuard.ts",
+    "editor/selectedText.ts",
+    "editor/signature.ts",
+    "editor/syntax.ts",
+    "editor/theme.ts"
+  ]
+}
