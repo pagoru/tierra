@@ -6,7 +6,6 @@
 # "update.auto": false stops the background update.
 share="$HOME/.local/share/tierra"
 state="$HOME/.cache/tierra"
-app="$share/Tierra.AppImage"
 
 settings="${TIERRA_SETTINGS:-${XDG_CONFIG_HOME:-$HOME/.config}/tierra}/settings.json"
 # The value of a setting: a word or true and false, so no JSON reader is needed.
@@ -50,6 +49,7 @@ if [ "${1:-}" != --no-update ] && [ "$(setting update.auto)" != false ]; then
   # A process of its own, so that it goes on when the window closes. The lock keeps it to one.
   "$0" --update >"$state/update.log" 2>&1 </dev/null &
 fi
-# Without FUSE an AppImage cannot open itself, so it unpacks to a temporary folder instead.
-command -v fusermount3 >/dev/null 2>&1 || command -v fusermount >/dev/null 2>&1 || export APPIMAGE_EXTRACT_AND_RUN=1
-exec "$app"
+# The AppImage, unpacked by install.sh.
+APPDIR=$(readlink -f "$share/current")
+export APPDIR
+exec "$APPDIR/AppRun"

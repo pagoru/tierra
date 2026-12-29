@@ -23,9 +23,11 @@ Unpack the file in an empty folder and run `sh install.sh`. Nothing needs root:
 
 | Path | Contents |
 | --- | --- |
-| `~/.local/share/tierra/` | The app, its icon and its version |
+| `~/.local/share/tierra/` | The app, unpacked from the AppImage, its icon and its version |
 | `~/.local/bin/tierra` | The command |
 | `~/.local/share/applications/tierra.desktop` | The menu entry |
+
+The AppImage is unpacked because a mounted one goes away while WebKit's processes still run from it, which the desktop reports as a crash on close.
 
 Projects are in `~/Tierra`, and no install or update touches them. To uninstall, delete the three above.
 
