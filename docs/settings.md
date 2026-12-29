@@ -25,6 +25,8 @@ Open them with the gear, Ctrl+, or the search. Changes apply at once, and each c
 
 Add one in `app/client/settings/schema.ts`: the dialog and both searches follow.
 
+Spools are saved next to it, in `spools.json`: see [filament.md](filament.md).
+
 ## Units
 
 Projects always save mm and grams; units only change what is shown and typed (`app/client/units.ts`). A length takes a unit, such as `1/2 in`. In a formula that uses variables, numbers are mm. Scripts work in mm.

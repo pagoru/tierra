@@ -4,6 +4,7 @@ import { Assembly } from "./Assembly";
 import { Code } from "./Code";
 import { askText, askYes, ContextMenu, type Item as MenuItem } from "./ContextMenu";
 import { Design } from "./Design";
+import { Filament } from "./filament/Filament";
 import { VersionTree, type Tree } from "./VersionTree";
 import { Issues } from "./Issues";
 import { ViewsContext, type Ask, type ScriptViews } from "./Overlay";
@@ -44,6 +45,7 @@ export function App() {
   const [atPrinter, setAtPrinter] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [issues, setIssues] = useState(false);
+  const [filament, setFilament] = useState(false);
   const [goto, setGoto] = useState<{ part: string }>();
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState<Ask>();
@@ -239,6 +241,7 @@ export function App() {
     ...projects.map((p) => ({ kind: "Projects", name: p.name, detail: p.description, run: () => enter(p.id) })),
     ...(open?.document.parts ?? []).map((p) => ({ kind: "Parts", name: p.name, detail: p.material, run: () => (goTab("Design"), setGoto({ part: p.id })) })),
     { kind: "Actions", name: "New project", run: () => home(true) },
+    { kind: "Actions", name: "Filament", run: () => setFilament(true) },
     { kind: "Actions", name: "Report a problem or an idea", run: () => setIssues(true) },
     ...(open
       ? [
@@ -275,6 +278,7 @@ export function App() {
             onBranch={(name) => void step((now) => api.switch(now!.id, name))}
             onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
             onSettings={() => setPreferences("appearance")}
+            onFilament={() => setFilament(true)}
             onSearch={() => setSearching(true)}
             onIssues={() => setIssues((v) => !v)}
             onPrinter={() => setAtPrinter(true)}
@@ -349,7 +353,7 @@ export function App() {
           </>
         ) : (
           <>
-            <WelcomeBar onNew={() => setCreating(true)} onSettings={() => setPreferences("appearance")} onSearch={() => setSearching(true)} onIssues={() => setIssues((v) => !v)} />
+            <WelcomeBar onNew={() => setCreating(true)} onFilament={() => setFilament(true)} onSettings={() => setPreferences("appearance")} onSearch={() => setSearching(true)} onIssues={() => setIssues((v) => !v)} />
             <div className="withIssues">
             <main>
               <Welcome
@@ -375,6 +379,7 @@ export function App() {
         </div>
       )}
       {preferences && <Settings start={preferences} onClose={() => setPreferences(undefined)} />}
+      {filament && <Filament onClose={() => setFilament(false)} />}
       {searching && <Search items={items()} onClose={() => setSearching(false)} />}
       {asking && (
         <Params action={asking.action} onCancel={() => setAsking(undefined)} onRun={asking.run} />

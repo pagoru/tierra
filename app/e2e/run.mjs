@@ -526,6 +526,25 @@ try {
   await until("a typed unit", () => project().parts.some((p) => p.at[0] === "20"));
   console.log("ok: lengths are typed in the chosen unit and saved in mm");
   await shot("units-inches");
+  // Filament: a spool is added, a part is marked as printed, and the spool has less.
+  const spools = () => JSON.parse(readFileSync(join(settings, "spools.json"), "utf8"));
+  await click("[aria-label=Filament]");
+  await click(".filament button.primary", "Add spool");
+  await type(await find(".filament input[aria-label=Name]"), "Orange");
+  await shot("spool-new");
+  await click(".filament button.primary", "Save");
+  await until("the spool on its shelf", () => js("return !!document.querySelector('.filament .shelf img')"));
+  same(spools().map((s) => [s.name, s.material, s.net, s.tare, s.scale]), [["Orange", "PLA", 1000, 220, 1220]], "a spool is saved next to the settings");
+  await shot("spool-shelf");
+  await click(".filament button", "Cards");
+  await shot("spool-cards");
+  await click(".filament button", "Close");
+  await click("[role=tab]", "Print");
+  await click(".use button.primary", "Mark as printed");
+  await text("taken from Orange");
+  same(spools()[0].used.length, 1, "a printed part takes filament from its spool");
+  same(spools()[0].used[0].grams > 3, true, "the part and the scrap are both taken");
+  await shot("print-filament");
   // A printer: set up on the start screen, then followed there, on its page and from a project.
   const home_ = async () => (await click("[title]:has(.badge)"), await click(".menu button", "All projects"));
   await home_();

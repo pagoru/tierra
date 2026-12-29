@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, type Snapshot } from "./api";
+import { UsePanel } from "./filament/UsePanel";
 import { useUnits } from "./units";
 
 /** Files for the slicer. Slicing and sending to the printer come later. */
@@ -23,6 +24,8 @@ export function Print({ open, onSaved, onError }: { open: Snapshot; onSaved: () 
           </div>
         );
       })}
+      <UsePanel open={open} onError={onError} />
+      <h2>Files</h2>
       {parts.length ? <button className="primary" onClick={() => save(null, "step")}>Export all as STEP</button> : <p className="dim">No parts yet.</p>}
       {saved && <p className="path" role="status">Saved to {saved}</p>}
       <p className="dim">Slicing and sending to the MINI+ are not built yet. Slice the STL in PrusaSlicer for now.</p>

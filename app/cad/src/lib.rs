@@ -1,6 +1,7 @@
 //! Tierra's CAD core. It knows nothing about the window, so everything here can be tested without one.
 
 pub mod command;
+pub mod filament;
 pub mod github;
 pub mod issues;
 pub mod model;

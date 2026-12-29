@@ -23,11 +23,12 @@ function WindowControls() {
 }
 
 /** What both title bars end with, before the window buttons. */
-function Tools({ onSearch, onSettings, onIssues }: { onSearch: () => void; onSettings: () => void; onIssues: () => void }) {
+function Tools({ onFilament, onSearch, onSettings, onIssues }: { onFilament: () => void; onSearch: () => void; onSettings: () => void; onIssues: () => void }) {
   const updated = useUpdateReady();
   return (
     <>
       {updated && <button className="updated" title="A new version is installed" onClick={() => void restart()}>Updated, restart to apply</button>}
+      <button title="Filament" aria-label="Filament" onClick={onFilament}>{icons.spool}</button>
       <button title="Report a problem or an idea" aria-label="Issues" onClick={onIssues}>{icons.bug}</button>
       <button title="Search (Shift Shift)" aria-label="Search" onClick={onSearch}>{icons.search}</button>
       <button title="Settings (Ctrl+,)" aria-label="Settings" onClick={onSettings}>{icons.settings}</button>
@@ -35,7 +36,7 @@ function Tools({ onSearch, onSettings, onIssues }: { onSearch: () => void; onSet
   );
 }
 
-export function WelcomeBar({ onNew, ...tools }: { onNew: () => void; onSearch: () => void; onSettings: () => void; onIssues: () => void }) {
+export function WelcomeBar({ onNew, ...tools }: { onNew: () => void; onFilament: () => void; onSearch: () => void; onSettings: () => void; onIssues: () => void }) {
   return (
     <header className="titlebar" data-tauri-drag-region>
       {logo}
@@ -59,6 +60,7 @@ type Props = {
   onProject: (id: string) => void;
   onBranch: (name: string) => void;
   onNewBranch: (name: string) => void;
+  onFilament: () => void;
   onSearch: () => void;
   onSettings: () => void;
   onIssues: () => void;
@@ -118,7 +120,7 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
       </nav>
       <Dropdown title="Scripts" label={<>Scripts{icons.down}</>}>{on.scripts}</Dropdown>
       <PrinterChip onOpen={on.onPrinter} />
-      <Tools onSearch={on.onSearch} onSettings={on.onSettings} onIssues={on.onIssues} />
+      <Tools onFilament={on.onFilament} onSearch={on.onSearch} onSettings={on.onSettings} onIssues={on.onIssues} />
       <WindowControls />
     </header>
   );
