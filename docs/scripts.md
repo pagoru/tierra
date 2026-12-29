@@ -1,6 +1,6 @@
 # Scripts
 
-TypeScript files in a project's `scripts/` folder add menus to Tierra. **Scripts > Add example scripts** makes two to start from. Edit them in the **Code** tab, which has types, completion and errors, or in any editor such as Brisa: `tierra.d.ts` and `tsconfig.json` beside them give types. Saving in Tierra (Ctrl+S) makes a commit that is no step of the Design or Assembly history. A menu reads the files again each time it opens.
+TypeScript files in a project's `scripts/` folder add menus to Tierra. **Scripts > Add example scripts** makes two to start from. Edit them in the **Scripting** tab ([scripting.md](scripting.md)), or in any editor such as Brisa: `tierra.d.ts` and `tsconfig.json` beside them give types. Saving in Tierra (Ctrl+S) makes a commit that is no step of the Design or Assembly history. A menu reads the files again each time it opens.
 
 ## A script
 
@@ -38,7 +38,7 @@ Parameters are `length`, `count`, `text` and `choice`; a form asks for them befo
 
 ## Inside
 
-`app/cad/src/script/`: QuickJS ([rquickjs](https://docs.rs/rquickjs)) runs the code, [Oxc](https://oxc.rs) strips the types, and `tierra.js` is the module that scripts import. The editor is CodeMirror 6, with the TypeScript language service in a web worker (`app/client/code/`).
+`app/cad/src/script/`: QuickJS ([rquickjs](https://docs.rs/rquickjs)) runs the code, [Oxc](https://oxc.rs) strips the types, and `tierra.js` is the module that scripts import. The editor is in [scripting.md](scripting.md).
 
 ## Not built yet
 
@@ -46,7 +46,7 @@ Tools shared by all projects, panels and buttons on the 3D view, and feature, as
 
 ## Tools for all projects
 
-Scripts in `tools/` of the settings folder (`~/.config/tierra`) show in every project. Make one in the Code tab with "For all projects". Each save is a commit in that folder's repo.
+Scripts in `tools/` of the settings folder (`~/.config/tierra`) show in every project. Make one in the Scripting tab with "For all projects". Each save is a commit in that folder's repo.
 
 ## Features
 

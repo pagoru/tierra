@@ -1,4 +1,0 @@
-.code { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; }
-.code .bar { flex: none; padding: 6px 10px; }
-.code .editor { flex: 1; min-height: 0; user-select: text; -webkit-user-select: text; cursor: text; }
-.code .editor .cm-editor { height: 100%; }

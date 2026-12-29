@@ -58,15 +58,17 @@ export type Lines = { points: [number, number, number][]; on: boolean };
 
 /** `ghost`: only its edges, dashed, for a part that is not in what is shown. */
 export type Shown = { view: View; color: string; on?: boolean; ghost?: boolean; sheet?: boolean };
-export const shownOf = (document: Document, views: View[], hidden?: Set<string>, picked?: string): Shown[] =>
-  views.flatMap((view) => {
+export const shownOf = (document: Document, views: View[], hidden?: Set<string>, picked?: string | string[]): Shown[] => {
+  const on = new Set([picked].flat());
+  return views.flatMap((view): Shown[] => {
     const part = document.parts.find((p) => p.id === view.id);
     const body = document.bodies?.find((b) => b.id === view.id);
     if (!view.mesh || hidden?.has(view.id) || !(part || body)) return [];
     // Surfaces are blue, curves (which have no triangles) orange.
     const color = part?.color ?? (view.mesh.triangles.length ? "#6fa8d6" : "#ffa94d");
-    return [{ view, color, on: view.id === picked, sheet: !!body }];
+    return [{ view, color, on: on.has(view.id), sheet: !!body }];
   });
+};
 
 function model({ view, color, on, ghost, sheet }: Shown, style: Style = "edges") {
   const mesh = view.mesh!;
@@ -530,9 +532,14 @@ export class Viewport {
   }
 
   /** Frames one part, seen as now. */
-  zoomTo(part: string) {
-    const group = this.parts.children.find((g) => g.name === part);
-    if (group) this.camera.go(this.camera.framing(group));
+  zoomTo(part: string | string[]) {
+    const ids = [part].flat();
+    const groups = this.parts.children.filter((g) => ids.includes(g.name));
+    if (!groups.length) return;
+    // Framed together. They stay where they are in the scene.
+    const all = new THREE.Group();
+    all.children = groups;
+    this.camera.go(this.camera.framing(all));
   }
 
   /** Looks straight at a flat face or a plane, from the side that `normal` points to. */

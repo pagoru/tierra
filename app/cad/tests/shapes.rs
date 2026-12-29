@@ -174,6 +174,31 @@ fn derived_parts_keep_their_own_sizes_and_composites_group() {
     assert_eq!(d.composites[0].parts, ["p1"]);
 }
 
+#[test]
+fn folders_hold_parts_and_change_them_together() {
+    let mut d = block();
+    add(&mut d, "Lid", "40", "20", "2");
+    add(&mut d, "Peg", "2", "2", "5");
+    let folder = |items: Value| json!({ "do": "arrange", "outline": [{ "id": "", "name": "Box", "items": items }, "p3"] });
+    assert_eq!(run(&mut d, folder(json!(["p1", "p2"]))).unwrap(), "Add folder Box");
+    let saved = serde_json::to_value(&d).unwrap()["outline"].clone();
+    assert_eq!(saved, json!([{ "id": "d1", "name": "Box", "items": ["p1", "p2"] }, "p3"]));
+    assert!(run(&mut d, folder(json!(["p1", "p1"]))).is_err());
+    assert!(run(&mut d, folder(json!(["p9"]))).is_err());
+
+    assert_eq!(
+        run(&mut d, json!({ "do": "setParts", "parts": ["p1", "p2"], "material": "PETG" })).unwrap(),
+        "Make 2 parts of PETG"
+    );
+    assert_eq!([&d.parts[0].material, &d.parts[1].material, &d.parts[2].material], ["PETG", "PETG", "PLA"]);
+
+    // A deleted part leaves the list, and a folder emptied with its parts goes too.
+    run(&mut d, json!({ "do": "removePart", "part": "p2" })).unwrap();
+    assert_eq!(serde_json::to_value(&d).unwrap()["outline"][0]["items"], json!(["p1"]));
+    assert_eq!(run(&mut d, json!({ "do": "removeParts", "parts": ["p1"] })).unwrap(), "Delete Block");
+    assert_eq!(serde_json::to_value(&d).unwrap()["outline"], json!(["p3"]));
+}
+
 /// The middle of the box around a part, in its own space.
 fn middle(d: &Document, i: usize) -> [f64; 3] {
     let points = d.parts[i].view(d).mesh.unwrap().points;

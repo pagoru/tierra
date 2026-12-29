@@ -3,7 +3,7 @@
 use crate::body::{self, Body};
 use crate::make::Until;
 use crate::model::{
-    Body as Tooled, Built, Combine, Composite, Copied, Document, FORMAT, Failure, Feature, Op, Part, density, point,
+    Body as Tooled, Built, Combine, Composite, Copied, Document, FORMAT, Failure, Feature, Node, Op, Part, density, point,
 };
 use crate::place::{Layout, Move, PlaneRef};
 use crate::reference::{Definition, Reference, follow, used};
@@ -12,7 +12,7 @@ use crate::steps::Area;
 use crate::value::{eval, is_name};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "do")]
@@ -44,6 +44,21 @@ pub enum Command {
     SetColor {
         part: String,
         color: String,
+    },
+    /// The material, the color or both of several parts.
+    SetParts {
+        parts: Vec<String>,
+        #[serde(default)]
+        material: Option<String>,
+        #[serde(default)]
+        color: Option<String>,
+    },
+    RemoveParts {
+        parts: Vec<String>,
+    },
+    /// The folders and order of the parts list.
+    Arrange {
+        outline: Vec<Node>,
     },
     MovePart {
         part: String,
@@ -225,6 +240,28 @@ fn named(name: &str) -> Result<String, String> {
     if name.is_empty() { Err("a name is needed".into()) } else { Ok(name) }
 }
 
+fn prune(nodes: &mut Vec<Node>, there: &HashSet<&str>) {
+    nodes.retain_mut(|node| match node {
+        Node::Part(id) => there.contains(id.as_str()),
+        Node::Folder { items, .. } => {
+            prune(items, there);
+            true
+        }
+    });
+}
+
+/// Takes the parts `gone` out of the list, and the folders that held nothing else.
+fn drop_emptied(nodes: &mut Vec<Node>, gone: &HashSet<&str>) {
+    nodes.retain_mut(|node| match node {
+        Node::Part(id) => !gone.contains(id.as_str()),
+        Node::Folder { items, .. } => {
+            let had = !items.is_empty();
+            drop_emptied(items, gone);
+            !had || !items.is_empty()
+        }
+    });
+}
+
 fn color(text: &str) -> Result<String, String> {
     let ok = text.len() == 7 && text.starts_with('#') && text[1..].chars().all(|c| c.is_ascii_hexdigit());
     if ok { Ok(text.into()) } else { Err(format!("“{text}” is not a color")) }
@@ -251,6 +288,9 @@ impl Document {
             c.parts.retain(|id| next.parts.iter().any(|p| p.id == *id));
         }
         next.composites.retain(|c| !c.parts.is_empty());
+        // Nor can the parts list show it.
+        let there: HashSet<&str> = next.parts.iter().map(|p| p.id.as_str()).collect();
+        prune(&mut next.outline, &there);
         // Older versions of Tierra would build these wrong, so they are told that it is newer.
         let new = |f: &Feature| matches!(f, Feature::ProfileExtrude { .. } | Feature::Join { .. });
         let newer = |f: &Feature| {
@@ -355,6 +395,44 @@ impl Document {
                 p.color = color(&c)?;
                 format!("Change the color of {}", p.name)
             }
+            Command::SetParts { parts, material, color: c } => {
+                self.names(&parts)?;
+                if let Some(m) = &material {
+                    density(m)?;
+                }
+                let c = c.map(|c| color(&c)).transpose()?;
+                for id in &parts {
+                    let p = self.part(id)?;
+                    p.material = material.clone().unwrap_or(p.material.clone());
+                    p.color = c.clone().unwrap_or(p.color.clone());
+                }
+                let what = match parts.as_slice() {
+                    [one] => self.part(one)?.name.clone(),
+                    _ => format!("{} parts", parts.len()),
+                };
+                match material {
+                    Some(m) => format!("Make {what} of {m}"),
+                    None => format!("Change the color of {what}"),
+                }
+            }
+            Command::RemoveParts { parts } => {
+                let names = self.names(&parts)?;
+                let mut left = parts.clone();
+                // One that another is pulled from goes after it.
+                while !left.is_empty() {
+                    let Some(i) = left.iter().position(|id| self.free(id).is_ok()) else {
+                        return Err(self.free(&left[0]).unwrap_err());
+                    };
+                    let id = left.remove(i);
+                    self.parts.retain(|p| p.id != id);
+                    self.copies.retain(|c| c.of != id);
+                }
+                // A folder that is emptied by this goes too.
+                let gone: HashSet<&str> = parts.iter().map(String::as_str).collect();
+                drop_emptied(&mut self.outline, &gone);
+                format!("Delete {names}")
+            }
+            Command::Arrange { outline } => self.arrange(outline)?,
             Command::MovePart { part, at } => {
                 for text in &at {
                     eval(text, &self.variables)?;
@@ -912,6 +990,69 @@ impl Document {
         }
         let names = ids.iter().map(|id| self.part(id).map(|p| p.name.clone())).collect::<Result<Vec<_>, _>>()?;
         Ok(names.join(", "))
+    }
+
+    fn arrange(&mut self, mut outline: Vec<Node>) -> Result<String, String> {
+        fn folders(nodes: &[Node], out: &mut Vec<(String, String)>) {
+            for node in nodes {
+                if let Node::Folder { id, name, items } = node {
+                    out.push((id.clone(), name.clone()));
+                    folders(items, out);
+                }
+            }
+        }
+        fn fill(nodes: &mut [Node], last: &mut u64, seen: &mut HashSet<String>, depth: usize) -> Result<(), String> {
+            for node in nodes {
+                match node {
+                    Node::Part(id) => {
+                        if !seen.insert(id.clone()) {
+                            return Err("a part is in the list twice".into());
+                        }
+                    }
+                    Node::Folder { id, name, items } => {
+                        if depth >= 16 {
+                            return Err("folders can be 16 deep at most".into());
+                        }
+                        if id.is_empty() {
+                            *last += 1;
+                            *id = format!("d{last}");
+                        }
+                        if !seen.insert(id.clone()) {
+                            return Err("a folder is in the list twice".into());
+                        }
+                        *name = named(name)?;
+                        fill(items, last, seen, depth + 1)?;
+                    }
+                }
+            }
+            Ok(())
+        }
+        let (mut old, mut new) = (Vec::new(), Vec::new());
+        folders(&self.outline, &mut old);
+        folders(&outline, &mut new);
+        let number = |(id, _): &(String, String)| id.strip_prefix('d').and_then(|n| n.parse::<u64>().ok());
+        let mut last = old.iter().chain(&new).filter_map(number).max().unwrap_or(0);
+        let mut seen = HashSet::new();
+        fill(&mut outline, &mut last, &mut seen, 0)?;
+        let mut held = Vec::new();
+        outline.iter().for_each(|n| n.parts(&mut held));
+        for id in &held {
+            self.part(id)?;
+        }
+        new.clear();
+        folders(&outline, &mut new);
+        let had = |id: &str| old.iter().find(|f| f.0 == id);
+        let message = if let Some(f) = new.iter().find(|f| had(&f.0).is_none()) {
+            format!("Add folder {}", f.1)
+        } else if let Some(f) = old.iter().find(|f| new.iter().all(|n| n.0 != f.0)) {
+            format!("Remove folder {}", f.1)
+        } else if let Some((was, name)) = new.iter().find_map(|f| had(&f.0).filter(|o| o.1 != f.1).map(|o| (&o.1, &f.1))) {
+            format!("Rename folder {was} to {name}")
+        } else {
+            "Arrange the parts".into()
+        };
+        self.outline = outline;
+        Ok(message)
     }
 
     fn free_name(&self, base: &str) -> String {

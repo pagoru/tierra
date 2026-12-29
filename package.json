@@ -10,7 +10,8 @@
     "app": "tauri dev",
     "test": "cargo test --manifest-path app/Cargo.toml -p tierra-cad",
     "test:window": "xvfb-run -a -s \"-screen 0 1400x900x24\" dbus-run-session node app/e2e/run.mjs",
-    "install-app": "sh app/install-local.sh"
+    "install-app": "sh app/install-local.sh",
+    "sync-brisa": "node app/client/brisa/sync.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -18,6 +19,7 @@
     "@codemirror/lang-javascript": "^6.2.5",
     "@codemirror/language": "^6.13.1",
     "@codemirror/lint": "^6.9.8",
+    "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
     "@lezer/highlight": "^1.2.5",

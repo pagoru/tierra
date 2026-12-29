@@ -183,6 +183,7 @@ fn empty() -> Document {
         copies: Vec::new(),
         references: Vec::new(),
         composites: Vec::new(),
+        outline: Vec::new(),
         bodies: Vec::new(),
     }
 }
@@ -843,7 +844,7 @@ impl Home {
         Ok((read(&dir)?, Repo::new(&dir).tags()?))
     }
 
-    /// One part or composite, or all parts where they stand (STEP only). Returns the file.
+    /// One part, or several as one STEP (a composite, a folder, or ids with commas), or all parts where they stand (STEP only). Returns the file.
     pub fn export(&self, id: &str, part: Option<&str>, format: Format) -> Result<PathBuf, String> {
         let dir = self.dir(id)?;
         let document = read(&dir)?;
@@ -866,13 +867,30 @@ impl Home {
             Solid::write_step(&solids.iter().collect::<Vec<_>>(), &path)?;
             return Ok(path);
         };
-        if let Some(composite) = document.composites.iter().find(|c| c.id == part) {
-            if format == Format::Stl {
-                return Err("STL holds one part at a time: export the composite as STEP".into());
+        let composite = document.composites.iter().find(|c| c.id == part);
+        let filed = document.outline.iter().find_map(|n| n.folder(part));
+        let group: Option<(Vec<&str>, String)> = if let Some(c) = composite {
+            Some((c.parts.iter().map(String::as_str).collect(), format!("{}-{}", slug(&c.name), c.id)))
+        } else if let Some((name, items)) = filed {
+            let mut ids = Vec::new();
+            items.iter().for_each(|n| n.parts(&mut ids));
+            Some((ids, format!("{}-{part}", slug(name))))
+        } else if part.contains(',') {
+            Some((part.split(',').collect(), format!("{}-selection", slug(&document.name))))
+        } else {
+            None
+        };
+        if let Some((ids, name)) = group {
+            if format != Format::Step {
+                return Err("STL holds one part at a time: export them as STEP".into());
             }
-            let held = document.parts.iter().filter(|p| composite.parts.contains(&p.id));
-            let solids = held.map(|p| p.finished(&document)?.moved(p.place(v)?)).collect::<Result<Vec<_>, _>>()?;
-            let path = folder.join(format!("{}-{}-{version}.step", slug(&composite.name), composite.id));
+            let held = document.parts.iter().filter(|p| ids.contains(&p.id.as_str()));
+            let mut solids = held.map(|p| p.finished(&document)?.moved(p.place(v)?)).collect::<Result<Vec<_>, _>>()?;
+            solids.retain(Solid::is_solid);
+            if solids.is_empty() {
+                return Err("there is no solid part in there".into());
+            }
+            let path = folder.join(format!("{name}-{version}.step"));
             Solid::write_step(&solids.iter().collect::<Vec<_>>(), &path)?;
             return Ok(path);
         }

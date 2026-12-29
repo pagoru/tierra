@@ -21,7 +21,7 @@ function ago(at: number, now: number) {
   return min < 1 ? "just now" : min < 60 ? `${min} min ago` : min < 1440 ? `${Math.floor(min / 60)} h ago` : `${Math.floor(min / 1440)} d ago`;
 }
 
-const areaOf = (tab: string) => (tab === "Design" || tab === "Assembly" || tab === "Code" ? "cad" : tab === "Print" ? "print" : "app");
+const areaOf = (tab: string) => (tab === "Design" || tab === "Assembly" || tab === "Scripting" ? "cad" : tab === "Print" ? "print" : "app");
 
 function Priority({ p, named }: { p: string; named?: boolean }) {
   const [, name, path] = PRIORITIES.find(([id]) => id === p) ?? PRIORITIES[2];

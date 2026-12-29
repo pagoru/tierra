@@ -9,7 +9,7 @@ import { icons, logo } from "./icons";
 import { keys, MAC } from "./keys";
 import { Badge, Dropdown } from "./ui";
 
-export const TABS = ["Design", "Assembly", "Print", "Code"] as const;
+export const TABS = ["Design", "Assembly", "Print", "Scripting"] as const;
 export type Tab = (typeof TABS)[number];
 
 function WindowControls() {
