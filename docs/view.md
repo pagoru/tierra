@@ -23,6 +23,8 @@ The view fills the window, and the bars and panels float over it on glass. The t
 
 ## Tools
 
+Handles and picked faces and edges have a dark rim, so that they show on a part of their own color.
+
 The [feature tools](features.md) are on the tool bar. Pick edges or faces and then the tool, or the tool first. The model shows the result before Accept. Fillet is also Shift+F.
 
 Code: `app/client/view/`, `app/client/design/` and `app/client/scene.ts`.

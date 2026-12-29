@@ -1,8 +1,8 @@
 /** The 3D view. It only draws the meshes that the CAD core sends: no geometry is worked out here. */
 import * as THREE from "three";
-import { Line2 } from "three/examples/jsm/lines/Line2.js";
-import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import type { Document, FaceRef, Mesh, Plane, Point, View, Motion } from "./api";
 import { setting } from "./settings/store";
 import { Camera, facing, prefs, VIEWS, type Side, type Style } from "./view/camera";
@@ -364,6 +364,17 @@ export class Viewport {
   private mark() {
     dispose(this.marked);
     this.marked.clear();
+    /** A line over everything, on a dark rim so that it shows on a part of its own color. */
+    const rimmed = (geometry: () => LineSegmentsGeometry, color: string, width: number, at: [number, number, number]) => {
+      for (const [ink, linewidth, order] of [["#101114", width + 3, 2], [color, width, 2.1]] as const) {
+        const material = new LineMaterial({ color: ink, linewidth, depthTest: false, transparent: true });
+        material.resolution.set(this.box.clientWidth, this.box.clientHeight);
+        const line = new LineSegments2(geometry(), material);
+        line.position.set(...at);
+        line.renderOrder = order;
+        this.marked.add(line);
+      }
+    };
     const add = (ref: FaceRef, color: string, opacity: number) => {
       const view = (this.base ?? this.shown).find((s) => s.view.id === ref.part)?.view;
       const corners = view?.mesh && faceAt(view.mesh, ref);
@@ -371,20 +382,19 @@ export class Viewport {
       const mesh = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(corners), tint(color, opacity));
       mesh.position.set(...view.at);
       this.marked.add(mesh);
+      const border = new THREE.EdgesGeometry(mesh.geometry, 20);
+      const points = border.getAttribute("position").array as Float32Array;
+      if (points.length) rimmed(() => new LineSegmentsGeometry().setPositions(points), color, 2, view.at);
+      border.dispose();
     };
     for (const ref of this.selected) add(ref, "#ffc66d", 0.55);
     if (this.hovered) add(this.hovered, "#6ea0ff", 0.35);
-    const thick = (at: EdgeAt, color: string, linewidth: number) => {
+    const thick = (at: EdgeAt, color: string, width: number) => {
       const view = (this.base ?? this.shown).find((s) => s.view.id === at.part)?.view;
       const edge = view?.mesh && edgesOf(view.mesh).find((e) => sameAt(e.at, at.at));
       if (!view || !edge) return;
-      const geometry = new LineGeometry().setPositions(edge.points.flatMap((p) => p.toArray()));
-      const material = new LineMaterial({ color, linewidth, depthTest: false });
-      material.resolution.set(this.box.clientWidth, this.box.clientHeight);
-      const line = new Line2(geometry, material);
-      line.position.set(...view.at);
-      line.renderOrder = 2;
-      this.marked.add(line);
+      const points = edge.points.flatMap((p, i) => (i ? [...edge.points[i - 1].toArray(), ...p.toArray()] : []));
+      rimmed(() => new LineSegmentsGeometry().setPositions(points), color, width, view.at);
     };
     for (const p of this.points) {
       const dot = new THREE.Points(
