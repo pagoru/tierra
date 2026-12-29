@@ -213,7 +213,7 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .over.cube { top: 8px; right: 8px; flex-direction: column; align-items: flex-end; background: none; }
 .over.cube canvas { display: block; touch-action: none; filter: drop-shadow(0 4px 12px #0005); }
 .over.cube button { justify-content: center; width: 28px; height: 28px; padding: 0; margin-right: 4px; border: 1px solid var(--edge); border-radius: 50%; background: var(--over); }
-.over.viewbar { bottom: 10px; left: 50%; align-items: center; padding: 4px; border: 1px solid var(--edge); border-radius: 999px; box-shadow: 0 6px 20px #0004; transform: translateX(-50%); white-space: nowrap; }
+.over.viewbar { bottom: 10px; right: 0; left: 0; width: max-content; margin-inline: auto; align-items: center; padding: 4px; border: 1px solid var(--edge); border-radius: 999px; box-shadow: 0 6px 20px #0004; white-space: nowrap; }
 .viewbar button { min-height: 28px; border-radius: 999px; }
 .viewbar .dropdown > button { display: flex; align-items: center; gap: 6px; padding: 4px 9px; }
 .viewbar .menu { top: auto; bottom: calc(100% + 10px); left: 0; min-width: 200px; border-radius: 12px; }
@@ -399,7 +399,7 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 
 /* Tilt-shift: the far and near ends of the view are soft. */
 .tilt { position: absolute; right: 0; left: 0; -webkit-backdrop-filter: blur(var(--tilt-blur, 4px)); backdrop-filter: blur(var(--tilt-blur, 4px)); pointer-events: none; }
-.tilt.top { top: 0; height: calc(var(--head, 0px) + var(--tilt-size, 15%)); -webkit-mask-image: linear-gradient(#000 var(--head, 0px), #0000); mask-image: linear-gradient(#000 var(--head, 0px), #0000); }
+.tilt.top { top: var(--head, 0px); height: var(--tilt-size, 15%); -webkit-mask-image: linear-gradient(#000, #0000); mask-image: linear-gradient(#000, #0000); }
 .tilt.bottom { bottom: 0; height: var(--tilt-size, 15%); -webkit-mask-image: linear-gradient(#0000, #000); mask-image: linear-gradient(#0000, #000); }
 :root[data-tilt="false"] .tilt { display: none; }
 

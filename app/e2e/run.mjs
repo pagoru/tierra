@@ -629,6 +629,9 @@ try {
   await on("POST", "/actions", { actions: [{ type: "key", id: "keys", actions: [{ type: "keyDown", value: "\uE009" }, { type: "keyDown", value: "v" }, { type: "keyUp", value: "v" }, { type: "keyUp", value: "\uE009" }] }] });
   await until("the pasted screenshot", () => js("return document.querySelector('.issues .thumb img')?.naturalWidth > 0"));
   console.log("ok: Ctrl+V adds a screenshot");
+  // Letters that are tool shortcuts in the Design tab are still letters here.
+  await type(await find(".issues textarea"), "Some Words mm");
+  same(await js("return document.querySelector('.issues textarea').value"), "Some Words mm", "a description takes every letter");
   await click(".issues .prios button", "High");
   await shot("issue-form");
   await click(".issues button.primary", "Create Issue");
