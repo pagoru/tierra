@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0029
+Next id: 0030
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -32,3 +32,4 @@ Next id: 0029
 | 0026 | bug | open | p2 | cad | when creating sketch it doesnt show anything |
 | 0027 | feature | open | p1 | cad | sketch edit |
 | 0028 | feature | open | p1 | cad | tools on design |
+| 0029 | feature | open | p2 | cad | bifurcations of work |
