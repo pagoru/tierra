@@ -12,8 +12,27 @@ export type Shape =
 export type Edges = "vertical" | "top" | "bottom" | "all";
 
 export type Extrude = { kind: "extrude"; shapes: Shape[]; from: Value; depth: Value; cut: boolean };
+export type SketchExtrude = { kind: "sketchExtrude"; sketch: string; from: Value; depth: Value; cut: boolean };
+
+export type Plane = "top" | "front" | "right";
+export type SketchPoint = { id: number; x: number; y: number; fixed?: boolean };
+/** Points are named by their id. An arc runs counterclockwise from a to b around c. */
+export type Entity = { id: number; cons?: boolean } & (
+  | { t: "line"; a: number; b: number }
+  | { t: "circle"; c: number; r: number }
+  | { t: "arc"; c: number; a: number; b: number }
+  | { t: "ellipse"; c: number; rx: number; ry: number; rot: number }
+  | { t: "bezier" | "spline"; ids: number[] }
+  | { t: "point"; c: number }
+);
+export type ConstraintKind = "horiz" | "vert" | "par" | "perp" | "equal";
+export type Constraint = { t: ConstraintKind; e: number; f?: number };
+export type Dimension = { id: number; t: "len" | "pp" | "dia" | "rad" | "angle"; v: number; e?: number; f?: number; a?: number; b?: number; at: [number, number] };
+export type Sketch = { id: string; name: string; plane: Plane; points: SketchPoint[]; entities: Entity[]; constraints: Constraint[]; dimensions: Dimension[] };
+
 export type Feature =
   | Extrude
+  | SketchExtrude
   | { kind: "hole"; x: Value; y: Value; diameter: Value }
   | { kind: "fillet"; edges: Edges; radius: Value }
   | { kind: "chamfer"; edges: Edges; size: Value }
@@ -22,7 +41,7 @@ export type Feature =
 
 export type Part = { id: string; name: string; material: string; color: string; at: Triple; features: Feature[] };
 export type Variables = Record<string, Value>;
-export type Document = { name: string; description: string; variables: Variables; parts: Part[]; copies?: { id: string; of: string; at: Triple }[] };
+export type Document = { name: string; description: string; variables: Variables; parts: Part[]; sketches?: Sketch[]; copies?: { id: string; of: string; at: Triple }[] };
 
 export type Mesh = { points: number[]; normals: number[]; triangles: number[]; lines: number[] };
 export type Failure = { feature: number | null; why: string };
@@ -78,6 +97,9 @@ export type Command =
   | { do: "addFeature"; part: string; feature: Feature }
   | { do: "setFeature"; part: string; index: number; feature: Feature }
   | { do: "removeFeature"; part: string; index: number }
+  | { do: "addSketch"; sketch: Sketch }
+  | { do: "setSketch"; sketch: Sketch }
+  | { do: "removeSketch"; sketch: string }
   | { do: "setVariable"; name: string; value: Value }
   | { do: "removeVariable"; name: string };
 

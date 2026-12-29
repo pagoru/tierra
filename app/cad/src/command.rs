@@ -1,6 +1,7 @@
 //! Every change to a project. The window sends these, and scripts will use the same ones.
 
 use crate::model::{Copied, Document, Feature, Part, density};
+use crate::sketch::Sketch;
 use crate::steps::Area;
 use crate::value::{eval, is_name};
 use serde::{Deserialize, Serialize};
@@ -8,21 +9,76 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "do")]
 pub enum Command {
-    Describe { name: String, description: String },
-    AddPart { name: String, material: String, color: String, feature: Feature },
-    RemovePart { part: String },
-    RenamePart { part: String, name: String },
-    SetMaterial { part: String, material: String },
-    SetColor { part: String, color: String },
-    MovePart { part: String, at: [String; 3] },
-    AddCopy { part: String, at: [String; 3] },
-    MoveCopy { copy: String, at: [String; 3] },
-    RemoveCopy { copy: String },
-    AddFeature { part: String, feature: Feature },
-    SetFeature { part: String, index: usize, feature: Feature },
-    RemoveFeature { part: String, index: usize },
-    SetVariable { name: String, value: String },
-    RemoveVariable { name: String },
+    Describe {
+        name: String,
+        description: String,
+    },
+    AddPart {
+        name: String,
+        material: String,
+        color: String,
+        feature: Feature,
+    },
+    RemovePart {
+        part: String,
+    },
+    RenamePart {
+        part: String,
+        name: String,
+    },
+    SetMaterial {
+        part: String,
+        material: String,
+    },
+    SetColor {
+        part: String,
+        color: String,
+    },
+    MovePart {
+        part: String,
+        at: [String; 3],
+    },
+    AddCopy {
+        part: String,
+        at: [String; 3],
+    },
+    MoveCopy {
+        copy: String,
+        at: [String; 3],
+    },
+    RemoveCopy {
+        copy: String,
+    },
+    AddFeature {
+        part: String,
+        feature: Feature,
+    },
+    SetFeature {
+        part: String,
+        index: usize,
+        feature: Feature,
+    },
+    RemoveFeature {
+        part: String,
+        index: usize,
+    },
+    AddSketch {
+        sketch: Sketch,
+    },
+    /// The sketch with the same id takes its place.
+    SetSketch {
+        sketch: Sketch,
+    },
+    RemoveSketch {
+        sketch: String,
+    },
+    SetVariable {
+        name: String,
+        value: String,
+    },
+    RemoveVariable {
+        name: String,
+    },
 }
 
 impl Command {
@@ -152,7 +208,8 @@ impl Document {
                 let p = self.part(&part)?;
                 *p.features.get_mut(index).ok_or(gone)? = feature;
                 let message = format!("Change the {} of {}", p.features[index].label().to_lowercase(), p.name);
-                let built = p.clone().build(&self.variables);
+                let p = p.clone();
+                let built = p.build(&*self);
                 match built.failure {
                     Some(f) if f.feature == Some(index) => return Err(f.why),
                     _ => message,
@@ -168,6 +225,42 @@ impl Document {
                 }
                 let label = p.features.remove(index).label().to_lowercase();
                 format!("Delete the {label} of {}", p.name)
+            }
+            Command::AddSketch { mut sketch } => {
+                sketch.check()?;
+                let last = self.sketches.iter().filter_map(|s| s.id.strip_prefix('s')?.parse::<u64>().ok()).max();
+                let n = last.unwrap_or(0) + 1;
+                sketch.id = format!("s{n}");
+                sketch.name = named(&sketch.name).unwrap_or(format!("Sketch {n}"));
+                let message = format!("Add {}", sketch.name);
+                self.sketches.push(sketch);
+                message
+            }
+            Command::SetSketch { mut sketch } => {
+                sketch.check()?;
+                sketch.name = named(&sketch.name)?;
+                let i = self.sketches.iter().position(|s| s.id == sketch.id).ok_or("that sketch is no longer in the project")?;
+                let users: Vec<Part> =
+                    self.parts.iter().filter(|p| p.features.iter().any(|f| f.uses(&sketch.id))).cloned().collect();
+                let broken = |d: &Document, p: &Part| {
+                    let f = p.build(d).failure?;
+                    f.feature.filter(|i| p.features[*i].uses(&sketch.id)).map(|_| format!("{}: {}", p.name, f.why))
+                };
+                // It has to keep working where it did.
+                let worked: Vec<&Part> = users.iter().filter(|p| broken(self, p).is_none()).collect();
+                let message = format!("Change {}", sketch.name);
+                self.sketches[i] = sketch.clone();
+                if let Some(why) = worked.iter().find_map(|p| broken(self, p)) {
+                    return Err(why);
+                }
+                message
+            }
+            Command::RemoveSketch { sketch } => {
+                if let Some(p) = self.parts.iter().find(|p| p.features.iter().any(|f| f.uses(&sketch))) {
+                    return Err(format!("{} is made from this sketch: delete that first", p.name));
+                }
+                let i = self.sketches.iter().position(|s| s.id == sketch).ok_or("that sketch is no longer in the project")?;
+                format!("Delete {}", self.sketches.remove(i).name)
             }
             Command::SetVariable { name, value } => {
                 if !is_name(&name) {
@@ -185,7 +278,7 @@ impl Document {
     }
 
     fn check(&self, part: &Part) -> Result<(), String> {
-        part.build(&self.variables).failure.map_or(Ok(()), |f| Err(f.why))
+        part.build(self).failure.map_or(Ok(()), |f| Err(f.why))
     }
 
     fn next_id(&self) -> String {

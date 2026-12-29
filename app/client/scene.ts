@@ -1,7 +1,10 @@
 /** The 3D view. It only draws the meshes that the CAD core sends: no geometry is worked out here. */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { Document, View, Motion } from "./api";
+import type { Document, Plane, View, Motion } from "./api";
+
+/** The curves of a sketch: each pair of points is a line. */
+export type Lines = { points: [number, number, number][]; on: boolean };
 
 export type Shown = { view: View; color: string; on?: boolean };
 export type Side = "iso" | "top" | "front" | "right";
@@ -87,6 +90,9 @@ export class Viewport {
   /** Lines that script views draw, such as sizes. */
   private marks = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#ffc66d", depthTest: false }));
   onDraw?: () => void;
+  private sketches = new THREE.Group();
+  private choices = new THREE.Group();
+  private onPlane?: (plane: Plane) => void;
   private resize: ResizeObserver;
 
   constructor(private box: HTMLElement, onPick: (part: string | undefined) => void) {
@@ -101,7 +107,7 @@ export class Viewport {
     grid.position.z = -0.02;
     this.marks.renderOrder = 1;
     this.marks.frustumCulled = false;
-    scene.add(grid, this.parts, this.marks);
+    scene.add(grid, this.parts, this.marks, this.sketches, this.choices);
     this.controls = new OrbitControls(camera, canvas);
     this.controls.addEventListener("change", this.draw);
     this.resize = new ResizeObserver(() => {
@@ -121,6 +127,11 @@ export class Viewport {
       const at = canvas.getBoundingClientRect();
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - at.left) / at.width) * 2 - 1, 1 - ((e.clientY - at.top) / at.height) * 2), camera);
+      if (this.onPlane) {
+        const plane = ray.intersectObjects(this.choices.children, false)[0]?.object.userData.plane as Plane | undefined;
+        if (plane) this.onPlane(plane);
+        return;
+      }
       const bodies = this.parts.children.map((g) => g.children[0]);
       onPick(ray.intersectObjects(bodies, false)[0]?.object.userData.part);
     });
@@ -148,6 +159,34 @@ export class Viewport {
   lines(points: [number, number, number][]) {
     this.marks.geometry.dispose();
     this.marks.geometry = new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(...p)));
+    this.draw();
+  }
+
+  drawings(sketches: Lines[]) {
+    dispose(this.sketches);
+    this.sketches.clear();
+    for (const { points, on } of sketches) {
+      const lines = new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(...p)));
+      const material = new THREE.LineBasicMaterial({ color: on ? "#ffc66d" : "#7fd69d", depthTest: !on });
+      this.sketches.add(new THREE.LineSegments(lines, material));
+    }
+    this.draw();
+  }
+
+  /** The three planes to pick from, or none. */
+  planes(onPlane: ((plane: Plane) => void) | undefined) {
+    this.onPlane = onPlane;
+    dispose(this.choices);
+    this.choices.clear();
+    if (onPlane) {
+      const turns: [Plane, number, number][] = [["top", 0, 0], ["front", Math.PI / 2, 0], ["right", Math.PI / 2, Math.PI / 2]];
+      for (const [plane, x, z] of turns) {
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshBasicMaterial({ color: "#6ea0ff", transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+        face.rotation.set(x, 0, z, "ZXY");
+        face.userData.plane = plane;
+        this.choices.add(face);
+      }
+    }
     this.draw();
   }
 
@@ -197,6 +236,8 @@ export class Viewport {
     this.resize.disconnect();
     this.controls.dispose();
     dispose(this.parts);
+    dispose(this.sketches);
+    dispose(this.choices);
     this.marks.geometry.dispose();
     (this.marks.material as THREE.Material).dispose();
     this.renderer.dispose();

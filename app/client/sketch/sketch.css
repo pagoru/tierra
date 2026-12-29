@@ -1,0 +1,45 @@
+.sketcher { display: flex; flex: 1; flex-direction: column; gap: var(--gap); min-width: 0; }
+.sketching { display: flex; flex: 1; gap: var(--gap); min-height: 0; }
+.toolbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 40px; padding: 4px; }
+.toolbar .sep { width: 1px; height: 20px; margin: 0 4px; background: var(--border); }
+.toolbar .tool { position: relative; display: flex; }
+.toolbar .tool > button { padding: 4px 5px; }
+.toolbar .tool > button.more { min-width: 14px; padding: 4px 1px; color: var(--dim); }
+.toolbar .menu { top: 100%; min-width: 230px; }
+.board { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+.board path, .board line { fill: none; }
+.board .grid { stroke: var(--grid); }
+.board .axis { stroke: var(--axis); }
+.board .origin { fill: var(--strong); }
+.board .fill { fill: #3a9d5d22; }
+.board .l { stroke: var(--shape); stroke-width: 1.6; }
+.board .l.cons { stroke: var(--dim); stroke-dasharray: 6 3 2 3; }
+.board .l.sel { stroke: var(--cutout); stroke-width: 2.6; }
+.board .l.ghost { stroke-dasharray: 4 3; }
+.board .pt { fill: var(--shape); }
+.board .pt.sel { fill: var(--cutout); }
+.board .corner { fill: none; stroke: var(--cutout); }
+.board .snapped path, .board .snapped circle { fill: none; stroke: var(--cutout); stroke-width: 1.8; }
+.board .mark { fill: var(--link); font-size: 10px; paint-order: stroke; stroke: var(--view); stroke-width: 3px; }
+.board .dim { color: var(--text); }
+.board .dim line, .board .dim > path { stroke: var(--text); stroke-width: 0.8; }
+.board .dim marker path { stroke: none; }
+.board .dim text { fill: var(--strong); paint-order: stroke; stroke: var(--view); stroke-width: 5px; text-anchor: middle; cursor: pointer; }
+.board .dim.live { pointer-events: none; }
+.board .ruler { pointer-events: none; }
+.board .ruler rect { fill: var(--island); }
+.board .ruler path { stroke: var(--axis); }
+.board .ruler path.at { stroke: var(--cutout); stroke-width: 1.5; }
+.board .ruler text { fill: var(--dim); font-size: 9px; }
+.sketching .over.top { top: 26px; flex-wrap: wrap; justify-content: flex-end; align-items: center; max-width: calc(100% - 40px); }
+.sketching .over .label { padding: 0 6px; font-size: 11px; }
+.values { position: absolute; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--over); }
+/* Until something is set they follow the pointer and must not get in its way. */
+.values:not(.setting) { pointer-events: none; }
+.values label { display: flex; align-items: center; gap: 3px; color: var(--dim); font-size: 11px; }
+.values input { width: 62px; height: 24px; text-align: right; caret-color: var(--strong); user-select: text; -webkit-user-select: text; }
+.values input.set { border-color: var(--accent); background: var(--selection); color: var(--strong); }
+.values button { display: none; justify-content: center; width: 26px; min-height: 24px; padding: 0; }
+.values.setting button { display: flex; }
+.values .ok { background: var(--button); color: #fff; }
+.view input.dimension { position: absolute; z-index: 6; width: 84px; border-color: var(--accent); text-align: center; }

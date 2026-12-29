@@ -1,19 +1,29 @@
 import { useEffect, useRef, useState } from "react";
-import type { Motion } from "./api";
+import type { Motion, Plane } from "./api";
 import { Overlay } from "./Overlay";
-import { Viewport, type Shown, type Side } from "./scene";
+import { Viewport, type Lines, type Shown, type Side } from "./scene";
 
 const SIDES: [Side, string][] = [["iso", "Iso"], ["top", "Top"], ["front", "Front"], ["right", "Right"]];
 
-type Props = { shown: Shown[]; onPick: (part: string | undefined) => void; hint: string; motion?: Motion };
+type Props = {
+  shown: Shown[];
+  onPick: (part: string | undefined) => void;
+  hint: string;
+  motion?: Motion;
+  sketches?: Lines[];
+  /** While set, the three planes are shown to pick one. */
+  onPlane?: (plane: Plane) => void;
+};
 
-export function View3D({ shown, onPick, hint, motion }: Props) {
+export function View3D({ shown, onPick, hint, motion, sketches, onPlane }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<Viewport>(undefined);
   const pick = useRef(onPick);
   pick.current = onPick;
+  const plane = useRef(onPlane);
+  plane.current = onPlane;
   const [failed, setFailed] = useState("");
-  const [, setStarted] = useState(false);
+  const [started, setStarted] = useState(false);
   useEffect(() => {
     try {
       view.current = new Viewport(box.current!, (part) => pick.current(part));
@@ -27,6 +37,9 @@ export function View3D({ shown, onPick, hint, motion }: Props) {
     };
   }, []);
   useEffect(() => view.current?.show(shown), [shown]);
+  useEffect(() => view.current?.drawings(sketches ?? []), [sketches, started]);
+  const picking = !!onPlane;
+  useEffect(() => view.current?.planes(picking ? (p) => plane.current?.(p) : undefined), [picking, started]);
   useEffect(() => {
     if (!motion) return;
     view.current?.play(motion);

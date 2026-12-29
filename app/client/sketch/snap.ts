@@ -1,0 +1,57 @@
+/** Where the pointer lands: on geometry that is there, or on the 1 mm grid. */
+import { crossing, dist, onSegment, round, type Model, type P } from "./model";
+
+export const SNAPS = [
+  ["vertex", "Vertex"],
+  ["mid", "Midpoint"],
+  ["center", "Center"],
+  ["inter", "Intersection"],
+  ["curve", "On curve"],
+  ["grid", "Grid (1 mm)"],
+  ["hv", "Auto horizontal / vertical"],
+  ["move", "Always snap while moving (or hold Ctrl)"],
+] as const;
+export type SnapKind = (typeof SNAPS)[number][0];
+export type Snaps = Record<SnapKind, boolean>;
+export const DEFAULT_SNAPS: Snaps = { vertex: true, mid: true, center: true, inter: true, curve: false, grid: true, hv: true, move: false };
+
+export type Snapped = { p: P; kind: "vertex" | "center" | "origin" | "mid" | "inter" | "curve" | "grid" | "free"; id?: number; rank: number };
+
+/** `skip` holds points that are being moved. `reach` is in mm. */
+export function snap(model: Model, on: Snaps, m: P, reach: number, skip = new Set<number>()): Snapped {
+  const found: (Snapped & { d: number })[] = [];
+  const add = (kind: Snapped["kind"], p: P, rank: number, id?: number) => {
+    const d = dist(p, m);
+    if (d < reach) found.push({ p, kind, rank, id, d });
+  };
+  const centers = new Set(model.entities.flatMap((e) => (e.t === "circle" || e.t === "arc" || e.t === "ellipse" ? [e.c] : [])));
+  for (const id of model.points.keys()) {
+    const kind = centers.has(id) ? "center" : "vertex";
+    if (!skip.has(id) && on[kind]) add(kind, model.at(id), 0, id);
+  }
+  if (on.vertex) add("origin", [0, 0], 1);
+  const segments: { a: P; b: P; of: number }[] = [];
+  for (const e of model.entities) {
+    if (e.t === "point" || (skip.size && Object.values(e).flat().some((v) => skip.has(v as number)))) continue;
+    const s = model.samples(e);
+    if (e.t === "line" && on.mid) add("mid", [(s[0][0] + s[1][0]) / 2, (s[0][1] + s[1][1]) / 2], 2);
+    for (let i = 1; i < s.length; i++) {
+      const q = onSegment(s[i - 1], s[i], m);
+      if (dist(q, m) >= reach) continue;
+      segments.push({ a: s[i - 1], b: s[i], of: e.id });
+      if (on.curve) add("curve", q, 4);
+    }
+  }
+  if (on.inter) {
+    segments.forEach((s, i) =>
+      segments.slice(i + 1).forEach((t) => {
+        const x = s.of !== t.of && crossing(s.a, s.b, t.a, t.b);
+        if (x) add("inter", x, 1);
+      }),
+    );
+  }
+  found.sort((a, b) => a.rank - b.rank || a.d - b.d);
+  return found[0] ?? free(m, on.grid);
+}
+
+export const free = (m: P, grid = false): Snapped => ({ p: grid ? [Math.round(m[0]), Math.round(m[1])] : [round(m[0]), round(m[1])], kind: grid ? "grid" : "free", rank: 9 });

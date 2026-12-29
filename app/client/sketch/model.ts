@@ -1,0 +1,297 @@
+/** Sketch geometry for drawing: what is on screen while a sketch is edited. The core builds the solids. */
+import type { Constraint, Dimension, Entity, Plane, Sketch, SketchPoint } from "../api";
+import type { DistributiveEntity } from "./types";
+
+export type P = [number, number];
+export const TAU = Math.PI * 2;
+export const RAD = Math.PI / 180;
+export const dist = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const angle = (a: P, b: P) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+export const turn = (a: number) => ((a % TAU) + TAU) % TAU;
+export const polar = (a: P, length: number, th: number): P => [a[0] + length * Math.cos(th), a[1] + length * Math.sin(th)];
+export const degrees = (a: P, b: P) => turn(angle(a, b)) / RAD;
+export const round = (v: number, step = 100) => Math.round(v * step) / step;
+export const rotated = (p: P, c: P, a: number): P => [
+  c[0] + (p[0] - c[0]) * Math.cos(a) - (p[1] - c[1]) * Math.sin(a),
+  c[1] + (p[0] - c[0]) * Math.sin(a) + (p[1] - c[1]) * Math.cos(a),
+];
+/** Which side of the line a-b the point is on. */
+export const side = (a: P, b: P, m: P) => Math.sign((b[0] - a[0]) * (m[1] - a[1]) - (b[1] - a[1]) * (m[0] - a[0])) || 1;
+/** How far m is from the line through a and b. */
+export const offLine = (a: P, b: P, m: P) => Math.abs((b[0] - a[0]) * (m[1] - a[1]) - (b[1] - a[1]) * (m[0] - a[0])) / (dist(a, b) || 1);
+
+export function onSegment(a: P, b: P, m: P): P {
+  const t = Math.max(0, Math.min(1, ((m[0] - a[0]) * (b[0] - a[0]) + (m[1] - a[1]) * (b[1] - a[1])) / (dist(a, b) ** 2 || 1)));
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+
+export function crossing(a: P, b: P, c: P, d: P): P | undefined {
+  const r = [b[0] - a[0], b[1] - a[1]], s = [d[0] - c[0], d[1] - c[1]];
+  const den = r[0] * s[1] - r[1] * s[0];
+  if (Math.abs(den) < 1e-9) return;
+  const t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den;
+  const u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
+  if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return [a[0] + r[0] * t, a[1] + r[1] * t];
+}
+
+/** The circle through three points. */
+export function through(a: P, b: P, c: P): { c: P; r: number } | undefined {
+  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+  if (Math.abs(d) < 1e-6) return;
+  const s = (p: P) => p[0] * p[0] + p[1] * p[1];
+  const x = (s(a) * (b[1] - c[1]) + s(b) * (c[1] - a[1]) + s(c) * (a[1] - b[1])) / d;
+  const y = (s(a) * (c[0] - b[0]) + s(b) * (a[0] - c[0]) + s(c) * (b[0] - a[0])) / d;
+  return { c: [x, y], r: dist([x, y], a) };
+}
+
+const range = (n: number, f: (t: number) => P) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+export const arcPoints = (c: P, r: number, from: number, sweep: number) => range(64, (t) => polar(c, r, from + sweep * t));
+export const ellipsePoints = (c: P, rx: number, ry: number, rot: number) =>
+  range(64, (t): P => rotated([c[0] + rx * Math.cos(t * TAU), c[1] + ry * Math.sin(t * TAU)], c, rot));
+export const bezierPoints = (poles: P[]) =>
+  range(48, (t) => {
+    let l = poles;
+    while (l.length > 1) l = l.slice(1).map((b, i): P => [l[i][0] + (b[0] - l[i][0]) * t, l[i][1] + (b[1] - l[i][1]) * t]);
+    return l[0];
+  });
+/** The same curve that the core builds (src/sketch.rs). */
+export const splinePoints = (q: P[]) =>
+  q.slice(1).flatMap((d, i) => {
+    const a = q[Math.max(0, i - 1)], b = q[i], f = q[i + 2] ?? d;
+    return bezierPoints([b, [b[0] + (d[0] - a[0]) / 6, b[1] + (d[1] - a[1]) / 6], [d[0] - (f[0] - b[0]) / 6, d[1] - (f[1] - b[1]) / 6], d]);
+  });
+
+/** The sketch being edited: points by id, for quick look-up and change. */
+export class Model {
+  points = new Map<number, SketchPoint>();
+  entities: Entity[];
+  constraints: Constraint[];
+  dimensions: Dimension[];
+  private last: number;
+
+  constructor(sketch: Pick<Sketch, "points" | "entities" | "constraints" | "dimensions">) {
+    for (const p of sketch.points) this.points.set(p.id, { ...p });
+    this.entities = structuredClone(sketch.entities);
+    this.constraints = structuredClone(sketch.constraints);
+    this.dimensions = structuredClone(sketch.dimensions);
+    this.last = Math.max(0, ...sketch.points.map((p) => p.id), ...sketch.entities.map((e) => e.id), ...sketch.dimensions.map((d) => d.id));
+  }
+
+  data() {
+    const points = [...this.points.values()].map((p) => ({ id: p.id, x: round(p.x, 1e6), y: round(p.y, 1e6), ...(p.fixed ? { fixed: true } : {}) }));
+    return structuredClone({ points, entities: this.entities, constraints: this.constraints, dimensions: this.dimensions });
+  }
+
+  restore(data: ReturnType<Model["data"]>) {
+    const next = new Model(data);
+    Object.assign(this, { points: next.points, entities: next.entities, constraints: next.constraints, dimensions: next.dimensions });
+  }
+
+  id() {
+    return ++this.last;
+  }
+
+  point(p: P, fixed = false) {
+    const id = this.id();
+    this.points.set(id, { id, x: p[0], y: p[1], ...(fixed ? { fixed } : {}) });
+    return id;
+  }
+
+  at(id: number): P {
+    const p = this.points.get(id)!;
+    return [p.x, p.y];
+  }
+
+  place(id: number, p: P) {
+    const point = this.points.get(id)!;
+    [point.x, point.y] = p;
+  }
+
+  entity(id: number) {
+    return this.entities.find((e) => e.id === id);
+  }
+
+  line(id: number) {
+    const e = this.entity(id);
+    return e?.t === "line" ? e : undefined;
+  }
+
+  add(e: DistributiveEntity) {
+    const made = { ...e, id: this.id() } as Entity;
+    this.entities.push(made);
+    return made;
+  }
+
+  radius(e: Entity & { t: "circle" | "arc" }) {
+    return e.t === "circle" ? e.r : dist(this.at(e.c), this.at(e.a));
+  }
+
+  linesAt(point: number) {
+    return this.entities.flatMap((e) => (e.t === "line" && (e.a === point || e.b === point) ? [e] : []));
+  }
+
+  remove(id: number) {
+    this.entities = this.entities.filter((e) => e.id !== id);
+    this.constraints = this.constraints.filter((c) => c.e !== id && c.f !== id);
+    this.dimensions = this.dimensions.filter((d) => d.e !== id && d.f !== id);
+    this.sweep();
+  }
+
+  removePoint(id: number) {
+    for (const e of this.entities.filter((e) => pointsOf(e).includes(id))) this.remove(e.id);
+    this.points.delete(id);
+    this.sweep();
+  }
+
+  /** Points that nothing uses go, with their dimensions. */
+  sweep() {
+    const used = new Set(this.entities.flatMap(pointsOf));
+    for (const id of this.points.keys()) if (!used.has(id)) this.points.delete(id);
+    const there = (id?: number) => id === undefined || this.points.has(id);
+    this.dimensions = this.dimensions.filter((d) => there(d.a) && there(d.b));
+  }
+
+  /** Makes `from` and `to` one point. */
+  join(from: number, to: number) {
+    const swap = (i: number) => (i === from ? to : i);
+    for (const e of this.entities) {
+      if (e.t === "line" || e.t === "arc") [e.a, e.b] = [swap(e.a), swap(e.b)];
+      if (e.t === "circle" || e.t === "arc" || e.t === "ellipse" || e.t === "point") e.c = swap(e.c);
+      if (e.t === "bezier" || e.t === "spline") e.ids = e.ids.map(swap);
+    }
+    this.entities = this.entities.filter((e) => !((e.t === "line" || e.t === "arc") && e.a === e.b));
+    this.dimensions = this.dimensions.filter((d) => d.a !== from && d.b !== from);
+    this.sweep();
+  }
+
+  /** Sampled points of any curve. */
+  samples(e: Entity): P[] {
+    switch (e.t) {
+      case "line": return [this.at(e.a), this.at(e.b)];
+      case "circle": return arcPoints(this.at(e.c), e.r, 0, TAU);
+      case "arc": {
+        const c = this.at(e.c), from = angle(c, this.at(e.a));
+        return arcPoints(c, this.radius(e), from, turn(angle(c, this.at(e.b)) - from) || TAU);
+      }
+      case "ellipse": return ellipsePoints(this.at(e.c), e.rx, e.ry, e.rot);
+      case "bezier": return bezierPoints(e.ids.map((i) => this.at(i)));
+      case "spline": return splinePoints(e.ids.map((i) => this.at(i)));
+      case "point": return [];
+    }
+  }
+
+  /** Closed outlines, to shade them. */
+  outlines(): P[][] {
+    const out: P[][] = [], open: P[][] = [];
+    for (const e of this.entities) {
+      if (e.cons || e.t === "point") continue;
+      const s = this.samples(e);
+      (e.t === "circle" || e.t === "ellipse" ? out : open).push(s);
+    }
+    const near = (a: P, b: P) => dist(a, b) < 1e-3;
+    while (open.length) {
+      let loop = open.pop()!, grew = true;
+      while (grew && !near(loop[0], loop.at(-1)!)) {
+        grew = false;
+        for (let i = 0; i < open.length; i++) {
+          let s = open[i];
+          if (near(s.at(-1)!, loop.at(-1)!)) s = [...s].reverse();
+          if (near(s[0], loop.at(-1)!)) {
+            loop = loop.concat(s.slice(1));
+            open.splice(i, 1);
+            grew = true;
+            break;
+          }
+        }
+      }
+      if (near(loop[0], loop.at(-1)!) && loop.length > 3) out.push(loop.slice(1));
+    }
+    return out;
+  }
+
+  /** Moves points until the constraints and dimensions hold, or as close as they can. */
+  solve() {
+    const P_ = (id: number) => this.points.get(id)!;
+    const move = (id: number, x: number, y: number, k = 1) => {
+      const p = P_(id);
+      if (p.fixed) return;
+      p.x += (x - p.x) * k;
+      p.y += (y - p.y) * k;
+    };
+    const length = (a: number, b: number, L: number) => {
+      const A = P_(a), B = P_(b), d = dist(this.at(a), this.at(b)) || 1;
+      const ex = ((B.x - A.x) / d) * (d - L), ey = ((B.y - A.y) / d) * (d - L);
+      const wa = A.fixed ? 0 : B.fixed ? 1 : 0.5, wb = B.fixed ? 0 : 1 - wa;
+      A.x += ex * wa;
+      A.y += ey * wa;
+      B.x -= ex * wb;
+      B.y -= ey * wb;
+    };
+    const aim = (e: { a: number; b: number }, th: number) => {
+      const A = this.at(e.a), B = this.at(e.b), half = dist(A, B) / 2;
+      const mid: P = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+      move(e.a, ...polar(mid, -half, th), 0.5);
+      move(e.b, ...polar(mid, half, th), 0.5);
+    };
+    for (let n = 0; n < 300; n++) {
+      for (const c of this.constraints) {
+        const e = this.line(c.e), f = c.f === undefined ? undefined : this.line(c.f);
+        if (!e) continue;
+        const A = P_(e.a), B = P_(e.b);
+        if (c.t === "horiz") {
+          const y = A.fixed ? A.y : B.fixed ? B.y : (A.y + B.y) / 2;
+          move(e.a, A.x, y);
+          move(e.b, B.x, y);
+        } else if (c.t === "vert") {
+          const x = A.fixed ? A.x : B.fixed ? B.x : (A.x + B.x) / 2;
+          move(e.a, x, A.y);
+          move(e.b, x, B.y);
+        } else if (f && c.t === "equal") {
+          length(f.a, f.b, dist(this.at(e.a), this.at(e.b)));
+        } else if (f) {
+          let want = angle(this.at(e.a), this.at(e.b)) + (c.t === "perp" ? Math.PI / 2 : 0);
+          if (Math.cos(want - angle(this.at(f.a), this.at(f.b))) < 0) want += Math.PI;
+          aim(f, want);
+        }
+      }
+      for (const d of this.dimensions) {
+        const e = d.e === undefined ? undefined : this.entity(d.e);
+        if (d.t === "pp") length(d.a!, d.b!, d.v);
+        else if (d.t === "len" && e?.t === "line") length(e.a, e.b, d.v);
+        else if ((d.t === "dia" || d.t === "rad") && (e?.t === "circle" || e?.t === "arc")) {
+          const r = d.t === "dia" ? d.v / 2 : d.v;
+          if (e.t === "circle") e.r = r;
+          else {
+            length(e.c, e.a, r);
+            length(e.c, e.b, r);
+          }
+        } else if (d.t === "angle" && e?.t === "line") {
+          const f = this.line(d.f!);
+          if (!f) continue;
+          const a = angle(this.at(e.a), this.at(e.b));
+          const s = Math.sin(angle(this.at(f.a), this.at(f.b)) - a) < 0 ? -1 : 1;
+          aim(f, a + s * d.v * RAD);
+        }
+      }
+      // Both ends of an arc stay on its circle.
+      for (const e of this.entities) if (e.t === "arc") length(e.c, e.b, this.radius(e));
+    }
+  }
+}
+
+export const pointsOf = (e: Entity): number[] =>
+  e.t === "line" ? [e.a, e.b] : e.t === "arc" ? [e.c, e.a, e.b] : "ids" in e ? e.ids : [e.c];
+
+/** A point of a sketch in the space of the 3D view. */
+export function inSpace(plane: Plane, [u, v]: P): [number, number, number] {
+  return plane === "top" ? [u, v, 0] : plane === "front" ? [u, 0, v] : [0, u, v];
+}
+
+/** The curves of a saved sketch as lines in space, a pair of points for each piece. */
+export function wires(sketch: Sketch) {
+  const model = new Model(sketch);
+  return model.entities.flatMap((e) => {
+    const s = model.samples(e);
+    return s.slice(1).flatMap((p, i) => [inSpace(sketch.plane, s[i]), inSpace(sketch.plane, p)]);
+  });
+}
