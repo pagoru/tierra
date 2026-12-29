@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0067
+Next id: 0068
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -70,3 +70,4 @@ Next id: 0067
 | 0064 | bug | open | p1 | cad | the inferior menu on the 3d view has text problems readability |
 | 0065 | bug | open | p0 | cad | I cannto write some letters like "m" on the description |
 | 0066 | feature | open | p1 | app | when clicking outside a dialog |
+| 0067 | feature | open | p1 | app | show settings as other options |
