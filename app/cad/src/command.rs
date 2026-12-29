@@ -129,6 +129,9 @@ impl Document {
         // Older versions of Tierra would build these wrong, so they are told that it is newer.
         let new = |f: &Feature| matches!(f, Feature::ProfileExtrude { .. } | Feature::Join { .. });
         if next.sketches.iter().any(|s| s.on.is_some()) || next.parts.iter().any(|p| p.features.iter().any(new)) {
+            next.format = next.format.max(2);
+        }
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::picks)) {
             next.format = FORMAT;
         }
         *self = next;

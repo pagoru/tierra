@@ -15,8 +15,18 @@ unsafe extern "C" {
     fn tc_face_prism(s: Raw, normal: *const f64, offset: f64, at: *const f64, from: f64, depth: f64) -> Raw;
     fn tc_distance(a: Raw, b: Raw, out: *mut f64) -> bool;
     fn tc_boolean(a: Raw, b: Raw, how: i32) -> Raw;
-    fn tc_round(s: Raw, group: i32, size: f64, chamfer: bool) -> Raw;
-    fn tc_shell(s: Raw, open_top: bool, thickness: f64) -> Raw;
+    #[allow(clippy::too_many_arguments)]
+    fn tc_round(
+        s: Raw,
+        group: i32,
+        size: f64,
+        chamfer: bool,
+        points: *const f64,
+        n_points: usize,
+        faces: *const f64,
+        n_faces: usize,
+    ) -> Raw;
+    fn tc_shell(s: Raw, open_top: bool, thickness: f64, faces: *const f64, n_faces: usize) -> Raw;
     fn tc_move(s: Raw, x: f64, y: f64, z: f64) -> Raw;
     fn tc_volume(s: Raw, exact: bool, out: *mut f64) -> bool;
     fn tc_bounds(s: Raw, out: *mut f64) -> bool;
@@ -41,6 +51,18 @@ pub enum Edges {
     Top,
     Bottom,
     All,
+}
+
+/// A picked flat face of the part itself: where it faces, how far along that, and a point on it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FaceAt {
+    pub normal: [f64; 3],
+    pub offset: f64,
+    pub at: [f64; 3],
+}
+
+fn flat(faces: &[FaceAt]) -> Vec<f64> {
+    faces.iter().flat_map(|f| f.normal.into_iter().chain([f.offset]).chain(f.at)).collect()
 }
 
 /// What the window draws: triangles, and the lines of the true edges.
@@ -136,16 +158,24 @@ impl Solid {
         made(unsafe { tc_boolean(self.0, other.0, 1) })
     }
 
-    pub fn fillet(&self, edges: Edges, radius: f64) -> Result<Self, String> {
-        made(unsafe { tc_round(self.0, edges as i32, radius, false) })
+    /// The edges of the group, or else the picked ones: edges through `points` and all around `faces`.
+    fn round(&self, edges: Edges, size: f64, chamfer: bool, points: &[[f64; 3]], faces: &[FaceAt]) -> Result<Self, String> {
+        let (p, f) = (points.concat(), flat(faces));
+        made(unsafe { tc_round(self.0, edges as i32, size, chamfer, p.as_ptr(), points.len(), f.as_ptr(), faces.len()) })
     }
 
-    pub fn chamfer(&self, edges: Edges, size: f64) -> Result<Self, String> {
-        made(unsafe { tc_round(self.0, edges as i32, size, true) })
+    pub fn fillet(&self, edges: Edges, radius: f64, points: &[[f64; 3]], faces: &[FaceAt]) -> Result<Self, String> {
+        self.round(edges, radius, false, points, faces)
     }
 
-    pub fn shell(&self, open_top: bool, thickness: f64) -> Result<Self, String> {
-        made(unsafe { tc_shell(self.0, open_top, thickness) })
+    pub fn chamfer(&self, edges: Edges, size: f64, points: &[[f64; 3]], faces: &[FaceAt]) -> Result<Self, String> {
+        self.round(edges, size, true, points, faces)
+    }
+
+    /// Opens the picked faces, or else the top or bottom.
+    pub fn shell(&self, open_top: bool, thickness: f64, faces: &[FaceAt]) -> Result<Self, String> {
+        let f = flat(faces);
+        made(unsafe { tc_shell(self.0, open_top, thickness, f.as_ptr(), faces.len()) })
     }
 
     pub fn moved(&self, at: [f64; 3]) -> Result<Self, String> {

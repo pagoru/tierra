@@ -43,8 +43,10 @@ fn carriage() {
 #[test]
 fn round_corners_equal_a_vertical_fillet() {
     let drawn = volume(vec![extrude(vec![rect("60", "30", "5")], "8")]);
-    let filleted =
-        volume(vec![extrude(vec![rect("60", "30", "0")], "8"), Feature::Fillet { edges: Edges::Vertical, radius: s("5") }]);
+    let filleted = volume(vec![
+        extrude(vec![rect("60", "30", "0")], "8"),
+        Feature::Fillet { edges: Edges::Vertical, radius: s("5"), points: vec![], faces: vec![] },
+    ]);
     near(filleted, drawn);
     near(drawn, 8.0 * (1800.0 - (4.0 - PI) * 25.0));
 }
@@ -54,13 +56,19 @@ fn cutouts_and_chamfers() {
     let inside = Shape::Circle { x: s("5"), y: s("0"), d: s("10"), inside: true };
     near(volume(vec![extrude(vec![rect("40", "40", "0"), inside], "6")]), 6.0 * (1600.0 - PI * 25.0));
     // Four mitered edges: a prism of 1/2 each, minus the overlap at the corners.
-    let v = volume(vec![extrude(vec![rect("20", "20", "0")], "10"), Feature::Chamfer { edges: Edges::Top, size: s("1") }]);
+    let v = volume(vec![
+        extrude(vec![rect("20", "20", "0")], "10"),
+        Feature::Chamfer { edges: Edges::Top, size: s("1"), points: vec![], faces: vec![] },
+    ]);
     near(v, 20.0 * 20.0 * 9.0 + (400.0 + 324.0 + 360.0) / 3.0);
 }
 
 #[test]
 fn shell_leaves_walls() {
-    let v = volume(vec![extrude(vec![rect("50", "30", "0")], "20"), Feature::Shell { open: Side::Top, thickness: s("2") }]);
+    let v = volume(vec![
+        extrude(vec![rect("50", "30", "0")], "20"),
+        Feature::Shell { open: Side::Top, thickness: s("2"), faces: vec![] },
+    ]);
     near(v, 50.0 * 30.0 * 20.0 - 46.0 * 26.0 * 18.0);
 }
 
@@ -72,7 +80,10 @@ fn cut_from_above() {
 
 #[test]
 fn step_comes_back_the_same() {
-    let features = vec![extrude(vec![rect("90", "40", "4")], "14"), Feature::Fillet { edges: Edges::Top, radius: s("2") }];
+    let features = vec![
+        extrude(vec![rect("90", "40", "4")], "14"),
+        Feature::Fillet { edges: Edges::Top, radius: s("2"), points: vec![], faces: vec![] },
+    ];
     let solid = part(features).finished(&Variables::new()).unwrap();
     let path = std::env::temp_dir().join(format!("tierra-{}.step", std::process::id()));
     Solid::write_step(&[&solid], &path).unwrap();
@@ -88,7 +99,7 @@ fn step_comes_back_the_same() {
 fn a_feature_that_fails_is_named_and_nothing_is_guessed() {
     let mut p = part(vec![
         extrude(vec![rect("20", "20", "0")], "10"),
-        Feature::Fillet { edges: Edges::Vertical, radius: s("50") },
+        Feature::Fillet { edges: Edges::Vertical, radius: s("50"), points: vec![], faces: vec![] },
         Feature::Hole { x: s("0"), y: s("0"), diameter: s("5") },
     ]);
     let view = p.view(&Variables::new());
@@ -102,7 +113,11 @@ fn a_feature_that_fails_is_named_and_nothing_is_guessed() {
 #[test]
 fn mesh_is_closed_and_faces_out() {
     let hole = Feature::Hole { x: s("0"), y: s("0"), diameter: s("8") };
-    let p = part(vec![extrude(vec![rect("30", "20", "3")], "10"), hole, Feature::Fillet { edges: Edges::Top, radius: s("1") }]);
+    let p = part(vec![
+        extrude(vec![rect("30", "20", "3")], "10"),
+        hole,
+        Feature::Fillet { edges: Edges::Top, radius: s("1"), points: vec![], faces: vec![] },
+    ]);
     let view = p.view(&Variables::new());
     assert_eq!(view.failure, None);
     let m = view.mesh.unwrap();
@@ -127,7 +142,7 @@ fn fifty_features() {
         let (x, y) = (-88 + (i % 12) * 16, -36 + (i / 12) * 24);
         features.push(Feature::Hole { x: x.to_string(), y: y.to_string(), diameter: s("6") });
     }
-    features.push(Feature::Chamfer { edges: Edges::Bottom, size: s("0.5") });
+    features.push(Feature::Chamfer { edges: Edges::Bottom, size: s("0.5"), points: vec![], faces: vec![] });
     let (mut p, v) = (part(features), Variables::new());
     let mut built = Built::default();
     let mut time = |p: &Part, what: &str| {
@@ -138,7 +153,7 @@ fn fifty_features() {
         view.volume
     };
     let first = time(&p, "all");
-    p.features[49] = Feature::Chamfer { edges: Edges::Bottom, size: s("0.4") };
+    p.features[49] = Feature::Chamfer { edges: Edges::Bottom, size: s("0.4"), points: vec![], faces: vec![] };
     assert!(time(&p, "the last one") > first);
     p.features[0] = extrude(vec![rect("210", "100", "5")], "10");
     // Reusing solids gives the same part as starting over.
@@ -304,4 +319,22 @@ fn a_part_from_the_face_of_another_keeps_it() {
     near(last[0], 102.0);
     near(last[2], 10.0);
     assert!(d.run(Command::RemovePart { part: id }).unwrap_err().contains("pulled from"));
+}
+
+#[test]
+fn picked_edges_and_faces() {
+    let block = || extrude(vec![rect("20", "20", "0")], "10");
+    let top = tierra_cad::solid::FaceAt { normal: [0.0, 0.0, 1.0], offset: 10.0, at: [0.0, 0.0, 10.0] };
+    // One upright edge, by a point on it.
+    let fillet = |points, faces| Feature::Fillet { edges: Edges::All, radius: s("2"), points, faces };
+    let one = volume(vec![block(), fillet(vec![[10.0, 10.0, 5.0]], vec![])]);
+    near(one, 4000.0 - (4.0 - std::f64::consts::PI) * 10.0);
+    // A face stands for the edges around it: the same as the whole top.
+    let around = volume(vec![block(), fillet(vec![], vec![top.clone()])]);
+    near(around, volume(vec![block(), Feature::Fillet { edges: Edges::Top, radius: s("2"), points: vec![], faces: vec![] }]));
+    // A shell opens the picked face.
+    let shell = volume(vec![block(), Feature::Shell { open: Side::Bottom, thickness: s("2"), faces: vec![top] }]);
+    near(shell, 4000.0 - 16.0 * 16.0 * 8.0);
+    let gone = part(vec![block(), fillet(vec![[3.0, 3.0, 3.0]], vec![])]).finished(&Variables::new());
+    assert!(gone.err().unwrap().contains("a picked edge is no longer there"));
 }

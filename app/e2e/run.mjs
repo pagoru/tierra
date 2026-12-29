@@ -126,22 +126,22 @@ try {
   await click("button.primary", "Accept");
   await text("Mass, solid");
   for (const x of ["-25", "25"]) {
-    await click(".tools button", "Hole");
+    await click('[aria-label="Design tools"] [aria-label="Hole"]');
     await field("Diameter", "15.2");
     await field("Center X", x);
-    await click("button.primary", "Add hole");
+    await click("button.primary", "Accept");
     await gone("Cancel");
   }
   // 14 * (90 * 40 - 2 * pi * 7.6^2)
   await text((14 * (3600 - 2 * Math.PI * 57.76)).toLocaleString("en-US", { maximumFractionDigits: 3 }));
   same(project().parts[0].features.length, 3, "a drawn plate with two holes has the volume worked out by hand");
-  await click(".tools button", "Fillet");
+  await click('[aria-label="Design tools"] [aria-label="Fillet"]');
+  await click(".side.right select");
+  await js("const s = document.querySelector('.side.right select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'vertical'); s.dispatchEvent(new Event('change', { bubbles: true }))");
   await field("Radius", "50");
-  await click("button.primary", "Add fillet");
-  await until("an error", () => js("return !!document.querySelector('.toast')"));
+  await text("the fillet does not fit on these edges");
   same(project().parts[0].features.length, 3, "a fillet that does not fit is refused");
-  await click(".toast button");
-  await click("button", "Cancel");
+  await click(".side.right button", "Cancel");
   await field("Name", "Z carriage");
   await text("Rename Part 1 to Z carriage");
   await shot("design");
@@ -330,6 +330,23 @@ try {
   await text("Cut Wide carriage");
   await until("the cut", () => git("log", "-1", "--format=%s") === "Cut Wide carriage");
   same([project().parts[0].features.at(-1).op, git("log", "-1", "--format=%s")], ["remove", "Cut Wide carriage"], "a face is cut into its part");
+  // One edge picked in the view: the pointer says when it is over one.
+  let edge;
+  for (let dy = 40; !edge && dy < 360; dy += 4) {
+    await hover([view[0], view[1] + dy]);
+    if (await js("return document.querySelector('.tip')?.innerText.startsWith('Edge of') ?? false")) edge = [view[0], view[1] + dy];
+  }
+  same(!!edge, true, "an edge can be pointed at");
+  await drag(edge, edge);
+  await click('[aria-label="Design tools"] [aria-label="Fillet"]');
+  await text("Edge 1");
+  await field("Radius", "1");
+  await until("the preview", () => js("return [...document.querySelectorAll('.side.right button.primary')].some((b) => !b.disabled)"));
+  await shot("fillet-edge");
+  await click("button.primary", "Accept");
+  await text("1 edge");
+  await until("the fillet", () => git("log", "-1", "--format=%s") === "Add a fillet to Wide carriage");
+  same(project().parts[0].features.at(-1).points?.length, 1, "a picked edge is filleted");
   same(git("status", "--porcelain"), "", "the repo is clean at the end");
   await click(".titlebar .dropdown button", "Z axis");
   await shot("project-menu");

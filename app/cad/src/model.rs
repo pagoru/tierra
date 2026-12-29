@@ -1,13 +1,13 @@
 //! The recipe of a project (`tierra.json`), and how it becomes solids.
 
 use crate::sketch::Sketch;
-use crate::solid::{Edges, Mesh, Solid};
+use crate::solid::{Edges, FaceAt, Mesh, Solid};
 use crate::value::{Variables, eval};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// 2 added extrudes of picked regions and faces.
-pub const FORMAT: u32 = 2;
+/// 2 added extrudes of picked regions and faces, 3 picked edges and faces of fillets, chamfers and shells.
+pub const FORMAT: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,28 +89,32 @@ pub enum Feature {
         through: bool,
     },
     /// Another part that an extrude merged into this one.
-    Join {
-        part: String,
-        at: [String; 3],
-        features: Vec<Feature>,
-    },
+    Join { part: String, at: [String; 3], features: Vec<Feature> },
     /// From the top, all the way through.
-    Hole {
-        x: String,
-        y: String,
-        diameter: String,
-    },
+    Hole { x: String, y: String, diameter: String },
+    /// `points` (one on each picked edge) and `faces` (all their edges) replace `edges` when there are any.
     Fillet {
         edges: Edges,
         radius: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        points: Vec<[f64; 3]>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        faces: Vec<FaceAt>,
     },
     Chamfer {
         edges: Edges,
         size: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        points: Vec<[f64; 3]>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        faces: Vec<FaceAt>,
     },
+    /// `faces` replace `open` when there are any.
     Shell {
         open: Side,
         thickness: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        faces: Vec<FaceAt>,
     },
     /// The features that a script made. They are kept, so that the part builds the same without running it.
     Script {
@@ -230,6 +234,16 @@ impl Feature {
             Self::Script { made, .. } => made.iter().for_each(|f| f.needs(own, out)),
             Self::Join { part, features, .. } => features.iter().for_each(|f| f.needs(part, out)),
             _ => {}
+        }
+    }
+
+    /// Whether it holds picks of edges or faces, which older versions would not see.
+    pub fn picks(&self) -> bool {
+        match self {
+            Self::Fillet { points, faces, .. } | Self::Chamfer { points, faces, .. } => !points.is_empty() || !faces.is_empty(),
+            Self::Shell { faces, .. } => !faces.is_empty(),
+            Self::Script { made, .. } | Self::Join { features: made, .. } => made.iter().any(Self::picks),
+            _ => false,
         }
     }
 
@@ -598,9 +612,9 @@ fn apply(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -
             }
             Ok(cut)
         }
-        Feature::Fillet { edges, radius } => s.fillet(*edges, positive("radius", radius, v)?),
-        Feature::Chamfer { edges, size } => s.chamfer(*edges, positive("size", size, v)?),
-        Feature::Shell { open, thickness } => s.shell(*open == Side::Top, positive("thickness", thickness, v)?),
+        Feature::Fillet { edges, radius, points, faces } => s.fillet(*edges, positive("radius", radius, v)?, points, faces),
+        Feature::Chamfer { edges, size, points, faces } => s.chamfer(*edges, positive("size", size, v)?, points, faces),
+        Feature::Shell { open, thickness, faces } => s.shell(*open == Side::Top, positive("thickness", thickness, v)?, faces),
     }
 }
 

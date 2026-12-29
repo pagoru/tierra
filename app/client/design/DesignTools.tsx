@@ -1,5 +1,6 @@
 /** The tools over the model, after the Part Studio toolbar of Onshape. What is not built names its issue. */
 import { useState } from "react";
+import type { Tool } from "./Modify";
 
 const glyph = (d: string) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -15,8 +16,8 @@ const TODO: ([string, string, string[]] | null)[] = [
   ["M3 13c0-6 4-10 10-10M3 13h.01M13 3h.01", "0033", ["Sweep", "Loft"]],
   ["M3 5l5-2 5 2-5 2zM3 8l5 2 5-2", "0034", ["Thicken", "Enclose", "Rib"]],
   null,
-  ["M3 3v5a5 5 0 0 0 5 5h5", "0035", ["Fillet on picked edges", "Chamfer on picked edges", "Face blend"]],
-  ["M3 3h10v10H3zM6 6h4v7H6z", "0036", ["Shell on picked faces", "Draft"]],
+  ["M3 3v5a5 5 0 0 0 5 5h5", "0035", ["Face blend"]],
+  ["M3 3h10v10H3zM6 6h4v7H6z", "0036", ["Draft"]],
   ["M8 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4", "0037", ["Hole with types", "External thread"]],
   null,
   ["M2 6h3v4H2zM6.5 6h3v4h-3zM11 6h3v4h-3z", "0038", ["Linear pattern", "Circular pattern", "Curve pattern", "Mirror"]],
@@ -30,7 +31,16 @@ const TODO: ([string, string, string[]] | null)[] = [
   ["M2 4h8l4 4v4M2 4v8h12", "0045", ["Sheet metal", "Frames"]],
 ];
 
-export function DesignTools({ onSketch, onExtrude, placing, extruding }: { onSketch: () => void; onExtrude: () => void; placing: boolean; extruding: boolean }) {
+const MODIFY: [Tool, string, string][] = [
+  ["fillet", "Fillet (Shift+F)", "M3 3v5a5 5 0 0 0 5 5h5"],
+  ["chamfer", "Chamfer", "M3 3v6l4 4h6"],
+  ["shell", "Shell", "M3 3h10v10H3zM6 3v7h4V3"],
+  ["hole", "Hole", "M8 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4"],
+];
+
+type Props = { onSketch: () => void; onExtrude: () => void; onModify: (tool: Tool) => void; placing: boolean; extruding: boolean; modifying?: Tool };
+
+export function DesignTools({ onSketch, onExtrude, onModify, placing, extruding, modifying }: Props) {
   const [open, setOpen] = useState<number>();
   const [note, setNote] = useState("");
   const todo = (name: string, issue: string) => {
@@ -44,6 +54,10 @@ export function DesignTools({ onSketch, onExtrude, placing, extruding }: { onSke
       <div className="tool"><button title="Sketch (Shift+S)" aria-pressed={placing} onClick={onSketch}>{glyph(SKETCH)} Sketch</button></div>
       <span className="sep" />
       <div className="tool"><button title="Extrude (Shift+E)" aria-label="Extrude" aria-pressed={extruding} onClick={onExtrude}>{glyph(EXTRUDE)}</button></div>
+      <span className="sep" />
+      {MODIFY.map(([tool, title, icon]) => (
+        <div className="tool" key={tool}><button title={title} aria-label={title.split(" ")[0]} aria-pressed={modifying === tool} onClick={() => onModify(tool)}>{glyph(icon)}</button></div>
+      ))}
       {TODO.map((group, i) => {
         if (!group) return <span key={i} className="sep" />;
         const [icon, issue, names] = group;

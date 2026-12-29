@@ -14,6 +14,7 @@
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -164,6 +165,44 @@ void triangulate(const TopoDS_Shape &s, double linear, double angular) {
   BRepTools::Clean(s);
   BRepMesh_IncrementalMesh(s, linear, Standard_False, angular, Standard_True);
 }
+/** The flat face with this normal under the point; one that moved along its normal is still found. */
+TopoDS_Face find_face(const TopoDS_Shape &s, const double *normal, double offset, const double *at, const char *lost) {
+  const gp_Dir want(normal[0], normal[1], normal[2]);
+  const gp_Pnt picked(at[0], at[1], at[2]);
+  TopoDS_Face found, other;
+  int others = 0;
+  for (TopExp_Explorer x(s, TopAbs_FACE); x.More() && found.IsNull(); x.Next()) {
+    const TopoDS_Face f = TopoDS::Face(x.Current());
+    gp_Dir n;
+    double d;
+    if (!flat_face(f, n, d) || n.Dot(want) < 1 - 1e-6) continue;
+    // The point moved onto this face.
+    const gp_Pnt on = picked.Translated(gp_Vec(n) * (d - gp_Vec(picked.XYZ()).Dot(gp_Vec(n))));
+    BRepClass_FaceClassifier where(f, on, 1e-4);
+    if (where.State() != TopAbs_IN && where.State() != TopAbs_ON) continue;
+    if (std::abs(d - offset) < 1e-3) found = f;
+    else other = f, others++;
+  }
+  if (found.IsNull() && others == 1) found = other;
+  if (found.IsNull()) fail(lost);
+  return found;
+}
+
+/** The edge that runs through the point. */
+TopoDS_Edge edge_at(const TopoDS_Shape &s, const double *at) {
+  const TopoDS_Vertex point = BRepBuilderAPI_MakeVertex(gp_Pnt(at[0], at[1], at[2]));
+  TopoDS_Edge best;
+  double near = 1e-2;
+  for (TopExp_Explorer x(s, TopAbs_EDGE); x.More(); x.Next()) {
+    const TopoDS_Edge e = TopoDS::Edge(x.Current());
+    if (BRep_Tool::Degenerated(e)) continue;
+    BRepExtrema_DistShapeShape d(point, e);
+    if (d.IsDone() && d.Value() < near) near = d.Value(), best = e;
+  }
+  if (best.IsNull()) fail("a picked edge is no longer there");
+  return best;
+}
+
 } // namespace
 
 extern "C" {
@@ -278,27 +317,10 @@ bool tc_distance(const TopoDS_Shape *a, const TopoDS_Shape *b, double *out) {
   });
 }
 
-/** A flat face of s, picked by its normal, offset and a point on it, pulled along its normal. */
+/** A flat face of s, picked by its normal, offset and a point on it. */
 TopoDS_Shape *tc_face_prism(const TopoDS_Shape *s, const double *normal, double offset, const double *at, double from, double depth) {
   return guard<TopoDS_Shape *>(nullptr, [&] {
-    const gp_Dir want(normal[0], normal[1], normal[2]);
-    const gp_Pnt picked(at[0], at[1], at[2]);
-    TopoDS_Face found, other;
-    int others = 0;
-    for (TopExp_Explorer x(*s, TopAbs_FACE); x.More() && found.IsNull(); x.Next()) {
-      const TopoDS_Face f = TopoDS::Face(x.Current());
-      gp_Dir n;
-      double d;
-      if (!flat_face(f, n, d) || n.Dot(want) < 1 - 1e-6) continue;
-      // The point moved onto this face, so that a face that moved along its normal is still found.
-      const gp_Pnt on = picked.Translated(gp_Vec(n) * (d - gp_Vec(picked.XYZ()).Dot(gp_Vec(n))));
-      BRepClass_FaceClassifier where(f, on, 1e-4);
-      if (where.State() != TopAbs_IN && where.State() != TopAbs_ON) continue;
-      if (std::abs(d - offset) < 1e-3) found = f;
-      else other = f, others++;
-    }
-    if (found.IsNull() && others == 1) found = other;
-    if (found.IsNull()) fail("the face it was pulled from is no longer there");
+    const TopoDS_Face found = find_face(*s, normal, offset, at, "the face it was pulled from is no longer there");
     gp_Dir n;
     double d;
     flat_face(found, n, d);
@@ -309,34 +331,56 @@ TopoDS_Shape *tc_face_prism(const TopoDS_Shape *s, const double *normal, double 
   });
 }
 
-TopoDS_Shape *tc_round(const TopoDS_Shape *s, int group, double size, bool chamfer) {
+/** The group of edges, or else those nearest the picked points and those around the picked faces.
+ *  A point is 3 numbers; a face is 7: its normal, offset and a point on it. */
+TopoDS_Shape *tc_round(const TopoDS_Shape *s, int group, double size, bool chamfer, const double *points, size_t n_points,
+                       const double *faces, size_t n_faces) {
   return guard<TopoDS_Shape *>(nullptr, [&] {
+    TopTools_IndexedMapOfShape picked;
+    for (size_t i = 0; i < n_points; i++) picked.Add(edge_at(*s, points + 3 * i));
+    for (size_t i = 0; i < n_faces; i++) {
+      const double *f = faces + 7 * i;
+      const TopoDS_Face face = find_face(*s, f, f[3], f + 4, "a picked face is no longer there");
+      for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
+        if (!BRep_Tool::Degenerated(TopoDS::Edge(e.Current()))) picked.Add(e.Current());
+    }
+    std::vector<TopoDS_Edge> edges;
+    for (int i = 1; i <= picked.Extent(); i++) edges.push_back(TopoDS::Edge(picked(i)));
+    if (n_points + n_faces == 0)
+      for (const auto &e : edges_of(*s, group)) edges.push_back(e);
     if (chamfer) {
       BRepFilletAPI_MakeChamfer op(*s);
-      for (const auto &e : edges_of(*s, group)) op.Add(size, e);
+      for (const auto &e : edges) op.Add(size, e);
       op.Build();
       if (!op.IsDone()) fail("the chamfer does not fit on these edges");
       return keep(op.Shape());
     }
     BRepFilletAPI_MakeFillet op(*s);
-    for (const auto &e : edges_of(*s, group)) op.Add(size, e);
+    for (const auto &e : edges) op.Add(size, e);
     op.Build();
     if (!op.IsDone()) fail("the fillet does not fit on these edges");
     return keep(op.Shape());
   });
 }
 
-TopoDS_Shape *tc_shell(const TopoDS_Shape *s, bool open_top, double thickness) {
+/** Opens the picked faces, or else the flat ones at the top or bottom. */
+TopoDS_Shape *tc_shell(const TopoDS_Shape *s, bool open_top, double thickness, const double *faces, size_t n_faces) {
   return guard<TopoDS_Shape *>(nullptr, [&] {
-    double x0, y0, z0, x1, y1, z1;
-    box_of(*s).Get(x0, y0, z0, x1, y1, z1);
     TopTools_ListOfShape open;
-    for (TopExp_Explorer f(*s, TopAbs_FACE); f.More(); f.Next()) {
-      BRepAdaptor_Surface face(TopoDS::Face(f.Current()));
-      if (face.GetType() != GeomAbs_Plane) continue;
-      const gp_Pln plane = face.Plane();
-      if (std::abs(std::abs(plane.Axis().Direction().Z()) - 1) < 1e-9 && std::abs(plane.Location().Z() - (open_top ? z1 : z0)) < NEAR)
-        open.Append(f.Current());
+    for (size_t i = 0; i < n_faces; i++) {
+      const double *f = faces + 7 * i;
+      open.Append(find_face(*s, f, f[3], f + 4, "a picked face is no longer there"));
+    }
+    if (n_faces == 0) {
+      double x0, y0, z0, x1, y1, z1;
+      box_of(*s).Get(x0, y0, z0, x1, y1, z1);
+      for (TopExp_Explorer f(*s, TopAbs_FACE); f.More(); f.Next()) {
+        BRepAdaptor_Surface face(TopoDS::Face(f.Current()));
+        if (face.GetType() != GeomAbs_Plane) continue;
+        const gp_Pln plane = face.Plane();
+        if (std::abs(std::abs(plane.Axis().Direction().Z()) - 1) < 1e-9 && std::abs(plane.Location().Z() - (open_top ? z1 : z0)) < NEAR)
+          open.Append(f.Current());
+      }
     }
     if (open.IsEmpty()) fail("there is no flat face to open");
     BRepOffsetAPI_MakeThickSolid op;
