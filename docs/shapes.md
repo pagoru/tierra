@@ -16,6 +16,8 @@ Onshape's tools, on the Design tool bar. The view shows the result before Accept
 | Derived | A part of another project, or of a named version of it |
 | Composite part | Several parts shown, hidden and exported (STEP) as one |
 
+A box of parts lists only the picked ones. Click parts in the view, or search them by name.
+
 ## Kept in the recipe (format 7)
 
 - Patterns, booleans, splits, transforms, copies and derived parts are features: they can be suppressed, deleted and rolled back.
