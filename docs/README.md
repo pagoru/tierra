@@ -18,6 +18,7 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [sketches.md](sketches.md) | Sketch mode and dimensions |
 | [solids.md](solids.md) | Extrude, revolve, sweep, loft, thicken, enclose, rib |
 | [surfaces.md](surfaces.md) | Curves and surfaces |
+| [features.md](features.md) | Holes, threads, blends, shells, draft, direct editing |
 | [menus.md](menus.md) | Right-click menus |
 | [history.md](history.md) | Rollback, forward and named versions |
 | [development.md](development.md) | Run, test, code layout |

@@ -3,6 +3,7 @@
 pub mod body;
 pub mod command;
 pub mod filament;
+pub mod finish;
 pub mod github;
 pub mod issues;
 pub mod make;

@@ -124,7 +124,7 @@ fn extrude_up_to() {
     // The part that it runs up to cannot be deleted from under it.
     make(&mut d, extrude("s2", "1", json!({"until": {"kind": "next"}})), &[]).unwrap();
     assert!(d.run(Command::RemovePart { part: "p1".into() }).is_err());
-    assert_eq!(d.format, 6);
+    assert_eq!(d.format, 7);
 }
 
 fn revolve(more: Value) -> Value {
