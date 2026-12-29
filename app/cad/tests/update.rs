@@ -41,3 +41,33 @@ esac"#,
     assert_eq!(updates.installed(), "v0.2.0");
     fs::remove_dir_all(&home).unwrap();
 }
+
+#[test]
+fn canary_is_the_last_commit_of_master_built_or_not() {
+    let home = std::env::temp_dir().join(format!("tierra-canary-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&home);
+    let share = home.join(".local/share/tierra");
+    fs::create_dir_all(&share).unwrap();
+    fs::write(share.join("version"), "old\n").unwrap();
+    fs::write(share.join("repository"), "me/tierra\n").unwrap();
+    let gh = home.join("gh");
+    let check = |changed: &str| {
+        script(
+            &gh,
+            &format!(
+                r#"case "$*" in
+"release view canary"*) echo built ;;
+*commits/master*) echo tip ;;
+*compare/built...tip*) echo {changed} ;;
+*) echo ;;
+esac"#
+            ),
+        );
+        Updates::at(home.clone(), gh.clone()).check("canary").unwrap()
+    };
+    let code = check("app/cad/src/lib.rs");
+    assert_eq!((code.name.as_str(), code.built), ("canary tip", false));
+    let docs = check("docs/releases.md");
+    assert_eq!((docs.name.as_str(), docs.built), ("canary built", true));
+    fs::remove_dir_all(&home).unwrap();
+}

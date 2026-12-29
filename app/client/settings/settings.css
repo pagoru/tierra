@@ -59,5 +59,6 @@
 .settings .page section > .group + .group { margin-top: 16px; }
 .settings .row { display: flex; flex: none; align-items: center; gap: 8px; }
 .settings .option.wide > .row { flex: 1; }
-.settings .option .row button:not(.switch), .settings .option > button:not(.switch) { border: 1px solid var(--border); white-space: nowrap; }
+.settings .actions { display: flex; flex: none; gap: 8px; }
+.settings .actions button, .settings .option .row button:not(.switch), .settings .option > button:not(.switch) { border: 1px solid var(--border); white-space: nowrap; }
 .settings .page > section > p { margin: 8px 2px; }
