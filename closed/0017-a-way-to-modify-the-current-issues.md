@@ -1,12 +1,12 @@
 ---
 id: "0017"
 type: bug
-status: open
+status: done
 priority: p0
 area: app
 summary: a way to modify the current issues
 assignee: ""
-resolution: ""
+resolution: "PR #15"
 created: 2026-12-29
 ---
 
@@ -36,8 +36,8 @@ canno modify issues
 
 ## Acceptance criteria
 
-- [ ] Works as described, with tests.
-- [ ] Docs updated.
+- [x] Works as described, with tests.
+- [x] Docs updated.
 
 ## Notes
 

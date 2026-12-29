@@ -1,12 +1,12 @@
 ---
 id: "0018"
 type: bug
-status: open
+status: done
 priority: p0
 area: app
 summary: point at it doesnt work on issues
 assignee: ""
-resolution: ""
+resolution: "PR #15"
 created: 2026-12-29
 ---
 
@@ -36,8 +36,8 @@ it doesnt show anything so you dont know whats selectable or not
 
 ## Acceptance criteria
 
-- [ ] Works as described, with tests.
-- [ ] Docs updated.
+- [x] Works as described, with tests.
+- [x] Docs updated.
 
 ## Notes
 
