@@ -116,9 +116,27 @@ try {
   await keys("-45\uE004-20\uE007");
   await hover([middle[0] + 200, middle[1] - 80]);
   await keys("90\uE00440\uE007");
-  await text("4 curves, 4 constraints, 1 closed outlines");
+  await text("4 curves, 4 constraints, 1 closed regions");
   same(await js("return [...document.querySelectorAll('.sketching .side .field input')].map((i) => i.value)"), ["90", "40"], "typed sizes become dimensions");
   await shot("sketch");
+  // A line across the left side, then Trim: first the piece outside, then what is left of it.
+  const at = (x) => [middle[0] + x * 4, middle[1]];
+  await click('[aria-label="Line"]');
+  await hover(at(0));
+  await keys("-60\uE0040\uE007");
+  await hover(at(-30));
+  await keys("30\uE0040\uE007");
+  await text("5 curves, 5 constraints, 1 closed regions");
+  await click('[aria-label="Trim"]');
+  await hover(at(-55));
+  await until("the piece to go", () => js("return !!document.querySelector('.board .trimmed')"));
+  await shot("trim");
+  await drag(at(-55), at(-55));
+  await hover(at(-35));
+  await text("5 curves, 5 constraints, 1 closed regions");
+  await drag(at(-35), at(-35));
+  await text("4 curves, 4 constraints, 1 closed regions");
+  console.log("ok: Trim cuts a line at the crossing, then takes the rest");
   await click("button", "Finish sketch");
   await text("Add Sketch 1");
   await click(".side.right button", "Extrude");

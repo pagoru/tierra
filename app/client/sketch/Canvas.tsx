@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { Dimension } from "../api";
 import { useUnits } from "../units";
 import { angle, dist, polar, type Model, type P } from "./model";
+import { regions } from "./cross";
 
 export type View = { x: number; y: number; z: number; w: number; h: number };
 export const toScreen = (v: View, [x, y]: P): P => [v.w / 2 + (x - v.x) * v.z, v.h / 2 - (y - v.y) * v.z];
@@ -123,7 +124,7 @@ export function Canvas({ view, model, mouse, selected, children, under }: Props)
       <path className="axis" d={`M0 ${oy}H${view.w}M${ox} 0V${view.h}`} />
       <circle className="origin" cx={ox} cy={oy} r={3} />
       {under}
-      {model.outlines().map((l, i) => <path key={i} className="fill" d={path(view, l, true)} />)}
+      {regions(model).map((r, i) => <path key={i} className="fill" fillRule="evenodd" d={[r.outer, ...r.holes].map((l) => path(view, l, true)).join("")} />)}
       {model.entities.map((e) =>
         e.t === "point" ? null : <path key={e.id} className={`l${e.cons ? " cons" : ""}${selected.some((s) => s.e === e.id) ? " sel" : ""}`} d={path(view, model.samples(e))} />,
       )}

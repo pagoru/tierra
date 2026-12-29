@@ -217,9 +217,43 @@ fn arcs_and_ellipses_close_outlines() {
 fn a_sketch_that_cannot_be_extruded_says_why() {
     let open = serde_json::json!([{ "t": "line", "id": 10, "a": 1, "b": 2 }]);
     assert!(drawn("top", open, &CORNERS).extrude(0.0, 1.0).err().unwrap().contains("no closed outline"));
-    let mut branch = plate();
-    branch.as_array_mut().unwrap().push(serde_json::json!({ "t": "line", "id": 14, "a": 1, "b": 3 }));
-    assert!(drawn("top", branch, &CORNERS).extrude(0.0, 1.0).err().unwrap().contains("meet at one point"));
+}
+
+#[test]
+fn crossing_curves_split_a_sketch_into_regions() {
+    let extrude = |lines: serde_json::Value, points: &[(f64, f64)], at: &[[f64; 2]]| {
+        let sketch = drawn("top", lines, points);
+        let solid = if at.is_empty() { sketch.extrude(0.0, 1.0) } else { sketch.extrude_regions(at, 0.0, 1.0) };
+        solid.unwrap().volume().unwrap()
+    };
+    // A diagonal across the plate: two halves, one solid when both are taken.
+    let mut cut = plate();
+    cut.as_array_mut().unwrap().push(serde_json::json!({ "t": "line", "id": 14, "a": 1, "b": 3 }));
+    near(extrude(cut.clone(), &CORNERS, &[]), 800.0);
+    near(extrude(cut.clone(), &CORNERS, &[[30.0, 5.0]]), 400.0);
+    // A circle that crosses the right side, in the middle of it.
+    let mut lines = plate();
+    lines.as_array_mut().unwrap().push(serde_json::json!({ "t": "circle", "id": 14, "c": 5, "r": 5.0 }));
+    let points = [(0.0, 0.0), (40.0, 0.0), (40.0, 20.0), (0.0, 20.0), (40.0, 10.0)];
+    near(extrude(lines.clone(), &points, &[]), 800.0 + PI * 12.5);
+    near(extrude(lines.clone(), &points, &[[42.0, 10.0]]), PI * 12.5);
+    near(extrude(lines, &points, &[[10.0, 10.0]]), 800.0 - PI * 12.5);
+    // What Trim leaves: an arc that ends in the middle of a line, and a line with a loose end.
+    let trimmed = serde_json::json!([
+        { "t": "line", "id": 10, "a": 1, "b": 2 }, { "t": "arc", "id": 11, "c": 5, "a": 3, "b": 4 },
+    ]);
+    let points = [(-10.0, 0.0), (10.0, 0.0), (5.0, 0.0), (-5.0, 0.0), (0.0, 0.0)];
+    near(extrude(trimmed, &points, &[]), PI * 12.5);
+    // A loose line from the outline to the hole changes nothing.
+    let mut bridged = plate();
+    let list = bridged.as_array_mut().unwrap();
+    list.push(serde_json::json!({ "t": "circle", "id": 14, "c": 5, "r": 4.0 }));
+    list.push(serde_json::json!({ "t": "line", "id": 15, "a": 1, "b": 6 }));
+    let mut points = CORNERS.to_vec();
+    points.push((16.0, 10.0));
+    near(extrude(bridged, &points, &[]), 800.0 - PI * 16.0);
+    let missing = drawn("top", plate(), &CORNERS).extrude_regions(&[[90.0, 90.0]], 0.0, 1.0);
+    assert!(missing.err().unwrap().contains("no longer there"));
 }
 
 #[test]

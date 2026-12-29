@@ -1,28 +1,17 @@
 /** What an extrude is made from: regions of sketches, whole sketches and flat faces of parts. */
 import * as THREE from "three";
 import type { Document, FaceRef, Point, Profile, Sketch, View } from "../api";
+import { inside, regions, signedArea } from "../sketch/cross";
 import { inPlane, inSpace, Model, spaceOf, wires, type P, type V3 } from "../sketch/model";
 import type { Under } from "../sketch/snap";
 
 export type Pick = { kind: "sketch"; sketch: string } | { kind: "region"; sketch: string; at: P } | { kind: "face"; ref: FaceRef };
 
-const inside = (p: P, loop: P[]) =>
-  loop.reduce((odd, a, i) => {
-    const b = loop[(i + 1) % loop.length];
-    return a[1] > p[1] !== b[1] > p[1] && p[0] < a[0] + ((p[1] - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) ? !odd : odd;
-  }, false);
-const area = (loop: P[]) => Math.abs(loop.reduce((sum, a, i) => sum + a[0] * loop[(i + 1) % loop.length][1] - loop[(i + 1) % loop.length][0] * a[1], 0)) / 2;
-
 export type SketchRegion = { sketch: string; key: string; outer: P[]; holes: P[][]; hint: P };
 
-/** Each outline, without the outlines right inside it. */
+/** The regions of a sketch, each with a point inside it. */
 export function regionsOf(sketch: Sketch): SketchRegion[] {
-  const loops = new Model(sketch).outlines().map((l) => ({ l, size: area(l) }));
-  const around = loops.map(({ l, size }, i) =>
-    loops.reduce((best, o, k) => (k !== i && o.size > size && inside(l[0], o.l) && (best < 0 || o.size < loops[best].size) ? k : best), -1),
-  );
-  return loops.map(({ l }, i) => {
-    const holes = loops.filter((_, k) => around[k] === i).map((o) => o.l);
+  return regions(new Model(sketch)).map(({ outer: l, holes }, i) => {
     const all = [l, ...holes].flat();
     // The middle of the largest triangle is inside the region, whatever its shape.
     const vectors = (loop: P[]) => loop.map((p) => new THREE.Vector2(...p));
@@ -30,7 +19,7 @@ export function regionsOf(sketch: Sketch): SketchRegion[] {
     let hint: P = l[0], most = -1;
     for (const t of triangles) {
       const [a, b, c] = t.map((n) => all[n]);
-      const size = area([a, b, c]);
+      const size = Math.abs(signedArea([a, b, c]));
       if (size > most) [most, hint] = [size, [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3]];
     }
     return { sketch: sketch.id, key: `${sketch.id}:${i}`, outer: l, holes, hint };
