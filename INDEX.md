@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0020
+Next id: 0021
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -23,3 +23,4 @@ Next id: 0020
 | 0017 | bug | open | p0 | app | a way to modify the current issues |
 | 0018 | bug | open | p0 | app | point at it doesnt work on issues |
 | 0019 | feature | open | p1 | cad | Sketches |
+| 0020 | feature | open | p2 | app | images on issues |
