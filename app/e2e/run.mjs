@@ -144,6 +144,26 @@ try {
   await field("Name", "Z carriage");
   await text("Rename Part 1 to Z carriage");
   await shot("design");
+
+  // Coming back from a sketch with every part hidden still shows the scene.
+  await click('[aria-label="Hide Z carriage"]');
+  await click(".side .item button", "Sketch 1");
+  await click(".side.right button", "Edit sketch");
+  await click("button", "Cancel");
+  const canvas = await find(".view .canvas");
+  // The buttons over the canvas are hidden: the one just clicked stays lit.
+  const picture = async () => {
+    await js("document.querySelectorAll('.view .over').forEach((e) => (e.style.visibility = 'hidden'))");
+    await pause(400);
+    const png = await on("GET", `/element/${canvas[KEY]}/screenshot`);
+    await js("document.querySelectorAll('.view .over').forEach((e) => (e.style.visibility = ''))");
+    return png;
+  };
+  const came = await picture();
+  await click(".view .top button", "Iso");
+  same((await picture()) === came, true, "the view is framed after a sketch with all parts hidden");
+  await click('[aria-label="Show Z carriage"]');
+
   const before = project();
 
   const press = (name) => click(`.steps [aria-label="${name}"]`);

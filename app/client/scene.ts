@@ -119,6 +119,9 @@ export class Viewport {
     scene.add(grid, this.parts, this.marks, this.sketches, this.choices);
     this.controls = new OrbitControls(camera, canvas);
     this.controls.addEventListener("change", this.draw);
+    // Before there is a part to frame: at the origin the camera would see nothing.
+    frame(camera, this.parts, "iso", this.controls.target);
+    this.controls.update();
     this.resize = new ResizeObserver(() => {
       const { clientWidth: w, clientHeight: h } = box;
       if (!w || !h) return;
