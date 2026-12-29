@@ -107,7 +107,7 @@ try {
   await text("Your sketches and parts show up here");
   same(git("log", "--format=%s"), "Create the project", "a new project is a git repo");
 
-  await click(".side button", "Sketch");
+  await click('[aria-label="Design tools"] button', "Sketch");
   await click(".side.right button", "Top plane");
   await click('[aria-label="Corner rectangle"]');
   const middle = await js("const b = document.querySelector('.board').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map(Math.round)");
@@ -121,8 +121,9 @@ try {
   await shot("sketch");
   await click("button", "Finish sketch");
   await text("Add Sketch 1");
+  await click(".side.right button", "Extrude");
   await field("Depth", "14");
-  await click("button.primary", "Extrude");
+  await click("button.primary", "Accept");
   await text("Mass, solid");
   for (const x of ["-25", "25"]) {
     await click(".tools button", "Hole");
@@ -312,6 +313,23 @@ try {
   await text("3 parts");
   console.log("ok: a script view draws sizes and names, and its buttons work");
   await shot("script-view");
+  // A face picked on the model, cut into its part.
+  await click("[role=tab]", "Design");
+  for (const name of ["Spacer 1", "Spacer 2"]) await click(`[aria-label="Hide ${name}"]`);
+  await click('.viewbar [title="Views"]');
+  await click(".viewbar .menu button", "Top");
+  await pause(400);
+  const view = await js("const b = document.querySelector('.view .canvas').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map(Math.round)");
+  await drag(view, view);
+  await click('[aria-label="Design tools"] [aria-label="Extrude"]');
+  await text("Face of Wide carriage");
+  await click(".side .seg button", "Remove");
+  await field("Depth", "2");
+  await shot("extrude-face");
+  await click("button.primary", "Accept");
+  await text("Cut Wide carriage");
+  await until("the cut", () => git("log", "-1", "--format=%s") === "Cut Wide carriage");
+  same([project().parts[0].features.at(-1).op, git("log", "-1", "--format=%s")], ["remove", "Cut Wide carriage"], "a face is cut into its part");
   same(git("status", "--porcelain"), "", "the repo is clean at the end");
   await click(".titlebar .dropdown button", "Z axis");
   await shot("project-menu");

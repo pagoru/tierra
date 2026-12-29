@@ -11,8 +11,10 @@ unsafe extern "C" {
     fn tc_free(s: Raw);
     fn tc_rect(x: f64, y: f64, w: f64, h: f64, r: f64, z: f64, depth: f64) -> Raw;
     fn tc_circle(x: f64, y: f64, r: f64, z: f64, depth: f64) -> Raw;
-    fn tc_profile(data: *const f64, n: usize, plane: i32, z: f64, depth: f64) -> Raw;
-    fn tc_boolean(a: Raw, b: Raw, cut: bool) -> Raw;
+    fn tc_profile(data: *const f64, n: usize, frame: *const f64, z: f64, depth: f64) -> Raw;
+    fn tc_face_prism(s: Raw, normal: *const f64, offset: f64, at: *const f64, from: f64, depth: f64) -> Raw;
+    fn tc_distance(a: Raw, b: Raw, out: *mut f64) -> bool;
+    fn tc_boolean(a: Raw, b: Raw, how: i32) -> Raw;
     fn tc_round(s: Raw, group: i32, size: f64, chamfer: bool) -> Raw;
     fn tc_shell(s: Raw, open_top: bool, thickness: f64) -> Raw;
     fn tc_move(s: Raw, x: f64, y: f64, z: f64) -> Raw;
@@ -24,6 +26,8 @@ unsafe extern "C" {
     fn tc_mesh_normals(m: Raw, n: *mut usize) -> *const f32;
     fn tc_mesh_lines(m: Raw, n: *mut usize) -> *const f32;
     fn tc_mesh_triangles(m: Raw, n: *mut usize) -> *const u32;
+    fn tc_mesh_faces(m: Raw, n: *mut usize) -> *const f64;
+    fn tc_mesh_edges(m: Raw, n: *mut usize) -> *const f64;
     fn tc_write_step(shapes: *const Raw, n: usize, path: *const c_char) -> bool;
     fn tc_read_step(path: *const c_char) -> Raw;
     fn tc_write_stl(s: Raw, path: *const c_char, linear: f64) -> bool;
@@ -46,6 +50,26 @@ pub struct Mesh {
     pub normals: Vec<f32>,
     pub triangles: Vec<u32>,
     pub lines: Vec<f32>,
+    pub faces: Vec<Face>,
+    pub edges: Vec<Edge>,
+}
+
+/// A run of the mesh's triangles. A flat one has a normal out of the solid, and can be picked.
+#[derive(Clone, Debug, Serialize)]
+pub struct Face {
+    pub first: u32,
+    pub count: u32,
+    pub flat: bool,
+    pub normal: [f64; 3],
+    pub offset: f64,
+}
+
+/// A run of the mesh's lines: 0 a straight edge, 1 a circle with its center, 2 another curve.
+#[derive(Clone, Debug, Serialize)]
+pub struct Edge {
+    pub count: u32,
+    pub kind: u8,
+    pub center: [f64; 3],
 }
 
 pub struct Solid(Raw);
@@ -85,16 +109,31 @@ impl Solid {
     }
 
     /// One closed outline of a sketch, encoded as in occ.cpp.
-    pub fn profile(data: &[f64], plane: i32, z: f64, depth: f64) -> Result<Self, String> {
-        made(unsafe { tc_profile(data.as_ptr(), data.len(), plane, z, depth) })
+    pub fn profile(data: &[f64], frame: &[f64; 9], z: f64, depth: f64) -> Result<Self, String> {
+        made(unsafe { tc_profile(data.as_ptr(), data.len(), frame.as_ptr(), z, depth) })
+    }
+
+    /// A flat face of this solid, moved by `from` and pulled by `depth` along its normal.
+    pub fn face_prism(&self, normal: [f64; 3], offset: f64, at: [f64; 3], from: f64, depth: f64) -> Result<Self, String> {
+        made(unsafe { tc_face_prism(self.0, normal.as_ptr(), offset, at.as_ptr(), from, depth) })
+    }
+
+    pub fn common(&self, other: &Self) -> Result<Self, String> {
+        made(unsafe { tc_boolean(self.0, other.0, 2) })
+    }
+
+    /// Whether the two solids share at least a point.
+    pub fn touches(&self, other: &Self) -> Result<bool, String> {
+        let mut d = 0.0;
+        if unsafe { tc_distance(self.0, other.0, &mut d) } { Ok(d < 1e-6) } else { Err(why()) }
     }
 
     pub fn join(&self, other: &Self) -> Result<Self, String> {
-        made(unsafe { tc_boolean(self.0, other.0, false) })
+        made(unsafe { tc_boolean(self.0, other.0, 0) })
     }
 
     pub fn cut(&self, other: &Self) -> Result<Self, String> {
-        made(unsafe { tc_boolean(self.0, other.0, true) })
+        made(unsafe { tc_boolean(self.0, other.0, 1) })
     }
 
     pub fn fillet(&self, edges: Edges, radius: f64) -> Result<Self, String> {
@@ -149,6 +188,24 @@ impl Solid {
             normals: list(raw, tc_mesh_normals),
             triangles: list(raw, tc_mesh_triangles),
             lines: list(raw, tc_mesh_lines),
+            faces: list(raw, tc_mesh_faces)
+                .as_chunks::<7>()
+                .0
+                .iter()
+                .map(|f| Face {
+                    first: f[0] as u32,
+                    count: f[1] as u32,
+                    flat: f[2] != 0.0,
+                    normal: [f[3], f[4], f[5]],
+                    offset: f[6],
+                })
+                .collect(),
+            edges: list(raw, tc_mesh_edges)
+                .as_chunks::<5>()
+                .0
+                .iter()
+                .map(|e| Edge { count: e[0] as u32, kind: e[1] as u8, center: [e[2], e[3], e[4]] })
+                .collect(),
         };
         unsafe { tc_mesh_free(raw) };
         Ok(mesh)

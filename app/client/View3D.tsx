@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import type { Motion, Plane } from "./api";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Motion } from "./api";
 import { Overlay } from "./Overlay";
-import { Viewport, type Lines, type Shown } from "./scene";
+import { Viewport, type Lines, type Picking, type Shown } from "./scene";
 import { VIEWS, type Side } from "./view/camera";
 import { ViewBar } from "./view/ViewBar";
 
@@ -16,23 +16,30 @@ type Props = {
   hint?: string;
   motion?: Motion;
   sketches?: Lines[];
-  /** While set, the three planes are shown to pick one. */
-  onPlane?: (plane: Plane) => void;
+  /** Regions, faces and planes to point at. */
+  picking?: Picking;
+  /** Drawn over the view. */
+  over?: (viewport: Viewport) => ReactNode;
 };
 
-export function View3D({ shown, onPick, hint, motion, sketches, onPlane }: Props) {
+export function View3D({ shown, onPick, hint, motion, sketches, picking, over }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const cube = useRef<HTMLDivElement>(null);
   const view = useRef<Viewport>(undefined);
   const pick = useRef(onPick);
   pick.current = onPick;
-  const plane = useRef(onPlane);
-  plane.current = onPlane;
+  const label = useRef(picking?.label);
+  label.current = picking?.label;
+  const [tip, setTip] = useState<{ text: string; at: [number, number] }>();
   const [failed, setFailed] = useState("");
   const [started, setStarted] = useState(false);
   useEffect(() => {
     try {
       view.current = new Viewport(box.current!, cube.current!, (part) => pick.current(part));
+      view.current.onHover = (hit, at) => {
+        const text = hit && label.current?.(hit);
+        setTip(text ? { text, at } : undefined);
+      };
       setStarted(true);
     } catch (e) {
       setFailed(`The 3D view could not start: ${e instanceof Error ? e.message : e}`);
@@ -62,8 +69,9 @@ export function View3D({ shown, onPick, hint, motion, sketches, onPlane }: Props
   }, []);
   useEffect(() => view.current?.show(shown), [shown]);
   useEffect(() => view.current?.drawings(sketches ?? []), [sketches, started]);
-  const picking = !!onPlane;
-  useEffect(() => view.current?.planes(picking ? (p) => plane.current?.(p) : undefined), [picking, started]);
+  useEffect(() => view.current?.picking(picking), [picking, started]);
+  const planes = !!picking?.planes;
+  useEffect(() => view.current?.planes(planes), [planes, started]);
   useEffect(() => {
     if (!motion) return;
     view.current?.play(motion);
@@ -77,6 +85,8 @@ export function View3D({ shown, onPick, hint, motion, sketches, onPlane }: Props
         <div ref={cube} />
         <button title="Isometric view" aria-label="Isometric view" onClick={() => view.current?.look("isometric")}>⌂</button>
       </div>
+      {view.current && over?.(view.current)}
+      {tip && <div className="tip" style={{ left: tip.at[0] + 14, top: tip.at[1] + 16 }}>{tip.text}</div>}
       <ViewBar
         onSide={(side) => view.current?.look(side)}
         onChange={(changed) => (changed === "style" ? view.current?.restyle() : changed === "orbit" ? view.current?.straighten() : view.current?.refresh())}

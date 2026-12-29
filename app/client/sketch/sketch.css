@@ -11,6 +11,8 @@
 .board .grid { stroke: var(--grid); }
 .board .axis { stroke: var(--axis); }
 .board .origin { fill: var(--strong); }
+.board .under { stroke: var(--dim); stroke-width: 1; opacity: 0.8; }
+.board .under.off { stroke-dasharray: 4 3; opacity: 0.5; }
 .board .fill { fill: #3a9d5d22; }
 .board .l { stroke: var(--shape); stroke-width: 1.6; }
 .board .l.cons { stroke: var(--dim); stroke-dasharray: 6 3 2 3; }
@@ -31,8 +33,8 @@
 .board .ruler path { stroke: var(--axis); }
 .board .ruler path.at { stroke: var(--cutout); stroke-width: 1.5; }
 .board .ruler text { fill: var(--dim); font-size: 9px; }
-.sketching .over.top { top: 26px; flex-wrap: wrap; justify-content: flex-end; align-items: center; max-width: calc(100% - 40px); }
-.sketching .over .label { padding: 0 6px; font-size: 11px; }
+.sketching .board ~ .over.top { top: 26px; flex-wrap: wrap; justify-content: flex-end; align-items: center; max-width: calc(100% - 40px); }
+.sketching .board ~ .over .label { padding: 0 6px; font-size: 11px; }
 .values { position: absolute; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--over); }
 /* Until something is set they follow the pointer and must not get in its way. */
 .values:not(.setting) { pointer-events: none; }

@@ -100,9 +100,9 @@ function Rulers({ view, mouse }: { view: View; mouse: P }) {
   );
 }
 
-type Props = { view: View; model: Model; mouse: P; selected: { e?: number; pt?: number }[]; children?: ReactNode };
+type Props = { view: View; model: Model; mouse: P; selected: { e?: number; pt?: number }[]; children?: ReactNode; under?: ReactNode };
 
-export function Canvas({ view, model, mouse, selected, children }: Props) {
+export function Canvas({ view, model, mouse, selected, children, under }: Props) {
   const u = useUnits();
   let step = u.grid(0) * view.z;
   while (step < 12) step *= 5;
@@ -122,6 +122,7 @@ export function Canvas({ view, model, mouse, selected, children }: Props) {
       <path className="grid" d={grid} />
       <path className="axis" d={`M0 ${oy}H${view.w}M${ox} 0V${view.h}`} />
       <circle className="origin" cx={ox} cy={oy} r={3} />
+      {under}
       {model.outlines().map((l, i) => <path key={i} className="fill" d={path(view, l, true)} />)}
       {model.entities.map((e) =>
         e.t === "point" ? null : <path key={e.id} className={`l${e.cons ? " cons" : ""}${selected.some((s) => s.e === e.id) ? " sel" : ""}`} d={path(view, model.samples(e))} />,
