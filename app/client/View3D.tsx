@@ -4,7 +4,7 @@ import { Overlay } from "./Overlay";
 import { useSettings } from "./settings/store";
 import { Viewport, type Hit, type Lines, type Picking, type Shown } from "./scene";
 import { prefs, VIEWS, type Side } from "./view/camera";
-import type { Drawn } from "./view/dimensions";
+import type { Drawn } from "./view/marks";
 import { Dimensions } from "./view/Dimensions";
 import { ViewBar } from "./view/ViewBar";
 

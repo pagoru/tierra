@@ -3,7 +3,7 @@ import { useEffect, useMemo, useReducer } from "react";
 import type { Point } from "../api";
 import type { Shown, Viewport } from "../scene";
 import { useUnits } from "../units";
-import { marksOf, type Drawn, type Mark } from "./dimensions";
+import { marksOf, type Drawn, type Mark } from "./marks";
 
 type At = [number, number];
 

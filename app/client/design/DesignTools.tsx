@@ -1,7 +1,7 @@
 /** The tools over the model, after the Part Studio toolbar of Onshape. What is not built names its issue. */
 import { useState } from "react";
 import { KINDS, type Kind } from "./make";
-import { CURVES, FRAMES, SHEET, SURFACES, TOOLS } from "./construct";
+import { CURVES, FRAMES, SHEET, SURFACES, TOOLS } from "./constructTools";
 import type { Tool } from "./Modify";
 import { SHAPE_NAMES, type ShapeTool } from "./Shapes";
 

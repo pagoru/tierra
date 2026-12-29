@@ -6,7 +6,7 @@ import { askText, askYes, menuFor, openMenu, type Item } from "./ContextMenu";
 import { PartList } from "./design/PartList";
 import { chosenParts, filed, find, freeId, freeName, movedOut, outlineOf, renamed, unpacked } from "./design/outline";
 import { Construct } from "./design/Construct";
-import { blankBody, complete, FABRICATION, fabrication, picking as withPick, TOOLS as BODY_TOOLS } from "./design/construct";
+import { blankBody, complete, FABRICATION, fabrication, picking as withPick, TOOLS as BODY_TOOLS } from "./design/constructTools";
 import { DepthArrow } from "./design/DepthArrow";
 import { DesignTools } from "./design/DesignTools";
 import { Triad } from "./design/Triad";
