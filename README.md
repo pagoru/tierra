@@ -15,3 +15,7 @@ sh install.sh
 It adds Tierra to the applications menu, and a `tierra` command. It needs `git`, and a system from 2024 or newer. See [docs/releases.md](docs/releases.md) for updates.
 
 Designed by humans, developed by agents. Start with [docs/README.md](docs/README.md). Issues are files on the orphan [`issues`](../../tree/issues) branch.
+
+## License
+
+[AGPL-3.0](LICENSE).

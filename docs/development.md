@@ -40,6 +40,7 @@ CI (`.github/workflows/check.yml`) runs the same ones:
 | `app/cad/` | The CAD core, without a window: see [architecture.md](architecture.md) |
 | `app/core/` | The Tauri window. Only passes calls to the core |
 | `app/client/` | React. Draws what the core sends |
+| `app/slicer/` | [Slicing](slicing.md): libslic3r behind a small program |
 | `app/e2e/` | The window test |
 | `app/release/` | Packs, installs and updates the Linux app |
 | `docs/` | Docs |

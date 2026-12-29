@@ -11,6 +11,7 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [filament.md](filament.md) | Spools, what is left on them, printing |
 | [klipper.md](klipper.md) | Klipper notes and integration |
 | [moonraker.md](moonraker.md) | The printer in the app |
+| [slicing.md](slicing.md) | Slicer and license |
 | [architecture.md](architecture.md) | How the app is built, projects on disk, accuracy |
 | [projects.md](projects.md) | New projects, their settings and GitHub repos |
 | [scripts.md](scripts.md) | TypeScript actions and menus |
