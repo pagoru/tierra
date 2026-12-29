@@ -17,7 +17,7 @@ env:
   # No debug symbols: they make the build slower and its cache several times larger.
   CARGO_PROFILE_DEV_DEBUG: "0"
 
-# Two jobs, side by side. The window test fails on a busy machine, so it shares its own with nothing.
+# Three jobs, side by side. The window test fails on a busy machine, so it shares its own with nothing.
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -26,12 +26,12 @@ jobs:
       - name: Docs stay small
         run: test -z "$(find docs -name '*.md' -size +4k)"
       - uses: ./.github/actions/setup
-      # Without the typecheck of `npm run build`, which the test job runs.
+      # Without the typecheck of `npm run build`, which the lint job runs.
       - run: |
           npx tauri build --debug --no-bundle --config '{ "build": { "beforeBuildCommand": "npx vite build --config app/client/vite.config.ts" } }'
       - run: npm run test:window
 
-  test:
+  lint:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -40,4 +40,10 @@ jobs:
       # The app embeds the client, so clippy needs it built.
       - run: npm run build
       - run: cargo clippy --manifest-path app/Cargo.toml --all-targets -- -D warnings
+
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
       - run: npm test

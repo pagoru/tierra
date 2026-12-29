@@ -43,7 +43,7 @@ Projects are in `~/Tierra`, and no install or update touches them. To uninstall,
 
 ## CI
 
-`check.yml` runs every check on each PR and push to `master`, in two jobs: `check` (the window test) and `test` (format, clippy and Rust tests). All workflows share `.github/actions/setup`. It caches the system packages and the Rust build, and installs the packages while the rest of the setup runs. A tag can only use caches made on `master`, so `release.yml` also builds there (without publishing) when the crates or the setup change.
+`check.yml` runs every check on each PR and push to `master`, in three jobs: `check` (the window test), `lint` (format, typecheck, clippy) and `test` (Rust tests). All workflows share `.github/actions/setup`. It caches the system packages and the Rust build, and installs the packages while the rest of the setup runs. A tag can only use caches made on `master`, so `release.yml` also builds there (without publishing) when the crates or the setup change.
 
 ## Limits
 
