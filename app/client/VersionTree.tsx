@@ -67,7 +67,7 @@ export function VersionTree({ open, tree, onTree, ...on }: Props) {
 
   const pick = (hash: string) => (setPicked(hash), setComparing(false), setName(""));
   const tip = version?.branches.find((b) => b === position.branch) ?? version?.branches[0];
-  const label = comparing ? "Comparing. Dashed: only in what is open." : version && !here ? `Preview, read only: ${version.message}` : "Drag to orbit, right-drag to pan, scroll to zoom.";
+  const label = comparing ? "Comparing. Dashed: only in what is open." : version && !here ? `Preview, read only: ${version.message}` : undefined;
 
   return (
     <>

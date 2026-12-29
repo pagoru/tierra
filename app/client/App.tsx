@@ -332,7 +332,7 @@ function Viewing({ open, children }: { open: Snapshot; children: React.ReactNode
   const shown = useMemo(() => shownOf(open.document, open.parts), [open]);
   return (
     <>
-      <View3D shown={shown} onPick={() => {}} hint="Drag to orbit, right-drag to pan, scroll to zoom." />
+      <View3D shown={shown} onPick={() => {}} />
       {children}
     </>
   );
