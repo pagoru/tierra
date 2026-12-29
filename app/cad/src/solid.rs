@@ -15,6 +15,7 @@ unsafe extern "C" {
     fn tc_face_prism(s: Raw, normal: *const f64, offset: f64, at: *const f64, from: f64, depth: f64) -> Raw;
     fn tc_distance(a: Raw, b: Raw, out: *mut f64) -> bool;
     fn tc_boolean(a: Raw, b: Raw, how: i32) -> Raw;
+    fn tc_drill(s: Raw, holes: *const f64, n: usize, z: f64, depth: f64) -> Raw;
     #[allow(clippy::too_many_arguments)]
     fn tc_round(
         s: Raw,
@@ -164,6 +165,12 @@ impl Solid {
 
     pub fn cut(&self, other: &Self) -> Result<Self, String> {
         made(unsafe { tc_boolean(self.0, other.0, 1) })
+    }
+
+    /// Cuts round holes, each x, y and radius, all in one step. They must not overlap, and each has to
+    /// take something away.
+    pub fn drill(&self, holes: &[[f64; 3]], z: f64, depth: f64) -> Result<Self, String> {
+        made(unsafe { tc_drill(self.0, holes.as_flattened().as_ptr(), holes.len(), z, depth) })
     }
 
     /// The edges of the group, or else the picked ones: edges through `points` and all around `faces`.

@@ -13,7 +13,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 /// Files that Tierra makes and git does not keep.
 const EXPORTS: &str = "exports";
@@ -453,11 +453,17 @@ impl Home {
         })
     }
 
-    fn views(&self, id: &str, document: &Document) -> Vec<View> {
+    /// The solids of the open project, kept from the last time.
+    fn cache(&self, id: &str) -> MutexGuard<'_, (String, HashMap<String, Built>)> {
         let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
         if open.0 != id {
             *open = (id.into(), HashMap::new());
         }
+        open
+    }
+
+    fn views(&self, id: &str, document: &Document) -> Vec<View> {
+        let mut open = self.cache(id);
         open.1.retain(|part, _| document.parts.iter().any(|p| p.id == *part));
         let mut view = |p: &crate::model::Part| p.view_again(open.1.entry(p.id.clone()).or_default(), document);
         let mut views: Vec<View> = document.parts.iter().map(&mut view).collect();
@@ -475,8 +481,12 @@ impl Home {
             _ => Vec::new(),
         };
         let mut document = before.clone();
-        let error = document.run(command).err();
-        let parts = drawn(&document);
+        let mut open = self.cache(id);
+        let error = document.run_with(command, &mut open.1).err();
+        let mut parts: Vec<View> =
+            document.parts.iter().map(|p| p.view_again(open.1.entry(p.id.clone()).or_default(), &document)).collect();
+        drop(open);
+        parts.extend(body::views(&document));
         Ok(Preview { document, parts, hits, error })
     }
 
@@ -540,7 +550,7 @@ impl Home {
         let before = read(&dir)?;
         let mut document = before.clone();
         let area = command.area();
-        let message = document.run(command)?;
+        let message = document.run_with(command, &mut self.cache(id).1)?;
         self.rebuilt(&dir, &before, &mut document);
         if document != before {
             save(&dir, &repo, &before, &document, &area.sign(&message))?;
