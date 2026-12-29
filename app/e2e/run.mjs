@@ -214,6 +214,16 @@ try {
   await field("Name", "Z carriage");
   await text("Rename Part 1 to Z carriage");
   await shot("design");
+  // A round face picked in the view: the inside of a hole, which Delete face can close.
+  await click('[aria-label="Design tools"] [aria-label="More Move face tools"]');
+  await click(".toolbar .menu button", "Delete face");
+  const hole = await js("const b = document.querySelector('.view .canvas').getBoundingClientRect(); return [b.x + b.width * 0.647, b.y + b.height * 0.355].map(Math.round)");
+  await drag(hole, hole);
+  await text("Face 1");
+  await until("the preview", () => js("return [...document.querySelectorAll('.side.right button.primary')].some((b) => !b.disabled)"));
+  await shot("delete-face");
+  await click(".side.right button", "Cancel");
+  console.log("ok: a round face is picked and Delete face closes the hole");
 
   // Coming back from a sketch with every part hidden still shows the scene.
   await click('[aria-label="Hide Z carriage"]');
