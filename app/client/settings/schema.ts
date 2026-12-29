@@ -1,6 +1,7 @@
 /** Every setting, in one place, like Brisa's. The dialog and the defaults come from this list. */
 export const pages = [
   { id: "appearance", label: "Appearance" },
+  { id: "units", label: "Units" },
   { id: "parts", label: "Parts" },
   { id: "update", label: "Updates" },
 ] as const;
@@ -23,6 +24,27 @@ export const settings = {
     description: "Roundness of the window, cards, buttons and menus.",
   },
   "appearance.glow": { type: "boolean", label: "Glow", default: true, description: "Green colors behind the header and between the cards." },
+  "units.length": {
+    type: "choice", label: "Length", default: "mm", description: "Sizes and positions.",
+    options: { mm: "Millimeters", cm: "Centimeters", m: "Meters", in: "Inches", ft: "Feet" },
+  },
+  "units.angle": {
+    type: "choice", label: "Angle", default: "degrees", options: { degrees: "Degrees", radians: "Radians" },
+    description: "No tool takes an angle yet.",
+  },
+  "units.circles": {
+    type: "choice", label: "Circles", default: "diameter", options: { diameter: "Diameter", radius: "Radius" },
+    description: "How circles and holes are measured.",
+  },
+  "units.mass": { type: "choice", label: "Mass", default: "g", options: { g: "Grams", oz: "Ounces" }, description: "Weight of parts." },
+  "units.temperature": {
+    type: "choice", label: "Temperature", default: "celsius", options: { celsius: "Celsius", fahrenheit: "Fahrenheit" },
+    description: "Printing is not built yet, so nothing shows a temperature.",
+  },
+  "units.decimals": {
+    type: "choice", label: "Decimals", default: "3", options: { "0": "0", "1": "0.1", "2": "0.01", "3": "0.001" },
+    description: "Precision of the numbers shown. Larger units get more places.",
+  },
   "parts.material": { type: "material", label: "Material of new parts", default: "PLA", description: "Each part can still be changed." },
   "update.auto": {
     type: "boolean", label: "Update automatically", default: true,
@@ -35,7 +57,7 @@ export const settings = {
 } satisfies Record<string, Definition>;
 
 export type Key = keyof typeof settings;
-export type Values = { "appearance.theme": string; "appearance.cornerRadius": number; "appearance.glow": boolean; "parts.material": string; "update.auto": boolean; "update.channel": string };
+export type Values = { "appearance.theme": string; "appearance.cornerRadius": number; "appearance.glow": boolean; "units.length": string; "units.angle": string; "units.circles": string; "units.mass": string; "units.temperature": string; "units.decimals": string; "parts.material": string; "update.auto": boolean; "update.channel": string };
 
 export const keys = Object.keys(settings) as Key[];
 export const definition = (key: Key): Definition => settings[key];

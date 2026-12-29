@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { api, type Snapshot } from "./api";
-import { number } from "./ui";
+import { useUnits } from "./units";
 
 /** Files for the slicer. Slicing and sending to the printer come later. */
 export function Print({ open, onSaved, onError }: { open: Snapshot; onSaved: () => void; onError: (why: string) => void }) {
+  const u = useUnits();
   const [saved, setSaved] = useState("");
   const save = (part: string | null, format: "step" | "stl") =>
     void api.export(open.id, part, format).then((path) => (setSaved(path), onError(""), onSaved()), (e) => onError(String(e)));
@@ -16,7 +17,7 @@ export function Print({ open, onSaved, onError }: { open: Snapshot; onSaved: () 
         return (
           <div className="item" key={p.id}>
             <span className="swatch" style={{ background: p.color }} />
-            <span className="grow cut">{p.name}<br /><span className="dim">{p.material}, {number(view?.mass ?? 0)} g solid</span></span>
+            <span className="grow cut">{p.name}<br /><span className="dim">{p.material}, {u.mass(view?.mass ?? 0)} solid</span></span>
             <button disabled={!!view?.failure} onClick={() => save(p.id, "stl")}>STL</button>
             <button disabled={!!view?.failure} onClick={() => save(p.id, "step")}>STEP</button>
           </div>
