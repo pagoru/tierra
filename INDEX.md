@@ -57,4 +57,4 @@ Next id: 0055
 | 0051 | bug | done | p2 | app | incorrect radius on preview card of project |
 | 0052 | feature | done | p2 | app | modify project properties |
 | 0053 | bug | done | p2 | app | crash on closing app |
-| 0054 | feature | open | p2 | app | materials |
+| 0054 | feature | done | p2 | app | materials |

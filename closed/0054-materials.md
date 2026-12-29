@@ -1,12 +1,12 @@
 ---
 id: "0054"
 type: feature
-status: open
+status: done
 priority: p2
 area: app
 summary: materials
 assignee: ""
-resolution: ""
+resolution: "PR #33"
 created: 2026-12-29
 ---
 
