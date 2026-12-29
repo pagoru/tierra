@@ -1,6 +1,7 @@
 /** A pattern, mirror, boolean, split, transform or delete being set up, after Onshape. */
 import { useEffect, useState } from "react";
 import { api, type Card, type Tag, type AxisRef, Combine, Command, Definition, Document, Feature, Layout, Mesh, Move, PlaneRef, Point, Reference, View } from "../api";
+import { icons } from "../icons";
 import { Choice, Field, Length } from "../ui";
 
 export type ShapeTool = "linear" | "circular" | "curve" | "mirror" | "boolean" | "split" | "transform" | "delete" | "plane" | "mate" | "variable" | "derived" | "composite";
@@ -285,7 +286,6 @@ type Props = {
 
 
 export function ShapePanel({ shaping: s, set, document, title, error, ready, onAccept, onCancel }: Props) {
-  const name = (id: string) => document.parts.find((p) => p.id === id)?.name ?? id;
   const references = document.references ?? [];
   const called = (id: string | undefined) => references.find((r) => r.id === id)?.name;
   const planeName = (p: PlaneRef) => (p.kind === "face" ? (called(p.reference) ?? "Picked face") : `${p.kind[0].toUpperCase()}${p.kind.slice(1)} plane`);
@@ -298,17 +298,15 @@ export function ShapePanel({ shaping: s, set, document, title, error, ready, onA
       {options.map(([id, text]) => <button key={id} aria-pressed={value === id} onClick={() => change(id)}>{text}</button>)}
     </div>
   );
-  /** A list of picked parts. Click it to have the view fill it. */
   const parts = (label: string, field: "parts" | "tools" | "targets") => (
-    <fieldset className={s.field === field ? "picks on" : "picks"} onClick={() => s.field !== field && set({ field })}>
-      <legend>{label}</legend>
-      {document.parts.map((p) => (
-        <label className="check" key={p.id}>
-          <input type="checkbox" checked={s[field].includes(p.id)} onChange={() => set({ ...given({ ...s, field }, p.id, undefined, undefined) })} />
-          {name(p.id)}
-        </label>
-      ))}
-    </fieldset>
+    <PartPicks
+      label={label}
+      parts={document.parts}
+      chosen={s[field]}
+      active={s.field === field}
+      onActivate={() => set({ field })}
+      onToggle={(id) => set(given({ ...s, field }, id, undefined, undefined))}
+    />
   );
   const axis = (label: string, field: "axis" | "axis2") => (
     <fieldset className={s.field === field ? "picks on" : "picks"} onClick={() => s.field !== field && set({ field })}>
@@ -494,6 +492,56 @@ export function ShapePanel({ shaping: s, set, document, title, error, ready, onA
         <button onClick={onCancel}>Cancel</button>
       </div>
     </>
+  );
+}
+
+type PicksProps = {
+  label: string;
+  parts: { id: string; name: string }[];
+  chosen: string[];
+  /** Set while a click in the view fills it. */
+  active: boolean;
+  onActivate: () => void;
+  onToggle: (id: string) => void;
+};
+
+/** The picked parts, and a box to search for more. Only picked and searched parts are listed. */
+export function PartPicks({ label, parts, chosen, active, onActivate, onToggle }: PicksProps) {
+  const [query, setQuery] = useState("");
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = words.length ? parts.filter((p) => !chosen.includes(p.id) && words.every((w) => p.name.toLowerCase().includes(w))) : [];
+  const add = (id: string) => (onToggle(id), setQuery(""));
+  return (
+    <fieldset className={active ? "picks on" : "picks"} onClick={() => !active && onActivate()}>
+      <legend>{label}</legend>
+      {chosen.map((id) => {
+        const name = parts.find((p) => p.id === id)?.name ?? id;
+        return (
+          <div className="item on picked" key={id}>
+            <span className="grow cut">{name}</span>
+            <button title="Remove" aria-label={`Remove ${name}`} onClick={() => onToggle(id)}>{icons.close}</button>
+          </div>
+        );
+      })}
+      <input
+        type="search"
+        aria-label={`Search ${label.toLowerCase()}`}
+        placeholder={active ? "Click in the view or search" : "Click to pick"}
+        value={query}
+        onFocus={() => !active && onActivate()}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          // With a search typed, the keys are for it and not for the dialog.
+          if (!query || (e.key !== "Enter" && e.key !== "Escape")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.key === "Escape") setQuery("");
+          else if (found.length) add(found[0].id);
+        }}
+      />
+      {found.map((p) => <button className="found cut" key={p.id} onClick={() => add(p.id)}>{p.name}</button>)}
+      {!!words.length && !found.length && <p className="dim">No other part matches.</p>}
+    </fieldset>
   );
 }
 
