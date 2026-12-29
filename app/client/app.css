@@ -395,7 +395,9 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
   -webkit-backdrop-filter: blur(var(--panel-blur, 18px));
   backdrop-filter: blur(var(--panel-blur, 18px));
 }
-.app:has(.view3d) .toolbar::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; box-shadow: 0 10px 30px #0003; }
+.app:has(.view3d) .toolbar::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; }
+/* The bars under the header keep their shadow inside the gap, off the panels around them. */
+.app:has(.view3d) .steps, .app:has(.view3d) .toolbar::before { box-shadow: 0 1px 4px #0004; }
 .app:has(.view3d) .scripting { background: color-mix(in srgb, var(--island) 85%, transparent); }
 .app:has(.view3d) .side { align-self: flex-start; max-height: 100%; }
 .app:has(.view3d) .side:empty { display: none; }
