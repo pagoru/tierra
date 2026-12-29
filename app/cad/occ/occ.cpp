@@ -1,42 +1,6 @@
 // The only C++ in Tierra: a thin layer over OpenCascade, called from src/solid.rs.
 // Every function that can fail returns null (or false) and leaves the reason in tc_error().
 #include <BRepAdaptor_Curve.hxx>
-#include <BRepAlgoAPI_Section.hxx>
-#include <BRepBuilderAPI_Copy.hxx>
-#include <BRepFill.hxx>
-#include <BRepLib.hxx>
-#include <BRepOffsetAPI_MakeFilling.hxx>
-#include <BRepOffsetAPI_ThruSections.hxx>
-#include <BRepOffsetAPI_MakeOffsetShape.hxx>
-#include <BRepTools_WireExplorer.hxx>
-#include <GCPnts_AbscissaPoint.hxx>
-#include <GeomAPI_Interpolate.hxx>
-#include <GeomAPI_ProjectPointOnSurf.hxx>
-#include <GeomAdaptor_Curve.hxx>
-#include <GeomConvert.hxx>
-#include <GeomConvert_CompCurveToBSplineCurve.hxx>
-#include <GeomLProp_SLProps.hxx>
-#include <GeomLib.hxx>
-#include <Geom_BSplineSurface.hxx>
-#include <Geom_BoundedSurface.hxx>
-#include <GeomPlate_Surface.hxx>
-#include <GeomPlate_BuildPlateSurface.hxx>
-#include <GeomPlate_MakeApprox.hxx>
-#include <GeomPlate_PointConstraint.hxx>
-#include <Geom_BSplineCurve.hxx>
-#include <Geom_ConicalSurface.hxx>
-#include <Geom_CylindricalSurface.hxx>
-#include <Geom_RectangularTrimmedSurface.hxx>
-#include <Geom2d_Line.hxx>
-#include <TColgp_HArray1OfPnt.hxx>
-#include <gp_Ax3.hxx>
-#include <BRepAlgoAPI_Defeaturing.hxx>
-#include <BRepBuilderAPI_MakePolygon.hxx>
-#include <BRepBuilderAPI_MakeSolid.hxx>
-#include <BRepOffsetAPI_DraftAngle.hxx>
-#include <BRepOffsetAPI_MakePipeShell.hxx>
-#include <BRepOffset_MakeOffset.hxx>
-#include <BRepPrimAPI_MakeRevol.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <Geom_BezierCurve.hxx>
 #include <Geom_TrimmedCurve.hxx>
@@ -45,7 +9,6 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepClass_FaceClassifier.hxx>
-#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepAlgoAPI_Splitter.hxx>
@@ -62,10 +25,6 @@
 #include <BRepLProp_SLProps.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
-#include <BRepOffsetAPI_MakeOffsetShape.hxx>
-#include <BRepBuilderAPI_GTransform.hxx>
-#include <BRepBuilderAPI_MakeSolid.hxx>
-#include <gp_GTrsf.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
@@ -74,7 +33,6 @@
 #include <GCPnts_QuasiUniformDeflection.hxx>
 #include <GProp_GProps.hxx>
 #include <IFSelect_ReturnStatus.hxx>
-#include <IMeshTools_Parameters.hxx>
 #include <Interface_Static.hxx>
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
@@ -140,7 +98,7 @@ template <class T> T guard(T failed, const std::function<T()> &run) {
 TopoDS_Shape *keep(const TopoDS_Shape &s) {
   if (s.IsNull()) fail("the result is empty");
   if (!TopExp_Explorer(s, TopAbs_SOLID).More()) fail("nothing is left of the part");
-  if (!BRepCheck_Analyzer(s, Standard_True, Standard_True).IsValid()) fail("the result is not a valid solid");
+  if (!BRepCheck_Analyzer(s).IsValid()) fail("the result is not a valid solid");
   return new TopoDS_Shape(s);
 }
 
@@ -203,48 +161,16 @@ bool flat_face(const TopoDS_Face &f, gp_Dir &n, double &offset) {
   return true;
 }
 
-TopoDS_Shape bare_prism(const TopoDS_Wire &w, double depth) {
-  return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(w, Standard_True).Face(), gp_Vec(0, 0, depth)).Shape();
-}
-
 TopoDS_Shape *prism(const TopoDS_Wire &w, double depth) {
   return keep(BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(w, Standard_True).Face(), gp_Vec(0, 0, depth)).Shape());
 }
 
-void triangulate(const TopoDS_Shape &s, double linear, double angular, IMeshTools_MeshAlgoType algorithm = IMeshTools_MeshAlgoType_Watson) {
+void triangulate(const TopoDS_Shape &s, double linear, double angular) {
   BRepTools::Clean(s);
-  IMeshTools_Parameters how;
-  how.Deflection = linear;
-  how.Angle = angular;
-  how.InParallel = Standard_True;
-  how.MeshAlgo = algorithm;
-  BRepMesh_IncrementalMesh(s, how);
-}
-
-/** For the screen. Delabella is several times faster on a face with many holes; Watson takes what it cannot. */
-void triangulate_to_show(const TopoDS_Shape &s, double linear, double angular) {
-  triangulate(s, linear, angular, IMeshTools_MeshAlgoType_Delabella);
-  for (TopExp_Explorer x(s, TopAbs_FACE); x.More(); x.Next()) {
-    TopLoc_Location at;
-    if (BRep_Tool::Triangulation(TopoDS::Face(x.Current()), at).IsNull()) return triangulate(s, linear, angular);
-  }
+  BRepMesh_IncrementalMesh(s, linear, Standard_False, angular, Standard_True);
 }
 /** The flat face with this normal under the point; one that moved along its normal is still found. */
 TopoDS_Face find_face(const TopoDS_Shape &s, const double *normal, double offset, const double *at, const char *lost) {
-  // No normal: a round face, picked by a point on it as it was drawn.
-  if (std::abs(normal[0]) + std::abs(normal[1]) + std::abs(normal[2]) < NEAR) {
-    const TopoDS_Vertex point = BRepBuilderAPI_MakeVertex(gp_Pnt(at[0], at[1], at[2]));
-    TopoDS_Face best;
-    double near = 0.2;
-    for (TopExp_Explorer x(s, TopAbs_FACE); x.More(); x.Next()) {
-      const TopoDS_Face f = TopoDS::Face(x.Current());
-      if (BRepAdaptor_Surface(f).GetType() == GeomAbs_Plane) continue;
-      BRepExtrema_DistShapeShape d(point, f);
-      if (d.IsDone() && d.Value() < near) near = d.Value(), best = f;
-    }
-    if (best.IsNull()) fail(lost);
-    return best;
-  }
   const gp_Dir want(normal[0], normal[1], normal[2]);
   const gp_Pnt picked(at[0], at[1], at[2]);
   TopoDS_Face found, other;
@@ -279,24 +205,6 @@ TopoDS_Edge edge_at(const TopoDS_Shape &s, const double *at) {
   }
   if (best.IsNull()) fail("a picked edge is no longer there");
   return best;
-}
-
-/** Picks as 7 numbers each: normal, offset and a point. */
-TopTools_ListOfShape faces_of(const TopoDS_Shape &s, const double *faces, size_t n) {
-  TopTools_ListOfShape found;
-  for (size_t i = 0; i < n; i++) {
-    const double *f = faces + 7 * i;
-    found.Append(find_face(s, f, f[3], f + 4, "a picked face is no longer there"));
-  }
-  return found;
-}
-
-/** The one solid in a result, sewn shut if it came as a shell. */
-TopoDS_Shape solid_of(const TopoDS_Shape &s) {
-  if (s.IsNull() || TopExp_Explorer(s, TopAbs_SOLID).More()) return s;
-  TopExp_Explorer shell(s, TopAbs_SHELL);
-  if (!shell.More()) return s;
-  return BRepBuilderAPI_MakeSolid(TopoDS::Shell(shell.Current())).Shape();
 }
 
 } // namespace
@@ -516,40 +424,6 @@ TopoDS_Shape *tc_boolean(const TopoDS_Shape *a, const TopoDS_Shape *b, int how) 
   });
 }
 
-/**
- * Cuts many round holes at once, which is far faster than one by one. `holes` is x, y, radius for each.
- * They must not overlap. Fails unless every hole is seen to take material away.
- */
-TopoDS_Shape *tc_drill(const TopoDS_Shape *s, const double *holes, size_t n, double z, double depth) {
-  return guard<TopoDS_Shape *>(nullptr, [&] {
-    TopTools_ListOfShape part, drills;
-    part.Append(*s);
-    std::vector<TopoDS_Face> walls;
-    for (size_t i = 0; i < n; i++) {
-      const gp_Circ c(gp_Ax2(gp_Pnt(holes[3 * i], holes[3 * i + 1], z), gp::DZ(), gp::DX()), holes[3 * i + 2]);
-      const TopoDS_Shape drill = bare_prism(BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(c)).Wire(), depth);
-      drills.Append(drill);
-      for (TopExp_Explorer f(drill, TopAbs_FACE); f.More(); f.Next())
-        if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() != GeomAbs_Plane) walls.push_back(TopoDS::Face(f.Current()));
-    }
-    BRepAlgoAPI_Cut op;
-    op.SetArguments(part);
-    op.SetTools(drills);
-    op.SetRunParallel(Standard_True);
-    op.Build();
-    if (!op.IsDone()) fail("the cut failed");
-    TopTools_IndexedMapOfShape left;
-    TopExp::MapShapes(op.Shape(), TopAbs_FACE, left);
-    for (const TopoDS_Face &wall : walls) {
-      bool cut = false;
-      for (TopTools_ListIteratorOfListOfShape piece(op.Modified(wall)); piece.More(); piece.Next())
-        cut = cut || left.Contains(piece.Value());
-      if (!cut) fail("a hole does not touch the part");
-    }
-    return keep(clean(op.Shape()));
-  });
-}
-
 /** The shortest way from a to b; 0 when they touch. */
 bool tc_distance(const TopoDS_Shape *a, const TopoDS_Shape *b, double *out) {
   return guard<bool>(false, [&] {
@@ -607,25 +481,12 @@ TopoDS_Shape *tc_round(const TopoDS_Shape *s, int group, double size, bool chamf
 }
 
 /** Opens the picked faces, or else the flat ones at the top or bottom. */
-TopoDS_Shape *tc_shell(const TopoDS_Shape *s, bool open_top, double thickness, const double *faces, size_t n_faces,
-                       bool outward, bool closed) {
+TopoDS_Shape *tc_shell(const TopoDS_Shape *s, bool open_top, double thickness, const double *faces, size_t n_faces) {
   return guard<TopoDS_Shape *>(nullptr, [&] {
     TopTools_ListOfShape open;
     for (size_t i = 0; i < n_faces; i++) {
       const double *f = faces + 7 * i;
       open.Append(find_face(*s, f, f[3], f + 4, "a picked face is no longer there"));
-    }
-    if (closed && n_faces == 0) {
-      BRepOffsetAPI_MakeOffsetShape grown;
-      grown.PerformByJoin(*s, outward ? thickness : -thickness, 1e-5, BRepOffset_Skin, Standard_False, Standard_False, GeomAbs_Intersection);
-      if (!grown.IsDone()) fail("the walls do not fit inside the part");
-      TopoDS_Shape other = solid_of(grown.Shape());
-      GProp_GProps props;
-      BRepGProp::VolumeProperties(other, props);
-      if (props.Mass() < 0) other.Reverse();
-      BRepAlgoAPI_Cut op(outward ? other : *s, outward ? *s : other);
-      if (!op.IsDone()) fail("the walls do not fit inside the part");
-      return keep(op.Shape());
     }
     if (n_faces == 0) {
       double x0, y0, z0, x1, y1, z1;
@@ -640,210 +501,9 @@ TopoDS_Shape *tc_shell(const TopoDS_Shape *s, bool open_top, double thickness, c
     }
     if (open.IsEmpty()) fail("there is no flat face to open");
     BRepOffsetAPI_MakeThickSolid op;
-    op.MakeThickSolidByJoin(*s, open, outward ? thickness : -thickness, 1e-5, BRepOffset_Skin, Standard_False, Standard_False,
-                            outward ? GeomAbs_Intersection : GeomAbs_Arc);
+    op.MakeThickSolidByJoin(*s, open, -thickness, 1e-5);
     op.Build();
     if (!op.IsDone()) fail("the walls do not fit inside the part");
-    return keep(op.Shape());
-  });
-}
-
-/** A profile of (radius, height) pairs turned around the axis from `origin` along `way`. */
-TopoDS_Shape *tc_revolve(const double *profile, size_t n, const double *origin, const double *way) {
-  return guard<TopoDS_Shape *>(nullptr, [&] {
-    const gp_Pnt o(origin[0], origin[1], origin[2]);
-    const gp_Dir z(way[0], way[1], way[2]);
-    const gp_Ax2 frame(o, z);
-    const gp_Dir x = frame.XDirection();
-    BRepBuilderAPI_MakePolygon outline;
-    for (size_t i = 0; i < n; i++)
-      outline.Add(o.Translated(gp_Vec(x) * profile[2 * i] + gp_Vec(z) * profile[2 * i + 1]));
-    outline.Close();
-    const TopoDS_Face face = BRepBuilderAPI_MakeFace(outline.Wire(), Standard_True).Face();
-    return keep(BRepPrimAPI_MakeRevol(face, gp_Ax1(o, z)).Shape());
-  });
-}
-
-/**
- * A threaded rod from `origin` along `way`: its surface runs between the radii `inner` and `outer`.
- * Its cross section is the same all along, turned with the height, so it is that section swept
- * along the axis while a helix turns it. Flats of an eighth and a quarter of the pitch, as in ISO.
- */
-TopoDS_Shape *tc_screw(const double *origin, const double *way, double inner, double outer, double pitch, double length) {
-  return guard<TopoDS_Shape *>(nullptr, [&] {
-    if (!(inner > 0 && outer > inner && pitch > 0 && length > 0)) fail("the thread does not fit");
-    if (length / pitch > 100) fail("the thread has too many turns");
-    const gp_Ax2 frame(gp_Pnt(origin[0], origin[1], origin[2]), gp_Dir(way[0], way[1], way[2]));
-    const gp_Vec x(frame.XDirection()), y(frame.YDirection()), z(frame.Direction());
-    const gp_Pnt o = frame.Location();
-    // The radius at a part `t` of a turn.
-    const auto radius = [&](double t) {
-      if (t < 0.3125) return inner + (outer - inner) * t / 0.3125;
-      if (t < 0.4375) return outer;
-      if (t < 0.75) return outer - (outer - inner) * (t - 0.4375) / 0.3125;
-      return inner;
-    };
-    BRepBuilderAPI_MakeWire section;
-    const double cuts[] = {0, 0.3125, 0.4375, 0.75, 1};
-    for (int i = 0; i < 4; i++) {
-      const int n = 12;
-      Handle(TColgp_HArray1OfPnt) points = new TColgp_HArray1OfPnt(1, n + 1);
-      for (int k = 0; k <= n; k++) {
-        const double t = cuts[i] + (cuts[i + 1] - cuts[i]) * k / n, a = 2 * M_PI * t;
-        const double r = radius(t == 1 ? 0 : t);
-        points->SetValue(k + 1, o.Translated(x * (r * std::cos(a)) + y * (r * std::sin(a))));
-      }
-      GeomAPI_Interpolate curve(points, Standard_False, 1e-9);
-      curve.Perform();
-      if (!curve.IsDone()) fail("the thread could not be made");
-      section.Add(BRepBuilderAPI_MakeEdge(curve.Curve()).Edge());
-    }
-    const TopoDS_Wire spine = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(o, o.Translated(z * length)).Edge()).Wire();
-    const Handle(Geom_CylindricalSurface) on = new Geom_CylindricalSurface(gp_Ax3(frame), outer * 2);
-    const Handle(Geom2d_Line) line = new Geom2d_Line(gp_Pnt2d(0, 0), gp_Dir2d(2 * M_PI, pitch));
-    const TopoDS_Edge helix = BRepBuilderAPI_MakeEdge(line, on, 0.0, length / pitch * std::hypot(2 * M_PI, pitch));
-    BRepLib::BuildCurves3d(helix, 1e-7, GeomAbs_C2, 14, 2000);
-    BRepOffsetAPI_MakePipeShell sweep(spine);
-    sweep.SetMode(BRepBuilderAPI_MakeWire(helix).Wire(), Standard_False);
-    sweep.Add(section.Wire());
-    sweep.SetTolerance(1e-6, 1e-6, 1e-5);
-    sweep.SetMaxSegments(1000);
-    sweep.Build();
-    if (!sweep.IsDone() || !sweep.MakeSolid()) fail("the thread could not be made");
-    TopoDS_Shape rod = sweep.Shape();
-    GProp_GProps props;
-    BRepGProp::VolumeProperties(rod, props);
-    if (props.Mass() < 0) rod.Reverse();
-    return keep(rod);
-  });
-}
-
-/** A round face: a point of its axis at one end, the way to the other, radius, length, and 1 if it is a shaft. */
-bool tc_cylinder(const TopoDS_Shape *s, const double *pick, double *out) {
-  return guard<bool>(false, [&] {
-    const TopoDS_Face f = find_face(*s, pick, pick[3], pick + 4, "the picked face is no longer there");
-    const BRepAdaptor_Surface surface(f);
-    if (surface.GetType() != GeomAbs_Cylinder) fail("pick a round face");
-    const gp_Cylinder c = surface.Cylinder();
-    const gp_Ax1 axis = c.Axis();
-    const double from = surface.FirstVParameter(), to = surface.LastVParameter();
-    const gp_Pnt base = axis.Location().Translated(gp_Vec(axis.Direction()) * from);
-    for (int k = 0; k < 3; k++) out[k] = base.Coord(k + 1), out[3 + k] = axis.Direction().Coord(k + 1);
-    out[6] = c.Radius();
-    out[7] = to - from;
-    // Its normal points away from the axis on a shaft, toward it in a hole.
-    const bool direct = c.Position().Direct();
-    out[8] = (f.Orientation() == TopAbs_REVERSED) == direct ? 0 : 1;
-    return true;
-  });
-}
-
-bool tc_inside(const TopoDS_Shape *s, const double *at, bool *out) {
-  return guard<bool>(false, [&] {
-    BRepClass3d_SolidClassifier where(*s, gp_Pnt(at[0], at[1], at[2]), 1e-7);
-    *out = where.State() == TopAbs_IN;
-    return true;
-  });
-}
-
-/** What `tool` shares with the part, only the piece nearest `at`: for "up to next". */
-TopoDS_Shape *tc_nearest(const TopoDS_Shape *part, const TopoDS_Shape *tool, const double *at) {
-  return guard<TopoDS_Shape *>(nullptr, [&] {
-    BRepAlgoAPI_Common both(*part, *tool);
-    if (!both.IsDone()) fail("the hole could not be worked out");
-    const TopoDS_Vertex point = BRepBuilderAPI_MakeVertex(gp_Pnt(at[0], at[1], at[2]));
-    TopoDS_Shape best;
-    double near = 1e100;
-    for (TopExp_Explorer x(both.Shape(), TopAbs_SOLID); x.More(); x.Next())
-      for (TopExp_Explorer f(x.Current(), TopAbs_FACE); f.More(); f.Next()) {
-        BRepExtrema_DistShapeShape d(point, f.Current());
-        if (d.IsDone() && d.Value() < near) near = d.Value(), best = x.Current();
-      }
-    if (best.IsNull()) fail("the hole does not touch the part");
-    return keep(best);
-  });
-}
-
-/** A round blend along the edges that the two sets of faces share. */
-TopoDS_Shape *tc_blend(const TopoDS_Shape *s, const double *a, size_t na, const double *b, size_t nb, double radius) {
-  return guard<TopoDS_Shape *>(nullptr, [&] {
-    TopTools_IndexedMapOfShape first;
-    for (const TopoDS_Shape &f : faces_of(*s, a, na)) TopExp::MapShapes(f, TopAbs_EDGE, first);
-    TopTools_IndexedMapOfShape shared;
-    for (const TopoDS_Shape &f : faces_of(*s, b, nb))
-      for (TopExp_Explorer e(f, TopAbs_EDGE); e.More(); e.Next())
-        if (first.Contains(e.Current()) && !BRep_Tool::Degenerated(TopoDS::Edge(e.Current()))) shared.Add(e.Current());
-    if (shared.IsEmpty()) fail("the two sets of faces do not meet");
-    BRepFilletAPI_MakeFillet op(*s);
-    for (int i = 1; i <= shared.Extent(); i++) op.Add(radius, TopoDS::Edge(shared(i)));
-    op.Build();
-    if (!op.IsDone()) fail("the blend does not fit between these faces");
-    return keep(op.Shape());
-  });
-}
-
-/** Tilts the faces by `angle` radians around where they cross the neutral plane. */
-TopoDS_Shape *tc_draft(const TopoDS_Shape *s, const double *neutral, const double *faces, size_t n, double angle) {
-  return guard<TopoDS_Shape *>(nullptr, [&] {
-    const TopoDS_Face base = find_face(*s, neutral, neutral[3], neutral + 4, "the neutral face is no longer there");
-    gp_Dir up;
-    double offset;
-    if (!flat_face(base, up, offset)) fail("the neutral face must be flat");
-    const gp_Pln plane(gp_Pnt(up.XYZ() * offset), up);
-    BRepOffsetAPI_DraftAngle op(*s);
-    for (const TopoDS_Shape &f : faces_of(*s, faces, n)) {
-      // Pulled away from the neutral face, into the part.
-      op.Add(TopoDS::Face(f), up.Reversed(), angle, plane);
-      if (!op.AddDone()) fail("this face cannot be drafted from that plane");
-    }
-    op.Build();
-    if (!op.IsDone()) fail("the draft does not fit");
-    return keep(op.Shape());
-  });
-}
-
-/** Moves faces along their normals; the faces around them follow. */
-TopoDS_Shape *tc_offset_faces(const TopoDS_Shape *s, const double *faces, size_t n, double distance) {
-  return guard<TopoDS_Shape *>(nullptr, [&] {
-    BRepOffset_MakeOffset op;
-    op.Initialize(*s, 0, 1e-6, BRepOffset_Skin, Standard_True, Standard_False, GeomAbs_Intersection);
-    for (const TopoDS_Shape &f : faces_of(*s, faces, n)) op.SetOffsetOnFace(TopoDS::Face(f), distance);
-    op.MakeOffsetShape();
-    if (!op.IsDone()) fail("the face cannot move that far");
-    return keep(solid_of(op.Shape()));
-  });
-}
-
-/** Takes the faces away and closes the gap by extending their neighbors. */
-TopoDS_Shape *tc_defeature(const TopoDS_Shape *s, const double *faces, size_t n) {
-  return guard<TopoDS_Shape *>(nullptr, [&] {
-    const TopTools_ListOfShape gone = faces_of(*s, faces, n);
-    BRepAlgoAPI_Defeaturing op;
-    op.SetShape(*s);
-    op.AddFacesToRemove(gone);
-    op.Build();
-    if (!op.IsDone() || op.HasWarnings()) fail("these faces cannot be removed: their neighbors do not close the gap");
-    return keep(clean(op.Shape()));
-  });
-}
-
-/** Rounds the edge nearest the point, however far: where a removed fillet was. */
-TopoDS_Shape *tc_refillet(const TopoDS_Shape *s, const double *at, double radius) {
-  return guard<TopoDS_Shape *>(nullptr, [&] {
-    const TopoDS_Vertex point = BRepBuilderAPI_MakeVertex(gp_Pnt(at[0], at[1], at[2]));
-    TopoDS_Edge best;
-    double near = 1e100;
-    for (TopExp_Explorer x(*s, TopAbs_EDGE); x.More(); x.Next()) {
-      const TopoDS_Edge e = TopoDS::Edge(x.Current());
-      if (BRep_Tool::Degenerated(e)) continue;
-      BRepExtrema_DistShapeShape d(point, e);
-      if (d.IsDone() && d.Value() < near) near = d.Value(), best = e;
-    }
-    if (best.IsNull()) fail("there is no edge to round");
-    BRepFilletAPI_MakeFillet op(*s);
-    op.Add(radius, best);
-    op.Build();
-    if (!op.IsDone()) fail("the fillet does not fit on this edge");
     return keep(op.Shape());
   });
 }
@@ -856,74 +516,11 @@ TopoDS_Shape *tc_move(const TopoDS_Shape *s, double x, double y, double z) {
   });
 }
 
-/** m is three rows of a 4x4 matrix. */
-TopoDS_Shape *tc_transform(const TopoDS_Shape *s, const double *m) {
-  return guard<TopoDS_Shape *>(nullptr, [&] {
-    // A turn, a shift or a mirror keeps lines lines and circles circles; an uneven scale does not.
-    bool even = true;
-    for (int a = 0; a < 3; a++)
-      for (int b = a; b < 3; b++) {
-        double dot = 0, first = 0;
-        for (int r = 0; r < 3; r++) dot += m[r * 4 + a] * m[r * 4 + b], first += m[r * 4] * m[r * 4];
-        if (std::abs(dot - (a == b ? first : 0)) > 1e-9) even = false;
-      }
-    if (even) {
-      gp_Trsf t;
-      t.SetValues(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11]);
-      return keep(BRepBuilderAPI_Transform(*s, t, Standard_True).Shape());
-    }
-    gp_GTrsf g;
-    for (int r = 1; r <= 3; r++)
-      for (int c = 1; c <= 4; c++) g.SetValue(r, c, m[(r - 1) * 4 + c - 1]);
-    return keep(BRepBuilderAPI_GTransform(*s, g, Standard_True).Shape());
-  });
-}
-
-/** What is on one side of the plane: the side the normal points to, or the other. */
-TopoDS_Shape *tc_half(const TopoDS_Shape *s, const double *normal, double offset, bool front) {
-  return guard<TopoDS_Shape *>(nullptr, [&] {
-    const gp_Dir n(normal[0], normal[1], normal[2]);
-    double x0, y0, z0, x1, y1, z1;
-    box_of(*s).Get(x0, y0, z0, x1, y1, z1);
-    const double far = 10 + std::abs(offset) +
-                       2 * std::max({std::abs(x0), std::abs(y0), std::abs(z0), std::abs(x1), std::abs(y1), std::abs(z1)});
-    const gp_Pln plane(gp_Pnt(gp_Vec(n).Multiplied(offset).XYZ()), n);
-    const TopoDS_Face face = BRepBuilderAPI_MakeFace(plane, -far, far, -far, far);
-    const TopoDS_Shape side = BRepPrimAPI_MakePrism(face, gp_Vec(n) * (front ? far : -far)).Shape();
-    BRepAlgoAPI_Common op(*s, side);
-    if (!op.IsDone()) fail("the part could not be split");
-    if (!TopExp_Explorer(op.Shape(), TopAbs_SOLID).More()) fail("there is nothing on that side of the plane");
-    return keep(clean(op.Shape()));
-  });
-}
-
-/** Grown by d on every side, for clearance. */
-TopoDS_Shape *tc_grow(const TopoDS_Shape *s, double d) {
-  return guard<TopoDS_Shape *>(nullptr, [&] {
-    TopoDS_Shape all;
-    for (TopExp_Explorer x(*s, TopAbs_SOLID); x.More(); x.Next()) {
-      BRepOffsetAPI_MakeOffsetShape op;
-      op.PerformByJoin(x.Current(), d, 1e-4);
-      if (!op.IsDone()) fail("the clearance does not fit this shape");
-      TopExp_Explorer shell(op.Shape(), TopAbs_SHELL);
-      if (!shell.More()) fail("the clearance does not fit this shape");
-      TopoDS_Solid solid = BRepBuilderAPI_MakeSolid(TopoDS::Shell(shell.Current())).Solid();
-      GProp_GProps props;
-      BRepGProp::VolumeProperties(solid, props);
-      if (props.Mass() < 0) solid.Reverse();
-      if (all.IsNull()) all = solid;
-      else all = BRepAlgoAPI_Fuse(all, solid).Shape();
-    }
-    return keep(all);
-  });
-}
-
-/** `exact` integrates until the error is below 1e-10. */
+/** `exact` integrates until the error is below 1e-10, which is slow. */
 bool tc_volume(const TopoDS_Shape *s, bool exact, double *out) {
   return guard<bool>(false, [&] {
     GProp_GProps props;
-    // Gauss-Kronrod: as close as the adaptive Gauss one, many times faster.
-    if (exact) BRepGProp::VolumePropertiesGK(*s, props, 1e-10);
+    if (exact) BRepGProp::VolumeProperties(*s, props, 1e-10);
     else BRepGProp::VolumeProperties(*s, props);
     *out = props.Mass();
     return true;
@@ -939,7 +536,7 @@ bool tc_bounds(const TopoDS_Shape *s, double *out) {
 
 Mesh *tc_mesh(const TopoDS_Shape *s, double linear, double angular) {
   return guard<Mesh *>(nullptr, [&] {
-    triangulate_to_show(*s, linear, angular);
+    triangulate(*s, linear, angular);
     auto m = std::make_unique<Mesh>();
     for (TopExp_Explorer x(*s, TopAbs_FACE); x.More(); x.Next()) {
       const TopoDS_Face f = TopoDS::Face(x.Current());
@@ -977,7 +574,7 @@ Mesh *tc_mesh(const TopoDS_Shape *s, double linear, double angular) {
     for (int i = 1; i <= edges.Extent(); i++) {
       const TopoDS_Edge e = TopoDS::Edge(edges.FindKey(i));
       // Where a round face closes on itself there is a seam, which is not an edge of the part.
-      if (BRep_Tool::Degenerated(e) || (!edges(i).IsEmpty() && BRep_Tool::IsClosed(e, TopoDS::Face(edges(i).First())))) continue;
+      if (BRep_Tool::Degenerated(e) || BRep_Tool::IsClosed(e, TopoDS::Face(edges(i).First()))) continue;
       BRepAdaptor_Curve c(e);
       GCPnts_QuasiUniformDeflection d(c, linear);
       if (!d.IsDone()) continue;
@@ -1033,5 +630,3 @@ bool tc_write_stl(const TopoDS_Shape *s, const char *path, double linear) {
   });
 }
 }
-
-#include "geo.inc"

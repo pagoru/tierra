@@ -145,9 +145,6 @@ pub struct Sketch {
     /// Drawn on a face of a part instead of `plane`. In the space of the 3D view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<Frame>,
-    /// The plane of the design that `on` follows.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reference: Option<String>,
     #[serde(default)]
     pub points: Vec<Point>,
     #[serde(default)]
@@ -178,45 +175,6 @@ fn near(a: P, b: P) -> bool {
 }
 
 impl Curve {
-    /// Points along it, close enough to measure with.
-    fn points(&self) -> Vec<P> {
-        const STEPS: usize = 64;
-        let each = |f: &dyn Fn(f64) -> P| (0..=STEPS).map(|i| f(i as f64 / STEPS as f64)).collect();
-        match self {
-            Self::Line(a, b) => vec![*a, *b],
-            Self::Circle(c, r) => each(&|t| [c[0] + r * (t * TAU).cos(), c[1] + r * (t * TAU).sin()]),
-            Self::Ellipse(c, rx, ry, rot) => each(&|t| {
-                let (x, y) = (rx * (t * TAU).cos(), ry * (t * TAU).sin());
-                [c[0] + x * rot.cos() - y * rot.sin(), c[1] + x * rot.sin() + y * rot.cos()]
-            }),
-            Self::Arc(a, m, b) => {
-                let d = 2.0 * (a[0] * (m[1] - b[1]) + m[0] * (b[1] - a[1]) + b[0] * (a[1] - m[1]));
-                if d.abs() < 1e-12 {
-                    return vec![*a, *b];
-                }
-                let q = |p: &P| p[0] * p[0] + p[1] * p[1];
-                let c = [
-                    (q(a) * (m[1] - b[1]) + q(m) * (b[1] - a[1]) + q(b) * (a[1] - m[1])) / d,
-                    (q(a) * (b[0] - m[0]) + q(m) * (a[0] - b[0]) + q(b) * (m[0] - a[0])) / d,
-                ];
-                let angle = |p: &P| (p[1] - c[1]).atan2(p[0] - c[0]);
-                let (r, start) = ((a[0] - c[0]).hypot(a[1] - c[1]), angle(a));
-                let mut sweep = (angle(b) - start).rem_euclid(TAU);
-                if (angle(m) - start).rem_euclid(TAU) > sweep {
-                    sweep -= TAU;
-                }
-                each(&|t| [c[0] + r * (start + sweep * t).cos(), c[1] + r * (start + sweep * t).sin()])
-            }
-            Self::Bezier(poles) => each(&|t| {
-                let mut p = poles.clone();
-                while p.len() > 1 {
-                    p = p.windows(2).map(|w| [0, 1].map(|i| w[0][i] + (w[1][i] - w[0][i]) * t)).collect();
-                }
-                p[0]
-            }),
-        }
-    }
-
     /// As occ.cpp reads it: the kind, how many numbers follow, and the numbers.
     fn encode(&self, out: &mut Vec<f64>) {
         let (kind, numbers): (f64, Vec<f64>) = match self {
@@ -313,51 +271,6 @@ impl Sketch {
             Plane::Right => ([0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
         };
         self.on.clone().unwrap_or(Frame { part: String::new(), origin: [0.0; 3], x, normal })
-    }
-
-    /// Its curves as one line of points in space, joined end to end from the first one drawn.
-    pub fn path(&self) -> Result<Vec<[f64; 3]>, String> {
-        let mut left: Vec<Vec<P>> = self.curves()?.iter().map(Curve::points).collect();
-        if left.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut path = left.remove(0);
-        loop {
-            let (first, last) = (path[0], path[path.len() - 1]);
-            let found = left.iter().position(|c| [c[0], c[c.len() - 1]].iter().any(|e| near(*e, first) || near(*e, last)));
-            let Some(i) = found else { break };
-            let mut next = left.remove(i);
-            let end = next[next.len() - 1];
-            if near(next[0], last) {
-                path.extend(next.into_iter().skip(1));
-            } else if near(end, last) {
-                next.reverse();
-                path.extend(next.into_iter().skip(1));
-            } else {
-                if near(next[0], first) {
-                    next.reverse();
-                }
-                next.pop();
-                next.append(&mut path);
-                path = next;
-            }
-        }
-        let frame = self.frame();
-        let (x, n) = (frame.x, frame.normal);
-        let y = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]];
-        Ok(path.into_iter().map(|p| [0, 1, 2].map(|i| frame.origin[i] + x[i] * p[0] + y[i] * p[1])).collect())
-    }
-
-    /// Its drawn curves as shapes, where they are in space.
-    pub fn wires(&self) -> Result<Solid, String> {
-        let mut data = Vec::new();
-        for c in self.curves()? {
-            c.encode(&mut data);
-        }
-        if data.is_empty() {
-            return Err(format!("{} has no curves", self.name));
-        }
-        Solid::wires(&data, &self.frame().numbers())
     }
 
     fn prisms(&self, at: &[[f64; 2]], from: f64, depth: f64) -> Result<Solid, String> {

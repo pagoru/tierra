@@ -1,8 +1,6 @@
 /** The tools over the model, after the Part Studio toolbar of Onshape. What is not built names its issue. */
 import { useState } from "react";
-import { CURVES, SURFACES, TOOLS } from "./construct";
 import type { Tool } from "./Modify";
-import { SHAPE_NAMES, type ShapeTool } from "./Shapes";
 
 const glyph = (d: string) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -18,45 +16,31 @@ const TODO: ([string, string, string[]] | null)[] = [
   ["M3 13c0-6 4-10 10-10M3 13h.01M13 3h.01", "0033", ["Sweep", "Loft"]],
   ["M3 5l5-2 5 2-5 2zM3 8l5 2 5-2", "0034", ["Thicken", "Enclose", "Rib"]],
   null,
+  ["M3 3v5a5 5 0 0 0 5 5h5", "0035", ["Face blend"]],
+  ["M3 3h10v10H3zM6 6h4v7H6z", "0036", ["Draft"]],
+  ["M8 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4", "0037", ["Hole with types", "External thread"]],
+  null,
+  ["M2 6h3v4H2zM6.5 6h3v4h-3zM11 6h3v4h-3z", "0038", ["Linear pattern", "Circular pattern", "Curve pattern", "Mirror"]],
+  ["M6 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M10 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8", "0039", ["Boolean", "Split", "Transform", "Delete part"]],
+  null,
+  ["M2 11l4-7h8l-4 7z", "0040", ["Plane", "Mate connector"]],
+  ["M3 10h10M8 10V3M5 6l3-3 3 3", "0041", ["Move face", "Delete face", "Replace face", "Modify fillet"]],
+  ["M2 10c4-6 8 4 12-2", "0042", ["Offset surface", "Boundary surface", "Fill", "Ruled surface", "Constrained surface", "Move boundary", "Mutual trim"]],
+  ["M2 12C3 2 13 14 14 4", "0043", ["Helix", "3D fit spline", "Projected curve", "Bridging curve", "Composite curve", "Intersection curve", "Trim curve", "Isocline", "Offset curve", "Isoparametric curve", "Edit curve", "Routing curve"]],
+  ["M3 4l5 8M8 4L3 12M10 6h4M10 10h4", "0044", ["Variable", "Derived", "Composite part"]],
   ["M2 4h8l4 4v4M2 4v8h12", "0045", ["Sheet metal", "Frames"]],
 ];
 
-const MENUS: [string, string, readonly string[]][] = [
-  ["Surface tools", "M2 10c4-6 8 4 12-2", SURFACES],
-  ["Curve tools", "M2 12C3 2 13 14 14 4", CURVES],
+const MODIFY: [Tool, string, string][] = [
+  ["fillet", "Fillet (Shift+F)", "M3 3v5a5 5 0 0 0 5 5h5"],
+  ["chamfer", "Chamfer", "M3 3v6l4 4h6"],
+  ["shell", "Shell", "M3 3h10v10H3zM6 3v7h4V3"],
+  ["hole", "Hole", "M8 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4"],
 ];
 
-/** The modeling tools in their groups: the tool, its title and icon. */
-const MODIFY: [Tool, string, string][][] = [
-  [
-    ["fillet", "Fillet (Shift+F)", "M3 3v5a5 5 0 0 0 5 5h5"],
-    ["chamfer", "Chamfer", "M3 3v6l4 4h6"],
-    ["blend", "Face blend", "M3 2v7a4 4 0 0 0 4 4h7M3 2h2M14 13v-2"],
-  ],
-  [["shell", "Shell", "M3 3h10v10H3zM6 3v7h4V3"]],
-  [["draft", "Draft", "M3 14h10L11 3H5zM8 3v11"]],
-  [
-    ["hole", "Hole", "M8 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4"],
-    ["thread", "External thread", "M5 2h6v12H5zM5 5l6 2M5 8l6 2M5 11l6 2"],
-  ],
-  [
-    ["move", "Move face", "M3 13h10M8 10V2M5.5 4.5L8 2l2.5 2.5"],
-    ["del", "Delete face", "M4 4l8 8M12 4l-8 8"],
-    ["replace", "Replace face", "M2 11h6M8 5h6M5 9V3M3 5l2-2 2 2"],
-    ["modfil", "Modify fillet", "M3 14V8a5 5 0 0 1 5-5h6M9 11h5"],
-  ],
-];
+type Props = { onSketch: () => void; onExtrude: () => void; onModify: (tool: Tool) => void; placing: boolean; extruding: boolean; modifying?: Tool };
 
-const SHAPES: [string, ShapeTool[]][] = [
-  ["M2 6h3v4H2zM6.5 6h3v4h-3zM11 6h3v4h-3z", ["linear", "circular", "curve", "mirror"]],
-  ["M6 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M10 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8", ["boolean", "split", "transform", "delete"]],
-  ["M2 11l4-7h8l-4 7z", ["plane", "mate"]],
-  ["M3 4l5 8M8 4L3 12M10 6h4M10 10h4", ["variable", "derived", "composite"]],
-];
-
-type Props = { onShape: (tool: ShapeTool) => void; shape?: ShapeTool; onSketch: () => void; onExtrude: () => void; onModify: (tool: Tool) => void; onConstruct: (tool: string) => void; constructing?: string; placing: boolean; extruding: boolean; modifying?: Tool };
-
-export function DesignTools({ onShape, shape, onSketch, onExtrude, onModify, onConstruct, constructing, placing, extruding, modifying }: Props) {
+export function DesignTools({ onSketch, onExtrude, onModify, placing, extruding, modifying }: Props) {
   const [open, setOpen] = useState<number>();
   const [note, setNote] = useState("");
   const todo = (name: string, issue: string) => {
@@ -71,51 +55,8 @@ export function DesignTools({ onShape, shape, onSketch, onExtrude, onModify, onC
       <span className="sep" />
       <div className="tool"><button title="Extrude (Shift+E)" aria-label="Extrude" aria-pressed={extruding} onClick={onExtrude}>{glyph(EXTRUDE)}</button></div>
       <span className="sep" />
-      {MODIFY.map((group, i) => {
-        // The one in use stands for its group.
-        const [tool, title, icon] = group.find((t) => t[0] === modifying) ?? group[0];
-        const key = TODO.length + i;
-        return (
-          <div className="tool" key={tool} onMouseLeave={() => setOpen(undefined)}>
-            <button title={title} aria-label={title.split(" (")[0]} aria-pressed={modifying === tool} onClick={() => onModify(tool)}>{glyph(icon)}</button>
-            {group.length > 1 && <button className="more" aria-label={`More ${group[0][1].split(" (")[0]} tools`} aria-expanded={open === key} onClick={() => setOpen(open === key ? undefined : key)}>▾</button>}
-            {open === key && (
-              <div className="menu" role="menu">
-                {group.map(([other, name, path]) => (
-                  <button role="menuitem" key={other} onClick={() => (setOpen(undefined), onModify(other))}>{glyph(path)}<span className="grow">{name}</span></button>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })}
-      <span className="sep" />
-      {SHAPES.map(([icon, tools], i) => {
-        const at = 100 + i;
-        const current = shape && tools.includes(shape) ? shape : tools[0];
-        return (
-          <div key={at} className="tool" onMouseLeave={() => setOpen(undefined)}>
-            <button title={SHAPE_NAMES[current]} aria-label={SHAPE_NAMES[current]} aria-pressed={shape === current} onClick={() => onShape(current)}>{glyph(icon)}</button>
-            <button className="more" aria-label={`More ${SHAPE_NAMES[tools[0]]} tools`} aria-expanded={open === at} onClick={() => setOpen(open === at ? undefined : at)}>▾</button>
-            {open === at && (
-              <div className="menu" role="menu">
-                {tools.map((tool) => <button role="menuitem" key={tool} onClick={() => (setOpen(undefined), onShape(tool))}>{SHAPE_NAMES[tool]}</button>)}
-              </div>
-            )}
-          </div>
-        );
-      })}
-      {MENUS.map(([label, icon, tools], i) => (
-        <div key={label} className="tool" onMouseLeave={() => setOpen(undefined)}>
-          <button title={label} aria-label={label} aria-expanded={open === -1 - i} aria-pressed={!!constructing && tools.includes(constructing)} onClick={() => setOpen(open === -1 - i ? undefined : -1 - i)}>{glyph(icon)} ▾</button>
-          {open === -1 - i && (
-            <div className="menu" role="menu">
-              {tools.map((tool) => (
-                <button role="menuitem" key={tool} onClick={() => (setOpen(undefined), onConstruct(tool))}><span className="grow">{TOOLS[tool].name}</span></button>
-              ))}
-            </div>
-          )}
-        </div>
+      {MODIFY.map(([tool, title, icon]) => (
+        <div className="tool" key={tool}><button title={title} aria-label={title.split(" ")[0]} aria-pressed={modifying === tool} onClick={() => onModify(tool)}>{glyph(icon)}</button></div>
       ))}
       {TODO.map((group, i) => {
         if (!group) return <span key={i} className="sep" />;

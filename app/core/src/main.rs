@@ -11,10 +11,9 @@ use tierra_cad::command::Command;
 use tierra_cad::filament::Spool;
 use tierra_cad::github::Account;
 use tierra_cad::issues::{Board, Draft, Edit, Filed, Issues};
-use tierra_cad::model::{Document, Feature, MATERIALS, View};
+use tierra_cad::model::{Document, MATERIALS, View};
 use tierra_cad::printer::{Control, Printer, Status, Toolpath};
 use tierra_cad::project::{Card, Details, Format, Happening, Home, Place, Preview, Scripted, Snapshot};
-use tierra_cad::repo::Tag;
 use tierra_cad::script::{Call, Event, Menus, Motion, Sources, Views};
 use tierra_cad::settings::{Settings, Stored};
 use tierra_cad::steps::Area;
@@ -86,16 +85,6 @@ fn run(app: State<App>, id: String, seen: String, command: Command) -> Reply<Sna
 #[tauri::command(async)]
 fn try_out(app: State<App>, id: String, command: Command) -> Reply<Preview> {
     app.with(|h| h.try_out(&id, command))
-}
-
-#[tauri::command(async)]
-fn derived(app: State<App>, id: String, part: String, hash: Option<String>) -> Reply<Feature> {
-    app.with(|h| h.derived(&id, &part, hash.as_deref()))
-}
-
-#[tauri::command(async)]
-fn sources(app: State<App>, id: String) -> Reply<(Document, Vec<Tag>)> {
-    app.with(|h| h.sources(&id))
 }
 
 #[tauri::command(async)]
@@ -395,8 +384,6 @@ fn main() {
             run,
             try_out,
             without,
-            derived,
-            sources,
             scripts,
             script_motion,
             script_feature,

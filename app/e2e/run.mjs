@@ -187,43 +187,26 @@ try {
   await field("Depth", "14");
   await click("button.primary", "Accept");
   await text("Mass, solid");
-  // Two points on the plate, and one Hole at both.
-  await click('[aria-label="Design tools"] button', "Sketch");
-  await click(".side.right button", "Top plane");
-  await click('[aria-label="Point"]');
-  for (const x of [-25, 25]) await drag(at(x), at(x));
-  await click("button", "Finish sketch");
-  await text("Add Sketch 2");
-  await click(".side .item button", "Part 1");
-  await click('[aria-label="Design tools"] [aria-label="Hole"]');
-  await click(".side .item button", "Sketch 2");
-  await field("Diameter", "15.2");
-  await field("Print allowance", "0");
-  await click("button.primary", "Accept");
-  await gone("Cancel");
+  for (const x of ["-25", "25"]) {
+    await click('[aria-label="Design tools"] [aria-label="Hole"]');
+    await field("Diameter", "15.2");
+    await field("Center X", x);
+    await click("button.primary", "Accept");
+    await gone("Cancel");
+  }
   // 14 * (90 * 40 - 2 * pi * 7.6^2)
   await text((14 * (3600 - 2 * Math.PI * 57.76)).toLocaleString("en-US", { maximumFractionDigits: 3 }));
-  same(project().parts[0].features.length, 2, "a drawn plate with two holes has the volume worked out by hand");
+  same(project().parts[0].features.length, 3, "a drawn plate with two holes has the volume worked out by hand");
   await click('[aria-label="Design tools"] [aria-label="Fillet"]');
   await click(".side.right select");
   await js("const s = document.querySelector('.side.right select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'vertical'); s.dispatchEvent(new Event('change', { bubbles: true }))");
   await field("Radius", "50");
   await text("the fillet does not fit on these edges");
-  same(project().parts[0].features.length, 2, "a fillet that does not fit is refused");
+  same(project().parts[0].features.length, 3, "a fillet that does not fit is refused");
   await click(".side.right button", "Cancel");
   await field("Name", "Z carriage");
   await text("Rename Part 1 to Z carriage");
   await shot("design");
-  // A round face picked in the view: the inside of a hole, which Delete face can close.
-  await click('[aria-label="Design tools"] [aria-label="More Move face tools"]');
-  await click(".toolbar .menu button", "Delete face");
-  const hole = await js("const b = document.querySelector('.view .canvas').getBoundingClientRect(); return [b.x + b.width * 0.647, b.y + b.height * 0.355].map(Math.round)");
-  await drag(hole, hole);
-  await text("Face 1");
-  await until("the preview", () => js("return [...document.querySelectorAll('.side.right button.primary')].some((b) => !b.disabled)"));
-  await shot("delete-face");
-  await click(".side.right button", "Cancel");
-  console.log("ok: a round face is picked and Delete face closes the hole");
 
   // Coming back from a sketch with every part hidden still shows the scene.
   await click('[aria-label="Hide Z carriage"]');
@@ -433,59 +416,6 @@ try {
   await text("1 edge");
   await until("the fillet", () => git("log", "-1", "--format=%s") === "Add a fillet to Wide carriage");
   same(project().parts[0].features.at(-1).points?.length, 1, "a picked edge is filleted");
-  // A mirrored copy as a part of its own, then deleted again.
-  const parts = project().parts.length;
-  await click('[aria-label="More Linear pattern tools"]');
-  await click('[aria-label="Design tools"] .menu button', "Mirror");
-  await click(".side.right .seg button", "New parts");
-  await until("the preview", () => js("return [...document.querySelectorAll('.side.right button.primary')].some((b) => !b.disabled)"));
-  await shot("mirror");
-  await click("button.primary", "Accept");
-  await until("the mirror", () => git("log", "-1", "--format=%s") === "Mirror Wide carriage");
-  same([project().parts.length, project().parts.at(-1).features[0].kind], [parts + 1, "copy"], "a mirrored part is added and follows its source");
-  await click(".side .item button", "Wide carriage 2");
-  await click('[aria-label="More Boolean tools"]');
-  await click('[aria-label="Design tools"] .menu button', "Delete part");
-  await click("button.primary", "Accept");
-  await until("the delete", () => git("log", "-1", "--format=%s") === "Delete Wide carriage 2");
-  same(project().parts.length, parts, "the part is gone");
-  console.log("ok: Delete part removes it");
-  // The commit is made before the window hears of it: wait for both.
-  const done = async (message) => {
-    await until(message, () => git("log", "-1", "--format=%s") === message);
-    await text(message);
-  };
-  await text("Delete Wide carriage 2");
-  const tool = async (group, name) => {
-    await click(`[aria-label="More ${group} tools"]`);
-    await click('[aria-label="Design tools"] .menu button', name);
-  };
-  const accept = async (message) => {
-    await until("the preview", () => js("return [...document.querySelectorAll('.side.right button.primary')].some((b) => !b.disabled)"));
-    await click("button.primary", "Accept");
-    await done(message);
-  };
-  await tool("Plane", "Plane");
-  await shot("plane");
-  await accept("Add Plane 1");
-  same(project().references[0].frame.origin, [0, 0, 20], "a plane stands off another one");
-  await click('[aria-label="Delete Plane 1"]');
-  await done("Delete Plane 1");
-  await tool("Variable", "Composite part");
-  await click(".side.right .check", "Spacer 1");
-  await shot("composite");
-  await accept("Add Composite 1");
-  await click('[aria-label="Delete Composite 1"]');
-  await done("Delete Composite 1");
-  await tool("Variable", "Derived");
-  await js("window.pick = (i, text) => { const s = document.querySelectorAll('.side.right select')[i]; const value = [...s.options].find((o) => o.text === text).value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, value); s.dispatchEvent(new Event('change', { bubbles: true })); }");
-  await until("the projects", () => js("return [...document.querySelectorAll('.side.right option')].some((o) => o.text === 'Z axis')"));
-  await js("window.pick(0, 'Z axis')");
-  await until("its parts", () => js("return document.querySelectorAll('.side.right select').length === 3"));
-  await js("window.pick(2, 'Spacer 1')");
-  await shot("derived");
-  await accept("Add Spacer 1");
-  same(project().parts.at(-1).features[0].kind, "derived", "a part is derived from a project");
   same(git("status", "--porcelain"), "", "the repo is clean at the end");
   await click(".titlebar .dropdown button", "Z axis");
   await shot("project-menu");
@@ -677,21 +607,6 @@ try {
   await keys("\uE00C");
   await until("the menu to close", () => js("return !document.querySelector('.menu.context')"));
   console.log("ok: the 3D view has a menu");
-
-  await click('[aria-label="Design tools"] [aria-label="Curve tools"]');
-  await click(".menu button", "Helix");
-  await click("button.primary", "Accept");
-  await find(".side .item", "Helix 1");
-  await click('[aria-label="Design tools"] [aria-label="Surface tools"]');
-  await click(".menu button", "Offset surface");
-  await click(".side .item button", "Wide carriage");
-  await find(".picks .item", "Wide carriage");
-  await shot("surface-pick");
-  await click("button.primary", "Accept");
-  await find(".side .item", "Offset surface 1");
-  same(project().bodies.map((b) => b.tool), ["helix", "offsetSurface"], "curves and surfaces are saved");
-  await shot("bodies");
-  console.log("ok: a helix and an offset surface");
 
   console.log("all passed");
 } catch (e) {
