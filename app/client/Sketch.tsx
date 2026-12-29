@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Extrude, type Shape, type Value, type Variables } from "./api";
 import { icons } from "./icons";
-import { Choice, Field } from "./ui";
+import { Choice, Diameter, Length } from "./ui";
+import { useUnits } from "./units";
 
 type Box = { x: number; y: number; w: number; h: number; r: number };
 type Tool = "rect" | "circle";
@@ -41,6 +42,7 @@ type Props = {
 };
 
 export function Sketch({ title, start, variables, outline, canCut, onDone, onCancel }: Props) {
+  const u = useUnits();
   const [sketch, setSketch] = useState(start);
   const [tool, setTool] = useState<Tool>("rect");
   const [inside, setInside] = useState(false);
@@ -72,14 +74,15 @@ export function Sketch({ title, start, variables, outline, canCut, onDone, onCan
 
   const at = (e: React.PointerEvent): [number, number] => {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse());
-    return [Math.round(p.x), Math.round(-p.y)];
+    const snap = (n: number) => Math.round(Math.round(n / u.snap) * u.snap * 1e4) / 1e4;
+    return [snap(p.x), snap(-p.y)];
   };
   const drawn = (): Shape | undefined => {
     if (!drag) return;
     const [x1, y1, x2, y2] = drag;
     const text = (n: number) => String(n);
     if (tool === "circle") {
-      const d = Math.round(Math.hypot(x2 - x1, y2 - y1) * 2);
+      const d = Math.round((Math.hypot(x2 - x1, y2 - y1) * 2) / u.snap) * u.snap;
       return d ? { kind: "circle", x: text(x1), y: text(y1), d: text(d), inside } : undefined;
     }
     const [w, h] = [Math.abs(x2 - x1), Math.abs(y2 - y1)];
@@ -90,7 +93,7 @@ export function Sketch({ title, start, variables, outline, canCut, onDone, onCan
     kind === "rect"
       ? <rect key={key} className={className} x={b.x - b.w / 2} y={-b.y - b.h / 2} width={b.w} height={b.h} rx={Math.max(0, b.r)} />
       : <circle key={key} className={className} cx={b.x} cy={-b.y} r={b.w / 2} />;
-  const grid = reach > 300 ? 100 : 10;
+  const grid = u.grid(reach);
 
   return (
     <>
@@ -126,14 +129,14 @@ export function Sketch({ title, start, variables, outline, canCut, onDone, onCan
           <label className="check"><input type="checkbox" checked={inside} onChange={(e) => setInside(e.target.checked)} />Cutout</label>
         </div>
         <div className="over bottom">
-          {ghost ? (ghost.kind === "rect" ? `${ghost.w} × ${ghost.h} mm` : `⌀ ${ghost.d} mm`) : "Drag to draw. It snaps to 1 mm, and you can type exact sizes on the right."}
+          {ghost ? (ghost.kind === "rect" ? u.size([+ghost.w, +ghost.h]) : u.round(ghost.d)) : `Drag to draw. It snaps to ${u.snapName}, and you can type exact sizes on the right.`}
         </div>
       </div>
       <aside className="side right card">
         <h2>{title}</h2>
         {canCut && <Choice label="Does" value={sketch.cut ? "cut" : "add"} options={[["add", "Add material"], ["cut", "Cut away"]]} onChange={(v) => set({ cut: v === "cut" })} />}
-        <Field label="Depth" unit="mm" value={sketch.depth} onCommit={(depth) => set({ depth })} />
-        <Field label="Starts at height" unit="mm" value={sketch.from} onCommit={(from) => set({ from })} />
+        <Length label="Depth" value={sketch.depth} onCommit={(depth) => set({ depth })} />
+        <Length label="Starts at height" value={sketch.from} onCommit={(from) => set({ from })} />
         {sketch.shapes.map((s, i) => (
           <fieldset key={i}>
             <div className="row">
@@ -142,15 +145,15 @@ export function Sketch({ title, start, variables, outline, canCut, onDone, onCan
             </div>
             {s.kind === "rect" ? (
               <>
-                <Field label="Width" unit="mm" value={s.w} onCommit={(w) => setShape(i, { w })} />
-                <Field label="Height" unit="mm" value={s.h} onCommit={(h) => setShape(i, { h })} />
-                <Field label="Corner radius" unit="mm" value={s.r} onCommit={(r) => setShape(i, { r })} />
+                <Length label="Width" value={s.w} onCommit={(w) => setShape(i, { w })} />
+                <Length label="Height" value={s.h} onCommit={(h) => setShape(i, { h })} />
+                <Length label="Corner radius" value={s.r} onCommit={(r) => setShape(i, { r })} />
               </>
             ) : (
-              <Field label="Diameter" unit="mm" value={s.d} onCommit={(d) => setShape(i, { d })} />
+              <Diameter value={s.d} onCommit={(d) => setShape(i, { d })} />
             )}
-            <Field label="Center X" unit="mm" value={s.x} onCommit={(x) => setShape(i, { x })} />
-            <Field label="Center Y" unit="mm" value={s.y} onCommit={(y) => setShape(i, { y })} />
+            <Length label="Center X" value={s.x} onCommit={(x) => setShape(i, { x })} />
+            <Length label="Center Y" value={s.y} onCommit={(y) => setShape(i, { y })} />
             <label className="check"><input type="checkbox" checked={s.inside} onChange={(e) => setShape(i, { inside: e.target.checked })} />Cutout</label>
             {typeof boxes[i] === "string" && <p className="bad">{boxes[i]}</p>}
           </fieldset>

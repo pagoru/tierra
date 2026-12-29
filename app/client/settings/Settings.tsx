@@ -4,6 +4,7 @@ import { api } from "../api";
 import { icons } from "../icons";
 import { definition, keys, pages, type Key } from "./schema";
 import { reload, update, useSettings, type State } from "./store";
+import { UnitSystem } from "./UnitSystem";
 import { UpdatePanel } from "./UpdatePanel";
 
 export function Settings({ start, onClose }: { start?: string; onClose: () => void }) {
@@ -62,6 +63,7 @@ export function Settings({ start, onClose }: { start?: string; onClose: () => vo
             <section key={id}>
               <h2>{label}</h2>
               {!searching && id === "update" && <UpdatePanel channel={state.used["update.channel"]} />}
+              {!searching && id === "units" && <UnitSystem used={state.used} />}
               <div className="group">
                 {found(id).map((key) => <Row key={key} name={key} state={state} />)}
               </div>

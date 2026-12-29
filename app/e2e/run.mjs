@@ -310,6 +310,27 @@ try {
   await click(".issues button.primary", "Save Issue");
   await text("Saved to the issues branch");
   same(execFileSync("git", ["-C", remote, "ls-tree", "-r", "--name-only", "issues", "open", "closed"], { encoding: "utf8" }).trim(), "closed/0001-roll-back-skips-a-change.md", "a closed issue moves to closed/");
+  await js("document.querySelector('.issues [aria-label=Close]')?.click()");
+  await click("[aria-label=Settings]");
+  await click(".settings nav button", "Units");
+  await js("const s = document.querySelector('.settings select[aria-label=System]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'imperial'); s.dispatchEvent(new Event('change', { bubbles: true }))");
+  await until("inches", () => {
+    try {
+      return JSON.parse(readFileSync(join(settings, "settings.json"), "utf8"))["units.temperature"] === "fahrenheit";
+    } catch {
+      return false;
+    }
+  });
+  await shot("units");
+  await js("document.querySelector('.settings .close').click()");
+  await click("[role=tab]", "Assembly");
+  await click(".item button", "Spacer 2");
+  await field("X", "1/2");
+  await until("half an inch in mm", () => project().parts.some((p) => p.at[0] === "12.7"));
+  await field("X", "20 mm");
+  await until("a typed unit", () => project().parts.some((p) => p.at[0] === "20"));
+  console.log("ok: lengths are typed in the chosen unit and saved in mm");
+  await shot("units-inches");
   console.log("all passed");
 } catch (e) {
   console.error(e);
