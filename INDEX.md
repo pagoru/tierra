@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0056
+Next id: 0057
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -59,3 +59,4 @@ Next id: 0056
 | 0053 | bug | done | p2 | app | crash on closing app |
 | 0054 | feature | done | p2 | app | materials |
 | 0055 | feature | open | p2 | cad | on adding when extruding |
+| 0056 | feature | open | p2 | cad | IDE improvements from brisa |
