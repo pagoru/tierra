@@ -152,16 +152,23 @@ try {
   await click("button", "Cancel");
   const canvas = await find(".view .canvas");
   // The buttons over the canvas are hidden: the one just clicked stays lit.
-  const picture = async () => {
+  const snap = async () => {
     await js("document.querySelectorAll('.view .over').forEach((e) => (e.style.visibility = 'hidden'))");
     await pause(400);
     const png = await on("GET", `/element/${canvas[KEY]}/screenshot`);
     await js("document.querySelectorAll('.view .over').forEach((e) => (e.style.visibility = ''))");
     return png;
   };
+  // A new view takes a moment to draw on a slow machine: wait until two pictures in a row agree.
+  const picture = async () => {
+    let last = await snap();
+    await until("a still view", async () => last === (last = await snap()));
+    return last;
+  };
   const came = await picture();
   await click('.view [aria-label="Isometric view"]');
-  same((await picture()) === came, true, "the view is framed after a sketch with all parts hidden");
+  const framed = await picture();
+  same(framed === came, true, `the view is framed after a sketch with all parts hidden (${came.length} and ${framed.length} bytes)`);
   await click('[aria-label="Show Z carriage"]');
 
   // The view bar, and both buttons turn the view.
