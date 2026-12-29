@@ -13,7 +13,9 @@ export type Hit =
   | { kind: "region"; key: string }
   | { kind: "face"; ref: FaceRef }
   | { kind: "edge"; part: string; at: Point }
-  | { kind: "part"; part: string };
+  /** `at` is where it was hit, on a face that is not flat. */
+  | { kind: "part"; part: string; at?: Point }
+  | { kind: "point"; key: string };
 /** A closed region of a sketch: its outline, then its holes. */
 export type Region = { key: string; loops: Point[][]; on: boolean };
 /** What can be pointed at, and what happens then. */
@@ -24,6 +26,10 @@ export type Picking = {
   /** Whether single edges can be pointed at, and the picked ones, each by the point in its middle. */
   edges?: boolean;
   picked?: EdgeAt[];
+  /** Whether curved faces can be picked. */
+  rounds?: boolean;
+  /** Sketch points that can be picked. */
+  points?: { key: string; at: Point; on: boolean }[];
   /** Point at these parts, not at the ones shown: a preview changes what is shown. */
   base?: Shown[];
   onHit: (hit: Hit | undefined) => void;
@@ -51,14 +57,18 @@ const sameAt = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2]
 export type Lines = { points: [number, number, number][]; on: boolean };
 
 /** `ghost`: only its edges, dashed, for a part that is not in what is shown. */
-export type Shown = { view: View; color: string; on?: boolean; ghost?: boolean };
+export type Shown = { view: View; color: string; on?: boolean; ghost?: boolean; sheet?: boolean };
 export const shownOf = (document: Document, views: View[], hidden?: Set<string>, picked?: string): Shown[] =>
   views.flatMap((view) => {
     const part = document.parts.find((p) => p.id === view.id);
-    return part && view.mesh && !hidden?.has(view.id) ? [{ view, color: part.color, on: view.id === picked }] : [];
+    const body = document.bodies?.find((b) => b.id === view.id);
+    if (!view.mesh || hidden?.has(view.id) || !(part || body)) return [];
+    // Surfaces are blue, curves (which have no triangles) orange.
+    const color = part?.color ?? (view.mesh.triangles.length ? "#6fa8d6" : "#ffa94d");
+    return [{ view, color, on: view.id === picked, sheet: !!body }];
   });
 
-function model({ view, color, on, ghost }: Shown, style: Style = "edges") {
+function model({ view, color, on, ghost, sheet }: Shown, style: Style = "edges") {
   const mesh = view.mesh!;
   const group = new THREE.Group();
   group.name = view.id;
@@ -70,7 +80,7 @@ function model({ view, color, on, ghost }: Shown, style: Style = "edges") {
   faces.setIndex(mesh.triangles);
   const body = new THREE.Mesh(
     faces,
-    new THREE.MeshStandardMaterial({ color, roughness: 0.75, emissive: on ? "#1c6238" : "#000000", polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent: style === "translucent", opacity: style === "translucent" ? 0.45 : 1, depthWrite: style !== "translucent" }),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.75, emissive: on ? "#1c6238" : "#000000", polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent: style === "translucent", opacity: style === "translucent" ? 0.45 : 1, depthWrite: style !== "translucent", side: sheet || view.surface ? THREE.DoubleSide : THREE.FrontSide }),
   );
   body.userData.part = view.id;
   const edges = new THREE.BufferGeometry();
@@ -84,8 +94,9 @@ function model({ view, color, on, ghost }: Shown, style: Style = "edges") {
     return group;
   }
   group.add(body);
-  const ink = on ? "#a8f0c0" : "#101114";
-  if (style !== "shaded" || on) group.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: ink })));
+  const curve = !mesh.triangles.length;
+  const ink = on ? "#a8f0c0" : curve ? color : "#101114";
+  if (style !== "shaded" || on || curve) group.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: ink })));
   else edges.dispose();
   // The edges behind the faces, faintly, over everything.
   if (style === "hidden") group.add(new THREE.LineSegments(edges.clone(), new THREE.LineBasicMaterial({ color: "#808691", depthTest: false, transparent: true, opacity: 0.45 })));
@@ -114,9 +125,10 @@ function stage() {
 function faceAt(mesh: Mesh, ref: FaceRef) {
   const corner = (i: number) => new THREE.Vector3().fromArray(mesh.points, mesh.triangles[i] * 3);
   const at = new THREE.Vector3(...ref.at), normal = new THREE.Vector3(...ref.normal);
+  const round = !normal.lengthSq();
   let best: { d: number; corners: THREE.Vector3[] } | undefined;
   for (const f of mesh.faces) {
-    if (!f.flat || normal.dot(new THREE.Vector3(...f.normal)) < 0.999999 || Math.abs(f.offset - ref.offset) > 1e-3) continue;
+    if (round ? f.flat : !f.flat || normal.dot(new THREE.Vector3(...f.normal)) < 0.999999 || Math.abs(f.offset - ref.offset) > 1e-3) continue;
     const corners = Array.from({ length: f.count * 3 }, (_, i) => corner(f.first * 3 + i));
     let d = Infinity;
     for (let i = 0; i < corners.length; i += 3) {
@@ -124,7 +136,7 @@ function faceAt(mesh: Mesh, ref: FaceRef) {
     }
     if (!best || d < best.d) best = { d, corners };
   }
-  return best?.corners;
+  return best && (!round || best.d < 0.2) ? best.corners : undefined;
 }
 
 const tint = (color: string, opacity: number) =>
@@ -171,6 +183,8 @@ export class Viewport {
   private hovered?: FaceRef;
   private edgesPicked: EdgeAt[] = [];
   private edgeUnder?: EdgeAt;
+  private rounds = false;
+  private points: NonNullable<Picking["points"]> = [];
   private edgesOn = false;
   private planesShown = false;
   onHit?: (hit: Hit | undefined) => void;
@@ -289,6 +303,11 @@ export class Viewport {
     const [plane] = this.planesShown ? ray.intersectObjects(this.choices.children, false) : [];
     const [fill] = ray.intersectObjects(this.fills.children, false);
     const near = Math.min(body?.distance ?? Infinity, plane?.distance ?? Infinity);
+    const dot = this.points.find((p) => {
+      const on = this.project(p.at);
+      return on && Math.hypot(e.clientX - at.left - on[0], e.clientY - at.top - on[1]) < 9;
+    });
+    if (dot) return { kind: "point", key: dot.key };
     const edge = this.edgesOn ? this.edgeNear(e, ray, groups, bodies) : undefined;
     if (edge) return edge;
     // A region lies on its face, so it wins a tie.
@@ -297,11 +316,12 @@ export class Viewport {
     if (!body) return undefined;
     const part: string = body.object.userData.part;
     const mesh = (this.base ?? this.shown).find((s) => s.view.id === part)?.view.mesh;
-    const face = mesh?.faces.find((f) => body.faceIndex! >= f.first && body.faceIndex! < f.first + f.count);
-    if (!face?.flat) return { kind: "part", part };
+    const index = mesh?.faces.findIndex((f) => body.faceIndex! >= f.first && body.faceIndex! < f.first + f.count) ?? -1;
+    const face = mesh?.faces[index];
     const local = body.point.clone().sub(body.object.parent!.position);
     const point = local.toArray().map((v) => Math.round(v * 1e4) / 1e4) as Point;
-    return { kind: "face", ref: { part, normal: face.normal, offset: face.offset, at: point } };
+    if (!face || (!face.flat && !this.rounds)) return { kind: "part", part, at: point };
+    return { kind: "face", ref: { part, normal: face.normal, offset: face.offset, at: point, face: index } };
   }
 
   /** The edge within a few pixels of the pointer, unless the model hides it. */
@@ -337,7 +357,7 @@ export class Viewport {
     })?.hit;
   }
 
-  /** Shades the picked faces and the one under the pointer. */
+  /** Shades the picked faces and the one under the pointer, and draws the points to pick. */
   private mark() {
     dispose(this.marked);
     this.marked.clear();
@@ -363,6 +383,14 @@ export class Viewport {
       line.renderOrder = 2;
       this.marked.add(line);
     };
+    for (const p of this.points) {
+      const dot = new THREE.Points(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...p.at)]),
+        new THREE.PointsMaterial({ color: p.on ? "#ff9d00" : "#6ea0ff", size: (p.on ? 11 : 8) * devicePixelRatio, sizeAttenuation: false, depthTest: false }),
+      );
+      dot.renderOrder = 3;
+      this.marked.add(dot);
+    }
     for (const at of this.edgesPicked) thick(at, "#ff9d00", 4);
     if (this.edgeUnder) thick(this.edgeUnder, "#6ea0ff", 3);
     this.draw();
@@ -380,6 +408,8 @@ export class Viewport {
     for (const s of this.base ?? []) this.under.add(model(s));
     this.selected = picking?.faces ?? [];
     this.edgesOn = !!picking?.edges;
+    this.rounds = !!picking?.rounds;
+    this.points = picking?.points ?? [];
     this.edgesPicked = picking?.picked ?? [];
     if (!this.edgesOn) this.edgeUnder = undefined;
     this.mark();

@@ -29,6 +29,8 @@ fn has_new_names(headers: &Path) -> bool {
 fn main() {
     let headers = headers();
     println!("cargo:rerun-if-changed=occ/occ.cpp");
+    println!("cargo:rerun-if-changed=occ/geo.inc");
+    println!("cargo:rerun-if-changed=occ/fab.inc");
     if let Ok(root) = std::env::var("OCCT_ROOT") {
         println!("cargo:rustc-link-search=native={root}/lib");
     }

@@ -1,0 +1,25 @@
+# What app/slicer/build.sh needs on Ubuntu 24.04, on top of app/apt.txt.
+cmake
+libboost-all-dev
+libtbb-dev
+libcgal-dev
+libeigen3-dev
+libopenvdb-dev
+libimath-dev
+libnlopt-dev
+libnlopt-cxx-dev
+libcereal-dev
+libcurl4-openssl-dev
+libexpat1-dev
+libpng-dev
+libglew-dev
+libgl-dev
+libqhull-dev
+libjpeg-dev
+nlohmann-json3-dev
+libnanosvg-dev
+libz3-dev
+libgmp-dev
+libmpfr-dev
+zlib1g-dev
+libdbus-1-dev

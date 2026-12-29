@@ -1,11 +1,16 @@
 //! Every change to a project. The window sends these, and scripts will use the same ones.
 
-use crate::model::{Copied, Document, FORMAT, Feature, Op, Part, Profile, density};
+use crate::body::{self, Body};
+use crate::make::Until;
+use crate::model::{Body as Tooled, Built, Combine, Composite, Copied, Document, FORMAT, Failure, Feature, Op, Part, density};
+use crate::place::{Layout, Move, PlaneRef};
+use crate::reference::{Definition, Reference, follow, used};
 use crate::sketch::Sketch;
 use crate::steps::Area;
 use crate::value::{eval, is_name};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
+use std::collections::HashMap;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "do")]
@@ -66,21 +71,67 @@ pub enum Command {
         part: String,
         index: usize,
     },
-    /// One extrude: a new part, or a step of each part in `scope`. Adding to several merges them.
-    Extrude {
-        profiles: Vec<Profile>,
-        op: Op,
+    /// A feature that makes a shape from picks: a new part, or a step of each part in `scope`. Adding
+    /// to several merges them.
+    Make {
+        feature: Box<Feature>,
         #[serde(default)]
         scope: Vec<String>,
-        depth: String,
-        #[serde(default)]
-        reverse: bool,
-        #[serde(default)]
-        through: bool,
-        /// What the part is called, and made of, when `op` is `new`.
+        /// What the part is called, and made of, when the feature's `op` is `new`.
         name: String,
         material: String,
         color: String,
+    },
+    /// Repeats the steps at `of` of one part, or whole parts: joined to them, or as parts of their own.
+    Pattern {
+        parts: Vec<String>,
+        #[serde(default)]
+        of: Vec<usize>,
+        layout: Layout,
+        #[serde(default)]
+        separate: bool,
+    },
+    Transform {
+        parts: Vec<String>,
+        by: Move,
+        /// Leaves the parts and moves copies of them.
+        #[serde(default)]
+        copy: bool,
+    },
+    /// A union or an intersection becomes the first tool. A subtraction takes the tools out of each target.
+    Boolean {
+        op: Combine,
+        tools: Vec<String>,
+        #[serde(default)]
+        targets: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        clearance: Option<String>,
+        #[serde(default)]
+        keep: bool,
+    },
+    /// None for `keep` leaves both sides, the one behind the plane as a new part.
+    Split {
+        parts: Vec<String>,
+        plane: PlaneRef,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keep: Option<Keep>,
+    },
+    DeleteParts {
+        parts: Vec<String>,
+    },
+    /// A plane or a mate connector. With an empty id it is new.
+    SetReference {
+        reference: Reference,
+    },
+    RemoveReference {
+        reference: String,
+    },
+    /// Several parts as one. With an empty id it is new.
+    SetComposite {
+        composite: Composite,
+    },
+    RemoveComposite {
+        composite: String,
     },
     /// An empty name gives the kind back.
     RenameFeature {
@@ -108,6 +159,16 @@ pub enum Command {
     RemoveSketch {
         sketch: String,
     },
+    AddBody {
+        body: Body,
+    },
+    /// The body with the same id takes its place.
+    SetBody {
+        body: Body,
+    },
+    RemoveBody {
+        body: String,
+    },
     SetVariable {
         name: String,
         value: String,
@@ -120,6 +181,13 @@ pub enum Command {
         name: String,
         to: String,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Keep {
+    Front,
+    Back,
 }
 
 impl Command {
@@ -167,12 +235,35 @@ impl Document {
 
     /// Changes the document and says what changed, for the commit. On an error nothing has changed.
     pub fn run(&mut self, command: Command) -> Result<String, String> {
+        self.run_with(command, &mut HashMap::new())
+    }
+
+    /// Like `run`, with the solids of the parts from before, by id, so that trying whether a change
+    /// works only builds what it touches.
+    pub fn run_with(&mut self, command: Command, built: &mut HashMap<String, Built>) -> Result<String, String> {
         let mut next = self.clone();
-        let message = next.change(command)?;
+        let message = next.change(command, built)?;
+        next.follow()?;
+        // A composite cannot hold a part that is gone.
+        for c in &mut next.composites {
+            c.parts.retain(|id| next.parts.iter().any(|p| p.id == *id));
+        }
+        next.composites.retain(|c| !c.parts.is_empty());
         // Older versions of Tierra would build these wrong, so they are told that it is newer.
         let new = |f: &Feature| matches!(f, Feature::ProfileExtrude { .. } | Feature::Join { .. });
-        // Unsuppressing everything lets older versions open it again.
-        if next.format == FORMAT {
+        let newer = |f: &Feature| {
+            matches!(
+                f,
+                Feature::Pattern { .. }
+                    | Feature::Transform { .. }
+                    | Feature::Copy { .. }
+                    | Feature::Boolean { .. }
+                    | Feature::Split { .. }
+                    | Feature::Derived { .. }
+            )
+        };
+        // Unsuppressing everything, or deleting what is new, lets older versions open it again.
+        if next.format >= 4 {
             next.format = 1;
         }
         if next.sketches.iter().any(|s| s.on.is_some()) || next.parts.iter().any(|p| p.features.iter().any(new)) {
@@ -182,13 +273,28 @@ impl Document {
             next.format = next.format.max(3);
         }
         if next.parts.iter().any(|p| !p.suppressed.is_empty()) {
+            next.format = next.format.max(4);
+        }
+        if !next.bodies.is_empty() {
+            next.format = next.format.max(5);
+        }
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::finishing)) {
+            next.format = next.format.max(6);
+        }
+        if !next.references.is_empty() || !next.composites.is_empty() || next.parts.iter().any(|p| p.features.iter().any(newer)) {
+            next.format = next.format.max(7);
+        }
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::fabrication)) {
+            next.format = next.format.max(8);
+        }
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::newest)) {
             next.format = FORMAT;
         }
         *self = next;
         Ok(message)
     }
 
-    fn change(&mut self, command: Command) -> Result<String, String> {
+    fn change(&mut self, command: Command, cache: &mut HashMap<String, Built>) -> Result<String, String> {
         let gone = "that feature is no longer in the part";
         let lost = "that copy is no longer in the assembly";
         Ok(match command {
@@ -217,7 +323,7 @@ impl Document {
                     names: Default::default(),
                     suppressed: Default::default(),
                 };
-                self.check(&part)?;
+                self.check(&part, cache)?;
                 self.parts.push(part);
                 message
             }
@@ -284,16 +390,15 @@ impl Document {
                 p.features.push(feature);
                 let p = p.clone();
                 // A new feature has to work. One that stops working later stays, and shows its error.
-                self.check(&p)?;
-                format!("Add a {label} to {}", p.name).replace("a extrude", "an extrude")
+                self.check(&p, cache)?;
+                format!("Add a {label} to {}", p.name).replace("a extrude", "an extrude").replace("a enclose", "an enclose")
             }
             Command::SetFeature { part, index, feature } => {
                 let p = self.part(&part)?;
                 *p.features.get_mut(index).ok_or(gone)? = feature;
                 let message = format!("Change the {} of {}", p.features[index].label().to_lowercase(), p.name);
                 let p = p.clone();
-                let built = p.build(&*self);
-                match built.failure {
+                match self.failure(&p, cache) {
                     Some(f) if f.feature == Some(index) => return Err(f.why),
                     _ => message,
                 }
@@ -306,20 +411,27 @@ impl Document {
                 if index >= p.features.len() {
                     return Err(gone.into());
                 }
+                if p.features.iter().any(|f| matches!(f, Feature::Pattern { of, .. } if of.contains(&index))) {
+                    return Err("a pattern repeats it: delete the pattern first".into());
+                }
                 let label = p.features.remove(index).label().to_lowercase();
+                for f in &mut p.features {
+                    if let Feature::Pattern { of, .. } = f {
+                        of.iter_mut().filter(|i| **i > index).for_each(|i| *i -= 1);
+                    }
+                }
                 // The features after it move up, and take their names and state along.
                 let up = |i: usize| if i > index { i - 1 } else { i };
                 p.names = std::mem::take(&mut p.names).into_iter().filter(|n| n.0 != index).map(|(i, n)| (up(i), n)).collect();
                 p.suppressed = std::mem::take(&mut p.suppressed).into_iter().filter(|i| *i != index).map(up).collect();
                 format!("Delete the {label} of {}", p.name)
             }
-            Command::Extrude { profiles, op, scope, depth, reverse, through, name, material, color: c } => {
-                if profiles.is_empty() {
-                    return Err("pick a region or a face".into());
-                }
-                let feature = Feature::ProfileExtrude { profiles, op, depth, reverse, through };
+            Command::Make { mut feature, scope, name, material, color: c } => {
+                let op = feature.op().ok_or("that feature does not make a shape")?;
+                self.fill_next(&mut feature);
+                let feature = *feature;
                 if op == Op::New {
-                    return self.change(Command::AddPart { name, material, color: c, feature });
+                    return self.change(Command::AddPart { name, material, color: c, feature }, cache);
                 }
                 let mut targets = Vec::new();
                 for p in &self.parts {
@@ -348,15 +460,198 @@ impl Document {
                 let mut names = Vec::new();
                 for id in &targets {
                     let p = self.part(id)?.clone();
-                    self.check(&p)?;
+                    self.check(&p, cache)?;
                     names.push(p.name);
                 }
-                let what = match op {
-                    Op::Remove => "Cut",
-                    Op::Intersect => "Intersect",
-                    _ => "Extrude",
-                };
+                let what = feature.label();
                 format!("{what} {}", names.join(", "))
+            }
+            Command::Pattern { parts, of, layout, separate } => {
+                let names = self.names(&parts)?;
+                let what = if matches!(layout, Layout::Mirror { .. }) { "Mirror" } else { "Pattern" };
+                if !of.is_empty() && parts.len() != 1 {
+                    return Err("pick the steps of one part".into());
+                }
+                for id in &parts {
+                    if separate && of.is_empty() {
+                        for moves in layout.instances(&self.sketches, &self.variables)? {
+                            let source = self.part(id)?.clone();
+                            self.another(&source, Feature::Copy { part: source.id.clone(), moves }, cache)?;
+                        }
+                    } else {
+                        let p = self.part(id)?;
+                        p.features.push(Feature::Pattern { of: of.clone(), layout: layout.clone() });
+                        let p = p.clone();
+                        self.check(&p, cache)?;
+                    }
+                }
+                format!("{what} {names}")
+            }
+            Command::Transform { parts, by, copy } => {
+                let names = self.names(&parts)?;
+                for id in &parts {
+                    if copy {
+                        let source = self.part(id)?.clone();
+                        self.another(&source, Feature::Copy { part: source.id.clone(), moves: vec![by.clone()] }, cache)?;
+                    } else {
+                        let p = self.part(id)?;
+                        p.features.push(Feature::Transform { by: by.clone() });
+                        let p = p.clone();
+                        self.check(&p, cache)?;
+                    }
+                }
+                format!("{} {names}", if copy { "Copy" } else { "Transform" })
+            }
+            Command::Boolean { op, mut tools, mut targets, clearance, keep } => {
+                if op != Combine::Subtract {
+                    if tools.len() < 2 {
+                        return Err("pick two parts or more".into());
+                    }
+                    targets = vec![tools.remove(0)];
+                }
+                if tools.is_empty() || targets.is_empty() {
+                    return Err("pick the tools and the targets".into());
+                }
+                if tools.iter().any(|t| targets.contains(t)) {
+                    return Err("a part cannot be its own tool".into());
+                }
+                let names = self.names(&targets)?;
+                let mut bodies = Vec::new();
+                for id in &tools {
+                    let p = self.part(id)?.clone();
+                    let mut features = Vec::new();
+                    if !keep {
+                        // Suppressed steps are not built, so they are not taken along.
+                        if p.features.iter().any(|f| matches!(f, Feature::Pattern { of, .. } if !of.is_empty()))
+                            && !p.suppressed.is_empty()
+                        {
+                            return Err(format!("unsuppress the steps of {} first", p.name));
+                        }
+                        features =
+                            p.features.iter().enumerate().filter(|f| !p.suppressed.contains(&f.0)).map(|f| f.1.clone()).collect();
+                    }
+                    bodies.push(Tooled { part: p.id, at: p.at, features });
+                }
+                for id in &targets {
+                    let p = self.part(id)?;
+                    p.features.push(Feature::Boolean { op, tools: bodies.clone(), clearance: clearance.clone() });
+                }
+                if !keep {
+                    for id in &tools {
+                        self.free(id)?;
+                        self.parts.retain(|p| p.id != *id);
+                        self.copies.retain(|c| c.of != *id);
+                    }
+                }
+                for id in &targets {
+                    let p = self.part(id)?.clone();
+                    self.check(&p, cache)?;
+                }
+                let what = match op {
+                    Combine::Union => "Join",
+                    Combine::Subtract => "Subtract from",
+                    Combine::Intersect => "Intersect",
+                };
+                format!("{what} {names}")
+            }
+            Command::Split { parts, plane, keep } => {
+                let names = self.names(&parts)?;
+                for id in &parts {
+                    let source = self.part(id)?.clone();
+                    let p = self.part(id)?;
+                    p.features.push(Feature::Split { plane: plane.clone(), back: keep == Some(Keep::Back) });
+                    let p = p.clone();
+                    self.check(&p, cache)?;
+                    if keep.is_none() {
+                        let mut other = source.clone();
+                        other.id = self.next_id();
+                        other.name = self.free_name(&source.name);
+                        other.features.push(Feature::Split { plane: plane.clone(), back: true });
+                        self.check(&other, cache)?;
+                        self.parts.push(other);
+                    }
+                }
+                format!("Split {names}")
+            }
+            Command::DeleteParts { parts } => {
+                let names = self.names(&parts)?;
+                // Those that are pulled from others of the list go first.
+                let mut left = parts.clone();
+                while !left.is_empty() {
+                    let Some(i) = left.iter().position(|id| self.free(id).is_ok()) else {
+                        self.free(&left[0])?;
+                        break;
+                    };
+                    let id = left.remove(i);
+                    self.parts.retain(|p| p.id != id);
+                    self.copies.retain(|c| c.of != id);
+                }
+                format!("Delete {names}")
+            }
+            Command::SetReference { mut reference } => {
+                let old = self.references.iter().position(|r| r.id == reference.id);
+                if !reference.id.is_empty() && old.is_none() {
+                    return Err("that plane is no longer in the project".into());
+                }
+                let what = if reference.by.is_mate() { "Mate connector" } else { "Plane" };
+                if old.is_none() {
+                    let last = self.references.iter().filter_map(|r| r.id.strip_prefix('r')?.parse::<u64>().ok()).max();
+                    let n = last.unwrap_or(0) + 1;
+                    reference.id = format!("r{n}");
+                    reference.name = named(&reference.name).unwrap_or(format!("{what} {n}"));
+                } else {
+                    reference.name = named(&reference.name)?;
+                }
+                // It can only be made from the ones before it.
+                let json = serde_json::to_value(&reference.by).map_err(|e| e.to_string())?;
+                let at = old.unwrap_or(self.references.len());
+                if self.references[at..].iter().any(|r| used(&json, &r.id)) {
+                    return Err("a plane can only use the ones made before it".into());
+                }
+                reference.frame = reference.by.place(&self.variables)?;
+                let message = format!("{} {}", if old.is_some() { "Change" } else { "Add" }, reference.name);
+                match old {
+                    Some(i) => self.references[i] = reference,
+                    None => self.references.push(reference),
+                }
+                message
+            }
+            Command::RemoveReference { reference } => {
+                let i = self.references.iter().position(|r| r.id == reference).ok_or("that plane is no longer in the project")?;
+                let json = serde_json::to_value(&*self).map_err(|e| e.to_string())?;
+                if used(&json, &reference) {
+                    return Err(format!("{} is in use: delete what was made with it first", self.references[i].name));
+                }
+                format!("Delete {}", self.references.remove(i).name)
+            }
+            Command::SetComposite { mut composite } => {
+                let old = self.composites.iter().position(|c| c.id == composite.id);
+                if !composite.id.is_empty() && old.is_none() {
+                    return Err("that composite part is no longer in the project".into());
+                }
+                self.names(&composite.parts)?;
+                if old.is_none() {
+                    let last = self.composites.iter().filter_map(|c| c.id.strip_prefix('k')?.parse::<u64>().ok()).max();
+                    let n = last.unwrap_or(0) + 1;
+                    composite.id = format!("k{n}");
+                    composite.name = named(&composite.name).unwrap_or(format!("Composite {n}"));
+                } else {
+                    composite.name = named(&composite.name)?;
+                }
+                let message = format!("{} {}", if old.is_some() { "Change" } else { "Add" }, composite.name);
+                match old {
+                    Some(i) => self.composites[i] = composite,
+                    None => self.composites.push(composite),
+                }
+                message
+            }
+            Command::RemoveComposite { composite } => {
+                let i = self
+                    .composites
+                    .iter()
+                    .position(|c| c.id == composite)
+                    .ok_or("that composite part is no longer in the project")?;
+                format!("Delete {}", self.composites.remove(i).name)
             }
             Command::RenameFeature { part, index, name } => {
                 let p = self.part(&part)?;
@@ -380,7 +675,7 @@ impl Document {
                 };
                 let p = p.clone();
                 if !on {
-                    self.check(&p)?;
+                    self.check(&p, cache)?;
                 }
                 format!("{} the {kind} of {}", if on { "Suppress" } else { "Unsuppress" }, p.name)
             }
@@ -408,8 +703,8 @@ impl Document {
                 let i = self.sketches.iter().position(|s| s.id == sketch.id).ok_or("that sketch is no longer in the project")?;
                 let users: Vec<Part> =
                     self.parts.iter().filter(|p| p.features.iter().any(|f| f.uses(&sketch.id))).cloned().collect();
-                let broken = |d: &Document, p: &Part| {
-                    let f = p.build(d).failure?;
+                let mut broken = |d: &Document, p: &Part| {
+                    let f = d.failure(p, cache)?;
                     f.feature.filter(|i| p.features[*i].uses(&sketch.id)).map(|_| format!("{}: {}", p.name, f.why))
                 };
                 // It has to keep working where it did.
@@ -427,6 +722,41 @@ impl Document {
                 }
                 let i = self.sketches.iter().position(|s| s.id == sketch).ok_or("that sketch is no longer in the project")?;
                 format!("Delete {}", self.sketches.remove(i).name)
+            }
+            Command::AddBody { mut body } => {
+                let kind = body::label(&body.tool)?;
+                let last = self.bodies.iter().filter_map(|b| b.id.strip_prefix('b')?.parse::<u64>().ok()).max();
+                body.id = format!("b{}", last.unwrap_or(0) + 1);
+                let number = self.bodies.iter().filter(|b| b.tool == body.tool).count() + 1;
+                body.name = named(&body.name).unwrap_or(format!("{kind} {number}"));
+                let message = format!("Add {}", body.name);
+                self.bodies.push(body);
+                self.check_bodies()?;
+                message
+            }
+            Command::SetBody { mut body } => {
+                body::label(&body.tool)?;
+                body.name = named(&body.name)?;
+                let i = self.bodies.iter().position(|b| b.id == body.id).ok_or("that body is no longer in the project")?;
+                let message = format!("Change {}", body.name);
+                self.bodies[i] = body;
+                self.check_bodies()?;
+                message
+            }
+            Command::RemoveBody { body } => {
+                let i = self.bodies.iter().position(|b| b.id == body).ok_or("that body is no longer in the project")?;
+                let takes = |p: &&Part| {
+                    let mut needs = Vec::new();
+                    p.features.iter().for_each(|f| f.needs(&p.id, &mut needs));
+                    needs.contains(&body)
+                };
+                if let Some(user) = self.parts.iter().find(takes) {
+                    return Err(format!("{} is made from it: delete that first", user.name));
+                }
+                if let Some(user) = self.bodies.iter().find(|b| b.picks.iter().flatten().any(|s| s.of == body)) {
+                    return Err(format!("{} is made from it: delete that first", user.name));
+                }
+                format!("Delete {}", self.bodies.remove(i).name)
             }
             Command::SetVariable { name, value } => {
                 if !is_name(&name) {
@@ -456,12 +786,69 @@ impl Document {
         })
     }
 
+    /// Works out where the planes and mate connectors are now, and moves what was made with them.
+    fn follow(&mut self) -> Result<(), String> {
+        if self.references.is_empty() {
+            return Ok(());
+        }
+        for i in 0..self.references.len() {
+            let mut json = serde_json::to_value(&self.references[i].by).map_err(|e| e.to_string())?;
+            follow(&mut json, &self.references[..i]);
+            let by: Definition = serde_json::from_value(json).map_err(|e| e.to_string())?;
+            let frame = by.place(&self.variables).map_err(|why| format!("{}: {why}", self.references[i].name))?;
+            (self.references[i].by, self.references[i].frame) = (by, frame);
+        }
+        let mut json = serde_json::to_value(&self.parts).map_err(|e| e.to_string())?;
+        follow(&mut json, &self.references);
+        self.parts = serde_json::from_value(json).map_err(|e| e.to_string())?;
+        for sketch in &mut self.sketches {
+            if let Some(r) = self.references.iter().find(|r| Some(&r.id) == sketch.reference.as_ref()) {
+                sketch.on = Some(r.frame.clone());
+            }
+        }
+        Ok(())
+    }
+
     /// Renames it where it is defined and in every typed value that uses it.
     fn rename_variable(&mut self, from: &str, to: &str) -> Result<(), String> {
         /// The fields that hold a number or a formula, and the lists and maps of them.
-        const TYPED: [&str; 12] = ["x", "y", "w", "h", "r", "d", "from", "depth", "diameter", "radius", "size", "thickness"];
+        const TYPED: [&str; 31] = [
+            "length",
+            "wall",
+            "k",
+            "x",
+            "y",
+            "w",
+            "h",
+            "r",
+            "d",
+            "from",
+            "depth",
+            "diameter",
+            "radius",
+            "size",
+            "thickness",
+            "angle",
+            "t1",
+            "t2",
+            "endOffset",
+            "startOffset",
+            "second",
+            "value",
+            "endScale",
+            "magnitude",
+            "turn",
+            "draft",
+            "distance",
+            "count",
+            "spacing",
+            "clearance",
+            "offset",
+        ];
         fn walk(value: &mut Json, typed: bool, from: &str, to: &str) {
             match value {
+                // Another project's variables.
+                Json::Object(map) if map.get("kind").and_then(Json::as_str) == Some("derived") => {}
                 Json::String(text) if typed => *text = renamed(text, from, to),
                 Json::Array(list) => list.iter_mut().for_each(|v| walk(v, typed, from, to)),
                 Json::Object(map) => {
@@ -485,6 +872,18 @@ impl Document {
         Ok(())
     }
 
+    /// "Up to next" runs into the parts that are there when it is made.
+    fn fill_next(&self, feature: &mut Feature) {
+        let until = match feature {
+            Feature::ProfileExtrude { extras, .. } => extras.until.as_mut(),
+            Feature::Revolve(r) => r.until.as_mut(),
+            _ => None,
+        };
+        if let Some(Until::Next { parts }) = until {
+            *parts = self.parts.iter().filter(|p| !p.features.is_empty()).map(|p| p.id.clone()).collect();
+        }
+    }
+
     /// A part that others are pulled from has to stay.
     fn free(&self, id: &str) -> Result<(), String> {
         for p in self.parts.iter().filter(|p| p.id != id) {
@@ -499,8 +898,50 @@ impl Document {
         Ok(())
     }
 
-    fn check(&self, part: &Part) -> Result<(), String> {
-        part.build(self).failure.map_or(Ok(()), |f| Err(f.why))
+    /// The names of the picked parts, which must all be there.
+    fn names(&mut self, ids: &[String]) -> Result<String, String> {
+        if ids.is_empty() {
+            return Err("pick a part".into());
+        }
+        let names = ids.iter().map(|id| self.part(id).map(|p| p.name.clone())).collect::<Result<Vec<_>, _>>()?;
+        Ok(names.join(", "))
+    }
+
+    fn free_name(&self, base: &str) -> String {
+        (2..).map(|n| format!("{base} {n}")).find(|name| self.parts.iter().all(|p| p.name != *name)).unwrap_or_default()
+    }
+
+    /// A new part that looks like `source` and starts with `feature`.
+    fn another(&mut self, source: &Part, feature: Feature, cache: &mut HashMap<String, Built>) -> Result<(), String> {
+        if self.parts.len() >= 1000 {
+            return Err("a project can have 1000 parts at most".into());
+        }
+        let part = Part {
+            id: self.next_id(),
+            name: self.free_name(&source.name),
+            features: vec![feature],
+            names: Default::default(),
+            suppressed: Default::default(),
+            ..source.clone()
+        };
+        self.check(&part, cache)?;
+        self.parts.push(part);
+        Ok(())
+    }
+
+    fn failure(&self, part: &Part, cache: &mut HashMap<String, Built>) -> Option<Failure> {
+        let built = cache.entry(part.id.clone()).or_default();
+        built.update(part, self.into());
+        built.failure.clone()
+    }
+
+    fn check(&self, part: &Part, cache: &mut HashMap<String, Built>) -> Result<(), String> {
+        self.failure(part, cache).map_or(Ok(()), |f| Err(f.why))
+    }
+
+    /// Every body has to build. One that a later change of a part breaks stays, and shows its error.
+    fn check_bodies(&self) -> Result<(), String> {
+        body::build(self).into_iter().find_map(|(_, shape)| shape.err()).map_or(Ok(()), Err)
     }
 
     fn next_id(&self) -> String {

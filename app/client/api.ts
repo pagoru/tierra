@@ -30,29 +30,114 @@ export type Entity = { id: number; cons?: boolean } & (
 export type ConstraintKind = "horiz" | "vert" | "par" | "perp" | "equal";
 export type Constraint = { t: ConstraintKind; e: number; f?: number };
 export type Dimension = { id: number; t: "len" | "pp" | "dia" | "rad" | "angle"; v: number; e?: number; f?: number; a?: number; b?: number; at: [number, number] };
-export type Sketch = { id: string; name: string; plane: Plane; on?: Frame; points: SketchPoint[]; entities: Entity[]; constraints: Constraint[]; dimensions: Dimension[] };
+export type Sketch = { id: string; name: string; plane: Plane; on?: Frame; reference?: string; points: SketchPoint[]; entities: Entity[]; constraints: Constraint[]; dimensions: Dimension[] };
 
 export type Op = "new" | "add" | "remove" | "intersect";
 export type FaceAt = { normal: Point; offset: number; at: Point };
-export type FaceRef = { part: string; normal: Point; offset: number; at: Point };
+/** `face` is its place in the mesh. A round face has a zero normal. */
+export type FaceRef = { part: string; normal: Point; offset: number; at: Point; face?: number };
 /** `regions` are points inside the picked ones; none is every outline. */
 export type Profile = { kind: "sketch"; sketch: string; regions?: [number, number][] } | { kind: "face"; face: FaceRef };
-export type ProfileExtrude = { kind: "profileExtrude"; profiles: Profile[]; op: Op; depth: Value; reverse?: boolean; through?: boolean };
+export type PointRef = { part: string; at: Point };
+export type Axis = { kind: "world"; axis: "x" | "y" | "z" } | { kind: "line"; sketch: string; entity: number } | { kind: "edge"; part: string; at: Point };
+export type Until = { kind: "next"; parts?: string[] } | { kind: "face"; face: FaceRef } | { kind: "part"; part: string } | { kind: "vertex"; vertex: PointRef };
+export type Thin = { wall: "one" | "two" | "mid"; t1: Value; t2?: Value; flip?: boolean };
+export type MadeBody = { thin?: Thin; surface?: boolean };
+export type ProfileExtrude = MadeBody & {
+  kind: "profileExtrude"; profiles: Profile[]; op: Op; depth: Value; reverse?: boolean; through?: boolean;
+  until?: Until; endOffset?: Value; direction?: Axis; startOffset?: Value; symmetric?: boolean;
+  second?: { through?: boolean; depth?: Value }; draft?: { angle: Value; outward?: boolean };
+};
+export type Path = { kind: "sketch"; sketch: string } | { kind: "edges"; part: string; points: Point[] };
+export type Control = { kind: "none" | "keep" } | { kind: "faces"; face: FaceRef } | { kind: "direction"; axis: Axis };
+export type Condition = { leave: "normal" | "tangent" | "along"; magnitude: Value; axis?: Axis };
+export type Revolve = MadeBody & { kind: "revolve"; profiles: Profile[]; op: Op; axis: Axis; angle?: Value; until?: Until; endOffset?: Value; reverse: boolean; symmetric: boolean; second?: Value };
+export type Sweep = MadeBody & { kind: "sweep"; profiles: Profile[]; op: Op; path: Path; control?: Control; twist?: { by: "turns" | "angle" | "pitch"; value: Value }; endScale?: Value; reverse: boolean; full: boolean };
+export type Loft = MadeBody & { kind: "loft"; profiles: Profile[]; op: Op; start?: Condition; end?: Condition; turn?: Value; path?: Path };
+export type Thicken = { kind: "thicken"; faces: FaceRef[]; surfaces: string[]; op: Op; t1: Value; t2?: Value; mid: boolean; reverse: boolean };
+export type EnclosePlane = { kind: "world"; plane: Plane } | { kind: "sketch"; sketch: string };
+export type Enclose = { kind: "enclose"; planes: EnclosePlane[]; faces: FaceRef[]; parts: string[]; op: Op };
+export type Rib = { kind: "rib"; sketch: string; op: Op; parts: string[]; thickness: Value; normal: boolean; reverse: boolean; draft?: Value; extend: boolean };
+
+export type PlaneRef = { kind: "top" | "front" | "right" } | { kind: "face"; normal: Point; offset: number; reference?: string };
+export type AxisRef = { kind: "x" | "y" | "z" } | { kind: "line"; at: Point; dir: Point; reference?: string };
+export type Definition =
+  | { kind: "offset"; from: PlaneRef; distance: Value }
+  | { kind: "mid"; a: PlaneRef; b: PlaneRef }
+  | { kind: "threePoints"; a: Point; b: Point; c: Point }
+  | { kind: "normal"; at: Point; axis: AxisRef }
+  | { kind: "angle"; axis: AxisRef; from: PlaneRef; angle: Value }
+  | { kind: "through"; from: PlaneRef; at: Point }
+  | { kind: "mate"; at: Point; axis: AxisRef; offset: Triple; flip: boolean; turn: Value };
+/** A plane or a mate connector: how it was made, and where that puts it. */
+export type Reference = { id: string; name: string; by: Definition; frame?: Frame };
+export type Move =
+  | { kind: "translate"; x: Value; y: Value; z: Value }
+  | { kind: "along"; axis: AxisRef; distance: Value }
+  | { kind: "rotate"; axis: AxisRef; angle: Value }
+  | { kind: "scale"; x: Value; y: Value; z: Value; about: Point }
+  | { kind: "mirror"; plane: PlaneRef }
+  | { kind: "points"; from: Point; to: Point };
+export type Direction = { axis: AxisRef; distance: Value; count: Value };
+export type Layout =
+  | { kind: "linear"; first: Direction; second?: Direction; centered: boolean }
+  | { kind: "circular"; axis: AxisRef; angle: Value; count: Value; equal: boolean; centered: boolean }
+  | { kind: "curve"; sketch: string; count: Value; spacing?: Value; tangent: boolean }
+  | { kind: "mirror"; plane: PlaneRef };
+export type Combine = "union" | "subtract" | "intersect";
+
+export type Composite = { id: string; name: string; parts: string[]; closed: boolean };
+/** A part of another project as it was when brought in. The core reads the rest. */
+export type Derived = { project: string; part: string; parts: Part[]; sketches?: Sketch[]; variables?: Variables };
 
 export type Feature =
+  | { kind: "derived"; source: Derived }
+  | { kind: "pattern"; of: number[]; layout: Layout }
+  | { kind: "transform"; by: Move }
+  | { kind: "copy"; part: string; moves?: Move[] }
+  | { kind: "boolean"; op: Combine; tools: { part: string; at: Triple; features?: Feature[] }[]; clearance?: Value }
+  | { kind: "split"; plane: PlaneRef; back: boolean }
   | ProfileExtrude
+  | Revolve
+  | Sweep
+  | Loft
+  | Thicken
+  | Enclose
+  | Rib
   | { kind: "join"; part: string; at: Triple; features: Feature[] }
   | Extrude
   | SketchExtrude
   | { kind: "hole"; x: Value; y: Value; diameter: Value }
+  | { kind: "frame"; sketch: string; profile: string; size: Value; wall: Value; corner: string }
+  | { kind: "endCap"; faces: FaceAt[]; thickness: Value }
+  | { kind: "gusset"; faces: FaceAt[]; size: Value; thickness: Value }
+  | { kind: "sheetMetal"; sketch: string; regions?: [number, number][]; thickness: Value; k: Value }
+  | { kind: "flange"; at: Point; length: Value; angle: Value; radius: Value }
+  | { kind: "jog"; at: Point; offset: Value; length: Value; radius: Value }
   | { kind: "fillet"; edges: Edges; radius: Value; points?: Point[]; faces?: FaceAt[] }
   | { kind: "chamfer"; edges: Edges; size: Value; points?: Point[]; faces?: FaceAt[] }
-  | { kind: "shell"; open: "top" | "bottom"; thickness: Value; faces?: FaceAt[] }
+  | { kind: "shell"; open: "top" | "bottom"; thickness: Value; faces?: FaceAt[]; outward?: boolean; closed?: boolean }
+  | {
+      kind: "holes"; sketch: string; points: number[]; hole: "drilled" | "clearance" | "tapped" | "insert"; style: "simple" | "counterbore" | "countersink";
+      size: string; fit: "close" | "normal" | "loose"; diameter: Value; end: "blind" | "through" | "next"; depth: Value; tip: "drill" | "flat";
+      cbDiameter: Value; cbDepth: Value; csDiameter: Value; allowance: Value;
+    }
+  | { kind: "thread"; face: FaceAt; pitch: Value; length: Value; chamfer?: boolean; undercut?: boolean; allowance: Value }
+  | { kind: "blend"; first: FaceAt[]; second: FaceAt[]; radius: Value }
+  | { kind: "draft"; neutral: FaceAt; faces: FaceAt[]; angle: Value; flip?: boolean }
+  | { kind: "moveFace"; faces: FaceAt[]; distance: Value; by?: Triple }
+  | { kind: "deleteFace"; faces: FaceAt[] }
+  | { kind: "replaceFace"; faces: FaceAt[]; with: FaceAt; offset: Value }
+  | { kind: "modifyFillet"; faces: FaceAt[]; radius: Value }
   | { kind: "script"; file: string; name: string; values: Record<string, string>; made: Feature[]; error?: string };
 
 export type Part = { id: string; name: string; material: string; color: string; at: Triple; features: Feature[]; names?: Record<number, string>; suppressed?: number[] };
 export type Variables = Record<string, Value>;
-export type Document = { name: string; description: string; materials?: string[]; variables: Variables; parts: Part[]; sketches?: Sketch[]; copies?: { id: string; of: string; at: Triple }[] };
+/** Something picked for a curve or a surface. `at` is a point on the face or edge; none is all of it. */
+export type Source = { of: string; at?: Point; face?: boolean };
+/** A curve or a surface. */
+export type Body = { id: string; name: string; tool: string; picks: Source[][]; values: Record<string, string> };
+export type Document = { name: string; description: string; materials?: string[]; variables: Variables; parts: Part[]; sketches?: Sketch[]; bodies?: Body[]; references?: Reference[]; composites?: Composite[]; copies?: { id: string; of: string; at: Triple }[] };
 
 export type Face = { first: number; count: number; flat: boolean; normal: Point; offset: number };
 /** `kind`: 0 a straight edge, 1 a circle, 2 another curve. */
@@ -68,6 +153,8 @@ export type View = {
   size: [number, number, number];
   at: [number, number, number];
   failure: Failure | null;
+  /** It has no inside. */
+  surface?: boolean;
 };
 
 /** Weights in grams. `scale` is spool and filament together, when last weighed. */
@@ -121,6 +208,15 @@ export type Snapshot = {
 };
 
 export type Command =
+  | { do: "pattern"; parts: string[]; of: number[]; layout: Layout; separate: boolean }
+  | { do: "transform"; parts: string[]; by: Move; copy: boolean }
+  | { do: "boolean"; op: Combine; tools: string[]; targets: string[]; clearance?: Value; keep: boolean }
+  | { do: "split"; parts: string[]; plane: PlaneRef; keep?: "front" | "back" }
+  | { do: "deleteParts"; parts: string[] }
+  | { do: "setReference"; reference: Reference }
+  | { do: "removeReference"; reference: string }
+  | { do: "setComposite"; composite: Composite }
+  | { do: "removeComposite"; composite: string }
   | { do: "describe"; name: string; description: string }
   | { do: "addPart"; name: string; material: string; color: string; feature: Feature }
   | { do: "removePart"; part: string }
@@ -134,10 +230,13 @@ export type Command =
   | { do: "addFeature"; part: string; feature: Feature }
   | { do: "setFeature"; part: string; index: number; feature: Feature }
   | { do: "removeFeature"; part: string; index: number }
-  | { do: "extrude"; profiles: Profile[]; op: Op; scope: string[]; depth: Value; reverse: boolean; through: boolean; name: string; material: string; color: string }
+  | { do: "make"; feature: Feature; scope: string[]; name: string; material: string; color: string }
   | { do: "addSketch"; sketch: Sketch }
   | { do: "setSketch"; sketch: Sketch }
   | { do: "removeSketch"; sketch: string }
+  | { do: "addBody"; body: Body }
+  | { do: "setBody"; body: Body }
+  | { do: "removeBody"; body: string }
   | { do: "setVariable"; name: string; value: Value }
   | { do: "removeVariable"; name: string }
   | { do: "renameVariable"; name: string; to: string }
@@ -217,8 +316,10 @@ export const api = {
   openVersion: (id: string, hash: string) => invoke<Snapshot>("open_version", { id, hash }),
   branch: (id: string, name: string) => invoke<Snapshot>("branch", { id, name }),
   branchFrom: (id: string, tag: string) => invoke<Snapshot>("branch_from", { id, tag }),
-  export: (id: string, part: string | null, format: "step" | "stl") => invoke<string>("export", { id, part, format }),
+  export: (id: string, part: string | null, format: "step" | "stl" | "flatStep" | "flatStl") => invoke<string>("export", { id, part, format }),
   materials: () => invoke<[string, number][]>("materials"),
+  derived: (id: string, part: string, hash: string | null) => invoke<Feature>("derived", { id, part, hash }),
+  sources: (id: string) => invoke<[Document, Tag[]]>("sources", { id }),
   spools: () => invoke<Spool[]>("spools"),
   saveSpool: (spool: Spool) => invoke<Spool[]>("save_spool", { spool }),
   removeSpool: (spool: string) => invoke<Spool[]>("remove_spool", { spool }),

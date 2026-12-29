@@ -1,8 +1,9 @@
 //! The projects folder, and what the window can do with a project.
 
+use crate::body;
 use crate::command::Command;
 use crate::github::{self, Holds, Remote};
-use crate::model::{Built, Document, FORMAT, Feature, View, touched};
+use crate::model::{Built, Derived, Document, FORMAT, Feature, View, touched};
 use crate::repo::{FILE, Position, Repo, Tag, Version};
 use crate::script::{self, Call, Event, Menus, Motion, Places, Sources, Views};
 use crate::solid::Solid;
@@ -12,7 +13,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 /// Files that Tierra makes and git does not keep.
 const EXPORTS: &str = "exports";
@@ -139,6 +140,9 @@ pub enum Place {
 pub enum Format {
     Step,
     Stl,
+    /// A sheet metal part laid flat.
+    FlatStep,
+    FlatStl,
 }
 
 pub fn slug(name: &str) -> String {
@@ -176,6 +180,9 @@ fn empty() -> Document {
         parts: vec![],
         sketches: Vec::new(),
         copies: Vec::new(),
+        references: Vec::new(),
+        composites: Vec::new(),
+        bodies: Vec::new(),
     }
 }
 
@@ -247,6 +254,13 @@ fn area(before: &Document, after: &Document) -> Area {
 
 fn numbers(at: &[String; 3], v: &Variables) -> Option<[f64; 3]> {
     Some([eval(&at[0], v).ok()?, eval(&at[1], v).ok()?, eval(&at[2], v).ok()?])
+}
+
+/// What the window draws: the parts, then the curves and surfaces.
+fn drawn(document: &Document) -> Vec<View> {
+    let mut views: Vec<View> = document.parts.iter().map(|p| p.view(document)).collect();
+    views.extend(body::views(document));
+    views
 }
 
 /// `seen` is the version that the window shows.
@@ -444,28 +458,38 @@ impl Home {
         })
     }
 
-    fn views(&self, id: &str, document: &Document) -> Vec<View> {
+    /// The solids of the open project, kept from the last time.
+    fn cache(&self, id: &str) -> MutexGuard<'_, (String, HashMap<String, Built>)> {
         let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
         if open.0 != id {
             *open = (id.into(), HashMap::new());
         }
+        open
+    }
+
+    fn views(&self, id: &str, document: &Document) -> Vec<View> {
+        let mut open = self.cache(id);
         open.1.retain(|part, _| document.parts.iter().any(|p| p.id == *part));
         let mut view = |p: &crate::model::Part| p.view_again(open.1.entry(p.id.clone()).or_default(), document);
-        document.parts.iter().map(&mut view).collect()
+        let mut views: Vec<View> = document.parts.iter().map(&mut view).collect();
+        views.extend(body::views(document));
+        views
     }
 
     /// Nothing is written. A change that does not work gives the parts as they are, and why.
     pub fn try_out(&self, id: &str, command: Command) -> Result<Preview, String> {
         let before = read(&self.dir(id)?)?;
         let hits = match &command {
-            Command::Extrude { profiles, op, depth, reverse, through, .. } if *op != crate::model::Op::New => {
-                touched(&before, profiles, *op, depth, *reverse, *through)
-            }
+            Command::Make { feature, .. } if feature.op() != Some(crate::model::Op::New) => touched(&before, feature),
             _ => Vec::new(),
         };
         let mut document = before.clone();
-        let error = document.run(command).err();
-        let parts = document.parts.iter().map(|p| p.view(&document)).collect();
+        let mut open = self.cache(id);
+        let error = document.run_with(command, &mut open.1).err();
+        let mut parts: Vec<View> =
+            document.parts.iter().map(|p| p.view_again(open.1.entry(p.id.clone()).or_default(), &document)).collect();
+        drop(open);
+        parts.extend(body::views(&document));
         Ok(Preview { document, parts, hits, error })
     }
 
@@ -478,14 +502,14 @@ impl Home {
             }
         }
         document.parts.retain(|p| !p.features.is_empty());
-        let views = document.parts.iter().map(|p| p.view(&document)).collect();
+        let views = drawn(&document);
         Ok((document, views))
     }
 
     /// The project as it was at a change, to look at. Nothing is opened or changed.
     pub fn look(&self, id: &str, hash: &str) -> Result<(Document, Vec<View>), String> {
         let document = self.then(&Repo::new(&self.dir(id)?), hash)?;
-        let views = document.parts.iter().map(|p| p.view(&document)).collect();
+        let views = drawn(&document);
         Ok((document, views))
     }
 
@@ -517,7 +541,7 @@ impl Home {
     /// Only the shapes, for the pictures on the welcome screen.
     pub fn preview(&self, id: &str) -> Result<(Document, Vec<View>), String> {
         let document = read(&self.dir(id)?)?;
-        let views = document.parts.iter().map(|p| p.view(&document)).collect();
+        let views = drawn(&document);
         Ok((document, views))
     }
 
@@ -529,7 +553,7 @@ impl Home {
         let before = read(&dir)?;
         let mut document = before.clone();
         let area = command.area();
-        let message = document.run(command)?;
+        let message = document.run_with(command, &mut self.cache(id).1)?;
         self.rebuilt(&dir, &before, &mut document);
         if document != before {
             save(&dir, &repo, &before, &document, &area.sign(&message))?;
@@ -776,7 +800,23 @@ impl Home {
         self.open(id)
     }
 
-    /// One part, or all of them where they stand (STEP only). Returns the file.
+    /// A part of another project, ready to be a feature of this one. `hash` picks a named version.
+    pub fn derived(&self, id: &str, part: &str, hash: Option<&str>) -> Result<Feature, String> {
+        let dir = self.dir(id)?;
+        let document = match hash {
+            Some(hash) => self.then(&Repo::new(&dir), hash)?,
+            None => read(&dir)?,
+        };
+        Ok(Feature::Derived { source: Box::new(Derived::of(&document, id, part)?) })
+    }
+
+    /// What can be derived from a project: its parts, and its named versions.
+    pub fn sources(&self, id: &str) -> Result<(Document, Vec<Tag>), String> {
+        let dir = self.dir(id)?;
+        Ok((read(&dir)?, Repo::new(&dir).tags()?))
+    }
+
+    /// One part or composite, or all parts where they stand (STEP only). Returns the file.
     pub fn export(&self, id: &str, part: Option<&str>, format: Format) -> Result<PathBuf, String> {
         let dir = self.dir(id)?;
         let document = read(&dir)?;
@@ -785,11 +825,13 @@ impl Home {
         let folder = dir.join(EXPORTS);
         fs::create_dir_all(&folder).map_err(|e| format!("{} could not be made: {e}", folder.display()))?;
         let Some(part) = part else {
-            if format == Format::Stl {
+            if format != Format::Step {
                 return Err("STL holds one part at a time".into());
             }
-            let solids =
+            let mut solids =
                 document.parts.iter().map(|p| p.finished(&document)?.moved(p.place(v)?)).collect::<Result<Vec<_>, _>>()?;
+            // Surfaces have no inside, so they are not exported.
+            solids.retain(Solid::is_solid);
             if solids.is_empty() {
                 return Err("the project has no parts yet".into());
             }
@@ -797,17 +839,31 @@ impl Home {
             Solid::write_step(&solids.iter().collect::<Vec<_>>(), &path)?;
             return Ok(path);
         };
+        if let Some(composite) = document.composites.iter().find(|c| c.id == part) {
+            if format == Format::Stl {
+                return Err("STL holds one part at a time: export the composite as STEP".into());
+            }
+            let held = document.parts.iter().filter(|p| composite.parts.contains(&p.id));
+            let solids = held.map(|p| p.finished(&document)?.moved(p.place(v)?)).collect::<Result<Vec<_>, _>>()?;
+            let path = folder.join(format!("{}-{}-{version}.step", slug(&composite.name), composite.id));
+            Solid::write_step(&solids.iter().collect::<Vec<_>>(), &path)?;
+            return Ok(path);
+        }
         let part = document.parts.iter().find(|p| p.id == part).ok_or("that part is no longer in the project")?;
-        let solid = part.finished(&document)?;
+        let flat = matches!(format, Format::FlatStep | Format::FlatStl);
+        let solid = if flat { part.flat(&document)? } else { part.finished(&document)? };
+        if !solid.is_solid() {
+            return Err(format!("{} is a surface: thicken it to export it", part.name));
+        }
         // The id keeps two parts with the same name apart.
-        let name = format!("{}-{}-{version}", slug(&part.name), part.id);
+        let name = format!("{}-{}{}-{version}", slug(&part.name), part.id, if flat { "-flat" } else { "" });
         match format {
-            Format::Step => {
+            Format::Step | Format::FlatStep => {
                 let path = folder.join(name + ".step");
                 Solid::write_step(&[&solid], &path)?;
                 Ok(path)
             }
-            Format::Stl => {
+            Format::Stl | Format::FlatStl => {
                 let path = folder.join(name + ".stl");
                 solid.write_stl(&path)?;
                 Ok(path)
