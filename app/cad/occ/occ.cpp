@@ -462,6 +462,7 @@ TopoDS_Shape *tc_drill(const TopoDS_Shape *s, const double *holes, size_t n, dou
     BRepAlgoAPI_Cut op;
     op.SetArguments(part);
     op.SetTools(drills);
+    op.SetRunParallel(Standard_True);
     op.Build();
     if (!op.IsDone()) fail("the cut failed");
     TopTools_IndexedMapOfShape left;
