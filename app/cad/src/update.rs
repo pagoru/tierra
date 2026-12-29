@@ -31,6 +31,8 @@ pub struct Change {
 pub struct Latest {
     pub name: String,
     pub available: bool,
+    /// GitHub has a build of it. Otherwise updating builds it on this computer.
+    pub built: bool,
     pub changes: Vec<Change>,
 }
 
@@ -80,10 +82,16 @@ impl Updates {
         let have = self.version().filter(|v| v != "local").ok_or(BUILT_HERE)?;
         let repository = self.file("repository").ok_or(BUILT_HERE)?;
         let canary = channel == "canary";
-        let latest = if canary {
-            self.gh(&["release", "view", "canary", "-R", &repository, "--json", "targetCommitish", "-q", ".targetCommitish"])?
+        let (latest, built) = if canary {
+            // No canary release yet, or one being replaced, is the same as no build.
+            let built = self
+                .gh(&["release", "view", "canary", "-R", &repository, "--json", "targetCommitish", "-q", ".targetCommitish"])
+                .unwrap_or_default();
+            let latest = self.tip(&repository, &built)?;
+            let same = latest == built;
+            (latest, same)
         } else {
-            self.gh(&["release", "view", "-R", &repository, "--json", "tagName", "-q", ".tagName"])?
+            (self.gh(&["release", "view", "-R", &repository, "--json", "tagName", "-q", ".tagName"])?, true)
         };
         // A version that is gone from GitHub only loses the "new" marks.
         let commit = self.gh(&["api", &format!("repos/{repository}/commits/{have}"), "-q", ".sha"]).unwrap_or_default();
@@ -104,7 +112,20 @@ impl Updates {
             })
             .collect();
         let name = if canary { format!("canary {}", short(&latest)) } else { latest.clone() };
-        Ok(Latest { name, available: have != latest, changes })
+        Ok(Latest { name, available: have != latest, built, changes })
+    }
+
+    /// The last commit of master, unless only docs changed since GitHub's build: those are not built.
+    /// The same as in app/release/tierra.sh.
+    fn tip(&self, repository: &str, built: &str) -> Result<String, String> {
+        let last = self.gh(&["api", &format!("repos/{repository}/commits/master"), "-q", ".sha"])?;
+        if built.is_empty() || built == last {
+            return Ok(last);
+        }
+        let compare = format!("repos/{repository}/compare/{built}...{last}");
+        let files = self.gh(&["api", &compare, "-q", ".files[].filename"]).unwrap_or_default();
+        let docs = !files.is_empty() && files.lines().all(|f| f.starts_with("docs/") || f.ends_with(".md"));
+        Ok(if docs { built.into() } else { last })
     }
 
     /// Gets the newest version of the channel now. Returns when it is installed.
