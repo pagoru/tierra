@@ -8,7 +8,7 @@ Onshape's tools, on the Design tool bar. The view shows the result before Accept
 | Mirror | The same, across a plane or a flat face |
 | Boolean | Union, subtract (with optional clearance for printed fits), intersect; keep tools |
 | Split | Cuts a part with a plane or a face; keep one side or both |
-| Transform | Translate, rotate, scale, mate to mate, copy in place; optionally a copy |
+| Transform (M) | Move with arrows, translate, rotate, scale, mate to mate, copy in place; optionally a copy |
 | Delete part | Removes the picked parts |
 | Plane | Offset, mid plane, three points, point normal, line angle, through point |
 | Mate connector | A point with axes: for axes, planes, sketching and transforms |
@@ -18,7 +18,15 @@ Onshape's tools, on the Design tool bar. The view shows the result before Accept
 
 A box of parts lists only the picked ones. Click parts in the view, or search them by name.
 
-## Kept in the recipe (format 7)
+## Moving with arrows
+
+M, or "Move…" on a part, or "Move" on a composite part, puts arrows on what is picked.
+
+- Arrows move along an axis, squares across a plane, the white ball freely. Rings rotate about X, Y and Z (applied in that order), as in Fusion.
+- Values can be typed beside the arrows or in the panel. Snap is 1 mm (1/16 in) and 15°; Ctrl gives 0.1 mm and 1°.
+- "Set pivot", or Alt+drag on the ball, puts the arrows on a corner, edge middle or circle center, to rotate about it.
+
+## Kept in the recipe (format 7 and later)
 
 - Patterns, booleans, splits, transforms, copies and derived parts are features: they can be suppressed, deleted and rolled back.
 - A feature pattern follows the steps it repeats. A part made by a pattern, mirror or copy follows its source, which cannot be deleted before it.

@@ -343,3 +343,13 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .picks input, .picks .found { width: 100%; }
 .picks .item + input { margin-top: 4px; }
 .picks .found { justify-content: flex-start; }
+.triad { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; fill: currentColor; stroke: currentColor; }
+.triad * { touch-action: none; }
+.triad .shaft, .triad .ring { fill: none; stroke-width: 3; stroke-linecap: round; }
+.triad .grab { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: grab; }
+.triad .square { fill-opacity: 0.45; pointer-events: auto; cursor: grab; }
+.triad .tip, .triad .ball { pointer-events: auto; cursor: grab; }
+.triad .ball { fill: #e8ecea; stroke: #101114; }
+.triad .square:hover, .triad .tip:hover, .triad .ball:hover { fill: #ffc66d; fill-opacity: 1; }
+.triad .grab:hover { stroke: #ffc66d80; }
+.moving input { width: 52px; }

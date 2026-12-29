@@ -16,7 +16,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// 7 patterns, mirrors, booleans, splits, transforms, copies, planes, mate connectors, derived and composite parts.
 /// 8 frames and sheet metal.
 /// 9 revolve, sweep, loft, thicken, enclose, rib and the options of an extrude.
-pub const FORMAT: u32 = 9;
+/// 10 moves with the arrows.
+pub const FORMAT: u32 = 10;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -576,6 +577,14 @@ impl Feature {
             Self::Enclose(f) => Some(f.op),
             Self::Rib(f) => Some(f.op),
             _ => None,
+        }
+    }
+
+    pub fn moved_freely(&self) -> bool {
+        match self {
+            Self::Transform { by } => matches!(by, Move::Free { .. }),
+            Self::Copy { moves, .. } => moves.iter().any(|m| matches!(m, Move::Free { .. })),
+            _ => false,
         }
     }
 

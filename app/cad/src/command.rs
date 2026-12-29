@@ -3,7 +3,7 @@
 use crate::body::{self, Body};
 use crate::make::Until;
 use crate::model::{
-    Body as Tooled, Built, Combine, Composite, Copied, Document, FORMAT, Failure, Feature, Node, Op, Part, density,
+    Body as Tooled, Built, Combine, Composite, Copied, Document, FORMAT, Failure, Feature, Node, Op, Part, density, point,
 };
 use crate::place::{Layout, Move, PlaneRef};
 use crate::reference::{Definition, Reference, follow, used};
@@ -330,6 +330,9 @@ impl Document {
             next.format = next.format.max(8);
         }
         if next.parts.iter().any(|p| p.features.iter().any(Feature::newest)) {
+            next.format = next.format.max(9);
+        }
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::moved_freely)) {
             next.format = FORMAT;
         }
         *self = next;
@@ -570,12 +573,14 @@ impl Document {
             Command::Transform { parts, by, copy } => {
                 let names = self.names(&parts)?;
                 for id in &parts {
+                    let at = self.part(id)?.at.clone();
+                    let by = by.seen_from(point(&at, &self.variables)?);
                     if copy {
                         let source = self.part(id)?.clone();
-                        self.another(&source, Feature::Copy { part: source.id.clone(), moves: vec![by.clone()] }, cache)?;
+                        self.another(&source, Feature::Copy { part: source.id.clone(), moves: vec![by] }, cache)?;
                     } else {
                         let p = self.part(id)?;
-                        p.features.push(Feature::Transform { by: by.clone() });
+                        p.features.push(Feature::Transform { by });
                         let p = p.clone();
                         self.check(&p, cache)?;
                     }
