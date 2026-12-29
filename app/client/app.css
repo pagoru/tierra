@@ -231,9 +231,9 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .welcome { display: flex; flex: 1; flex-direction: column; gap: 6px; overflow: auto; }
 .new { display: flex; flex-direction: column; gap: 8px; width: 420px; padding: 16px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px; }
-.project { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border-radius: var(--radius); background: var(--island); }
+.project { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border-radius: calc(var(--radius) + min(var(--radius), 8px)); background: var(--island); }
 .project:hover:enabled { border-color: var(--accent); background: var(--raised); }
-.preview { display: flex; align-items: center; justify-content: center; aspect-ratio: 1.6; overflow: hidden; border-radius: var(--radius); background: var(--view); }
+.preview { display: flex; align-items: center; justify-content: center; aspect-ratio: 1.6; margin-bottom: 4px; overflow: hidden; border-radius: var(--radius); background: var(--view); }
 .preview img { width: 100%; }
 
 /* Version tree */
