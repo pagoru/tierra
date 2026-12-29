@@ -18,6 +18,7 @@ Open them with the gear, Ctrl+, or the search. Changes apply at once, and each c
 | `units.temperature` | `celsius`, `fahrenheit` (nothing shows one yet) |
 | `units.decimals` | `3` (`0` to `3`) |
 | `parts.material` | `PLA`, or another material |
+| `issues.autoFetch` | `5`, `off`, `1`, `15`, `30` (minutes) |
 | `update.auto` | `true` |
 | `update.channel` | `stable`, `canary` |
 

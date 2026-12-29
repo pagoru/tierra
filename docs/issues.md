@@ -16,6 +16,7 @@ The bug button in the header (or **Report a problem or an idea** in the search) 
 - It uses Tierra's repository, with your git sign-in or `gh`'s. A private one needs access.
 - **Ctrl+V** in a box adds the screenshot on the clipboard. It is saved as `images/<id>-<n>.png` on the branch.
 - A new issue gets its number when it is sent. Without a connection it waits and is sent the next time the list is read.
+- **Refresh** at the bottom right reads the list again, beside the time of the last fetch. While the panel is open it also fetches by itself, every `issues.autoFetch` minutes (Settings › Issues; `off` leaves only the button).
 - **Edit** on an issue changes its fields and status. A closed one moves to `closed/`, a reopened one back. One that changed meanwhile is not overwritten, and nothing is saved without a connection.
 - `TIERRA_ISSUES_REMOTE` names another repository, `TIERRA_ISSUES` another folder for the local copy (`~/.local/share/tierra-issues`).
 

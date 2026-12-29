@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, type ClipboardEvent as Paste, type KeyboardEvent as Key } from "react";
 import { api, type Board, type Draft, type Edit, type IssueFile } from "./api";
 import { icons } from "./icons";
+import { useSettings } from "./settings/store";
 
 const PRIORITIES: [string, string, string][] = [
   ["p0", "Urgent", "M3.5 8L8 3.5L12.5 8M3.5 12.5L8 8l4.5 4.5"],
@@ -12,7 +13,12 @@ const PRIORITIES: [string, string, string][] = [
 const AREAS = ["app", "geometry", "cad", "print", "docs", "other"];
 const STATUSES = ["open", "in-progress", "done", "wontfix", "duplicate"];
 const CLOSED = STATUSES.slice(2);
-const EVERY_MS = 5 * 60_000;
+
+const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function ago(at: number, now: number) {
+  const min = Math.floor((now - at) / 60_000);
+  return min < 1 ? "just now" : min < 60 ? `${min} min ago` : min < 1440 ? `${Math.floor(min / 60)} h ago` : `${Math.floor(min / 1440)} d ago`;
+}
 
 const areaOf = (tab: string) => (tab === "Design" || tab === "Assembly" || tab === "Code" ? "cad" : tab === "Print" ? "print" : "app");
 
@@ -189,6 +195,13 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
   const [busy, setBusy] = useState(false);
   const [editImages, setEditImages] = useState<Images>({});
   const [big, setBig] = useState("");
+  const [fetching, setFetching] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const every = useSettings().used["issues.autoFetch"];
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(timer);
+  }, []);
   useEffect(() => {
     if (!big) return;
     const key = (e: KeyboardEvent) => e.key === "Escape" && setBig("");
@@ -205,24 +218,30 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
   kept = draft;
 
   const read = useCallback(async (fetch: boolean) => {
+    if (fetch) setFetching(true);
     try {
       setBoard(await api.issues(fetch));
+      setNow(Date.now());
     } catch (e) {
       setError(String(e));
     }
+    if (fetch) setFetching(false);
+  }, []);
+  useEffect(() => {
+    void api.environment().then(setEnvironment, () => {});
   }, []);
   useEffect(() => {
     // What was read last shows at once; the repository is asked after.
-    void read(false).then(() => read(true));
-    void api.environment().then(setEnvironment, () => {});
+    void read(false).then(() => (every === "off" ? undefined : read(true)));
+    if (every === "off") return;
     const again = () => void read(true);
-    const timer = setInterval(again, EVERY_MS);
+    const timer = setInterval(again, Number(every) * 60_000);
     window.addEventListener("online", again);
     return () => {
       clearInterval(timer);
       window.removeEventListener("online", again);
     };
-  }, [read]);
+  }, [read, every]);
 
   const picked = useCallback((place?: string) => {
     if (place) setDraft((d) => ({ ...d, place }));
@@ -352,10 +371,17 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
             <button className="heading" onClick={() => setClosed(!closed)}>{closed || filter ? "▾" : "▸"} Done · {done.length}</button>
             {(closed || filter) && done.map(row)}
           </div>
-          <span className="dim small" title={board?.offline ?? undefined}>
-            {icons.branch}
-            {board ? `${board.offline ? "Offline · " : ""}issues branch of ${board.repository}` : "Reading…"}
-          </span>
+          <div className="foot dim small">
+            <span className="from cut" title={board?.offline ?? undefined}>
+              {icons.branch}
+              {board ? `issues branch of ${board.repository}` : "Reading…"}
+            </span>
+            <span className="grow" />
+            <span role="status" title={board?.fetched ? new Date(board.fetched).toLocaleString() : undefined}>
+              {fetching ? "Fetching…" : !board?.fetched ? "Not fetched yet" : board.offline ? `Offline · ${clock(board.fetched)}` : `Fetched ${ago(board.fetched, now)}`}
+            </span>
+            <button className={fetching ? "refresh spin" : "refresh"} title="Refresh issues" aria-label="Refresh issues" disabled={fetching} onClick={() => void read(true)}>{icons.refresh}</button>
+          </div>
           {board?.offline && <span className="dim small cut" title={board.offline}>{board.offline}</span>}
         </>
       )}

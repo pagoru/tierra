@@ -37,6 +37,8 @@ pub struct Board {
     pub waiting: Vec<File>,
     /// Why the repository could not be read, when it was asked.
     pub offline: Option<String>,
+    /// When the repository was last read, in milliseconds since 1970.
+    pub fetched: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -121,7 +123,8 @@ impl Issues {
         }
         let repository = self.remote.trim_end_matches(".git").trim_end_matches('/');
         let repository = repository.strip_prefix("https://github.com/").unwrap_or(repository).into();
-        Ok(Board { repository, issues, waiting: self.waiting(), offline })
+        let fetched = fs::read_to_string(self.data.join("fetched")).ok().and_then(|t| t.parse().ok());
+        Ok(Board { repository, issues, waiting: self.waiting(), offline, fetched })
     }
 
     /// Sends a new issue, or keeps it until the repository can be reached.
@@ -253,7 +256,11 @@ impl Issues {
 
     fn fetch(&self) -> Result<(), String> {
         let spec = format!("+refs/heads/{BRANCH}:{TRACKED}");
-        self.git(&["fetch", "-q", "--no-tags", &self.remote, &spec], None).map(drop)
+        self.git(&["fetch", "-q", "--no-tags", &self.remote, &spec], None)?;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+        // Only shown in the panel, so a failure to keep it does not fail the fetch.
+        let _ = fs::write(self.data.join("fetched"), now.to_string());
+        Ok(())
     }
 
     /// Commits the issue with the next number and pushes it. Takes the next one if the number went
