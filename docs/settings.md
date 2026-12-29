@@ -15,7 +15,8 @@ Open them with the gear, Ctrl+, or the search. Changes apply at once, and each c
 | `units.angle` | `degrees`, `radians` (no tool takes an angle yet) |
 | `units.circles` | `diameter`, `radius` |
 | `units.mass` | `g`, `oz` |
-| `units.temperature` | `celsius`, `fahrenheit` (nothing shows one yet) |
+| `units.temperature` | `celsius`, `fahrenheit` |
+| `printer.address` | empty, or the [printer](moonraker.md)'s host |
 | `units.decimals` | `3` (`0` to `3`) |
 | `parts.material` | `PLA`, or another material |
 | `issues.autoFetch` | `5`, `off`, `1`, `15`, `30` (minutes) |

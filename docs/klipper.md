@@ -1,6 +1,6 @@
-# Klipper (later option)
+# Klipper
 
-Not in use. Notes for if we switch; see [printer.md](printer.md).
+Chosen; not installed yet. See [printer.md](printer.md).
 
 ## Setup
 

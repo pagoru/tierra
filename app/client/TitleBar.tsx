@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useState, type ReactNode } from "react";
 import type { Card, Snapshot } from "./api";
 import { menuFor, type Item } from "./ContextMenu";
+import { PrinterChip } from "./printer/PrinterChip";
 import { restart, useUpdateReady } from "./updates";
 import { icons, logo } from "./icons";
 import { Badge, Dropdown } from "./ui";
@@ -61,6 +62,7 @@ type Props = {
   onSearch: () => void;
   onSettings: () => void;
   onIssues: () => void;
+  onPrinter: () => void;
   scripts: (close: () => void) => ReactNode;
   projectMenu: (card: Card) => Item[];
 };
@@ -115,6 +117,7 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
         {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => on.onTab(t)}>{t}</button>)}
       </nav>
       <Dropdown title="Scripts" label={<>Scripts{icons.down}</>}>{on.scripts}</Dropdown>
+      <PrinterChip onOpen={on.onPrinter} />
       <Tools onSearch={on.onSearch} onSettings={on.onSettings} onIssues={on.onIssues} />
       <WindowControls />
     </header>

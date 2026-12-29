@@ -26,6 +26,8 @@ function Preview({ card }: { card: Card }) {
 }
 
 type Props = {
+  /** Shown above the projects. */
+  top: React.ReactNode;
   projects: Card[];
   creating: boolean;
   onCreating: (on: boolean) => void;
@@ -34,9 +36,10 @@ type Props = {
   menu: (card: Card) => Item[];
 };
 
-export function Welcome({ projects, creating, onCreating, onOpen, onCreate, menu }: Props) {
+export function Welcome({ top, projects, creating, onCreating, onOpen, onCreate, menu }: Props) {
   return (
     <div className="welcome">
+      {top}
       {!projects.length ? (
         <ProjectDialog onSubmit={onCreate} />
       ) : (

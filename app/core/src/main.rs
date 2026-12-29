@@ -11,6 +11,7 @@ use tierra_cad::command::Command;
 use tierra_cad::github::Account;
 use tierra_cad::issues::{Board, Draft, Edit, Filed, Issues};
 use tierra_cad::model::{Document, MATERIALS, View};
+use tierra_cad::printer::{Control, Printer, Status, Toolpath};
 use tierra_cad::project::{Card, Details, Format, Happening, Home, Place, Preview, Scripted, Snapshot};
 use tierra_cad::script::{Call, Event, Menus, Motion, Sources, Views};
 use tierra_cad::settings::{Settings, Stored};
@@ -316,6 +317,27 @@ fn materials() -> Vec<(&'static str, f64)> {
     MATERIALS.to_vec()
 }
 
+/// The printer is asked without holding anything else: it may take a while to answer.
+#[tauri::command(async)]
+fn printer_status(address: String) -> Reply<Status> {
+    Printer::at(&address)?.status()
+}
+
+#[tauri::command(async)]
+fn printer_control(address: String, control: Control) -> Reply<()> {
+    Printer::at(&address)?.control(control)
+}
+
+#[tauri::command(async)]
+fn printer_toolpath(address: String, file: String) -> Reply<Toolpath> {
+    Printer::at(&address)?.toolpath(&file)
+}
+
+#[tauri::command(async)]
+fn printer_camera(address: String) -> Reply<Option<String>> {
+    Printer::at(&address)?.camera()
+}
+
 fn main() {
     let preferences = Settings::find().expect("Tierra needs a home folder");
     let home = Home::find().expect("Tierra needs a home folder").sharing(preferences.folder().into());
@@ -379,7 +401,11 @@ fn main() {
             update_ready,
             update_check,
             update_start,
-            update_restart
+            update_restart,
+            printer_status,
+            printer_control,
+            printer_toolpath,
+            printer_camera
         ])
         .run(tauri::generate_context!())
         .expect("Tierra could not start");

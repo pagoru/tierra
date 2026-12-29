@@ -4,6 +4,7 @@ pub mod command;
 pub mod github;
 pub mod issues;
 pub mod model;
+pub mod printer;
 pub mod project;
 pub mod repo;
 pub mod script;

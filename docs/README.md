@@ -9,6 +9,7 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [onshape/](onshape/README.md) | Feature spec taken from the Onshape help |
 | [printer.md](printer.md) | Printer plan and firmware options |
 | [klipper.md](klipper.md) | Klipper notes and integration |
+| [moonraker.md](moonraker.md) | The printer in the app |
 | [architecture.md](architecture.md) | How the app is built, projects on disk, accuracy |
 | [projects.md](projects.md) | New projects, their settings and GitHub repos |
 | [scripts.md](scripts.md) | TypeScript actions and menus |

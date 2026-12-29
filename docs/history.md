@@ -6,7 +6,7 @@ Each tab has a bar with its own history. The whole git line, with every branch, 
 | --- | --- |
 | Design | Parts, features, variables, names |
 | Assembly | Where the parts stand |
-| Print | The files in `exports/`. Print jobs come with PrusaLink (issue 0006) |
+| Print | The files in `exports/`. Sending print jobs is issue 0006 |
 
 ## Rollback and forward
 

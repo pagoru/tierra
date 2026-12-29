@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync, readdirSync, rmSync, mkdirSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
 
 const binary = resolve(process.argv[2] ?? "app/target/debug/tierra");
 const shots = process.argv[3] && resolve(process.argv[3]);
@@ -29,6 +30,40 @@ case "$1 $2" in
   *) exit 1 ;;
 esac
 `, { mode: 0o755 });
+/** In place of a printer: Moonraker, halfway through a print. */
+const printer = { state: "printing", asked: [] };
+const gcode = ["G90", "M82", "G92 E0"];
+let pushed = 0;
+for (let layer = 1; layer <= 40; layer++) {
+  gcode.push(`G1 Z${(layer * 0.2).toFixed(1)}`, "G1 X60 Y60");
+  for (const [x, y] of [[120, 60], [120, 120], [60, 120], [60, 60]]) gcode.push(`G1 X${x} Y${y} E${++pushed}`);
+}
+const file = gcode.join("\n") + "\n";
+/** One gray dot. */
+const dot = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+const moonraker = createServer((request, reply) => {
+  const { pathname } = new URL(request.url, "http://printer");
+  if (request.method === "POST") {
+    printer.asked.push(pathname);
+    if (pathname.endsWith("/pause")) printer.state = "paused";
+  }
+  const json = (result) => reply.end(JSON.stringify({ result }));
+  if (pathname === "/printer/objects/query")
+    json({ status: {
+      webhooks: { state: "ready" },
+      print_stats: { state: printer.state, filename: "spacer.gcode", print_duration: 600 },
+      virtual_sdcard: { progress: 0.5, file_position: Math.floor(file.length / 2) },
+      extruder: { temperature: 215, target: 215 },
+      heater_bed: { temperature: 60, target: 60 },
+      motion_report: { live_position: [90, 60, 4, 0] },
+    } });
+  else if (pathname === "/server/files/metadata") json({ estimated_time: 1800 });
+  else if (pathname === "/server/files/gcodes/spacer.gcode") reply.end(file);
+  else if (pathname === "/server/webcams/list") json({ webcams: [{ enabled: true, snapshot_url: `http://127.0.0.1:${moonraker.address().port}/snapshot` }] });
+  else if (pathname === "/snapshot") reply.end(dot);
+  else json("ok");
+});
+await new Promise((done) => moonraker.listen(0, "127.0.0.1", done));
 const driver = spawn("WebKitWebDriver", [`--port=${port}`], {
   env: { ...process.env, TIERRA_HOME: home, TIERRA_SETTINGS: settings, TIERRA_ISSUES: join(issues, "data"), TIERRA_ISSUES_REMOTE: remote, TIERRA_GH: gh, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" },
   stdio: "inherit",
@@ -491,6 +526,32 @@ try {
   await until("a typed unit", () => project().parts.some((p) => p.at[0] === "20"));
   console.log("ok: lengths are typed in the chosen unit and saved in mm");
   await shot("units-inches");
+  // A printer: set up on the start screen, then followed there, on its page and from a project.
+  const home_ = async () => (await click("[title]:has(.badge)"), await click(".menu button", "All projects"));
+  await home_();
+  await click(".printer button", "Set up printer");
+  await type(await find(".dialog input"), `127.0.0.1:${moonraker.address().port}\uE007`);
+  await text("spacer.gcode");
+  await text("20 min left");
+  await shot("printer-start");
+  await click(".printer .who");
+  await until("the camera", () => js("return document.querySelector('.camera img')?.naturalWidth > 0"));
+  await text("of 40 · Z 4.0 mm");
+  await shot("printer-page");
+  await click(".printerpage .printer button", "Pause");
+  await text("Resume");
+  same(printer.asked, ["/printer/print/pause"], "the printer is paused from its page");
+  await click(".printerpage button", "Projects");
+  await click(".project", "Z axis");
+  await until("the printer in the header", () => js("return document.querySelector('.printerchip')?.innerText.includes('50%')"));
+  await on("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [
+    { type: "pointerMove", duration: 40, origin: { [KEY]: (await find(".printerchip"))[KEY] }, x: 0, y: 0 },
+  ] }] });
+  await until("the preview", () => js("return !!document.querySelector('.peek .pop canvas') && document.querySelector('.peek .camera img')?.naturalWidth > 0"));
+  await shot("printer-peek");
+  console.log("ok: the header shows the print, with a preview");
+  await click(".printerchip");
+  await click(".printerpage button", "Z axis");
   // The app's menus: a real right click, a question, and the change it makes. Last, because
   // WebKit's driver loses the release of the right button and holds it down from then on.
   await click("[role=tab]", "Design");
@@ -528,6 +589,8 @@ try {
 } finally {
   if (session) await on("DELETE", "").catch(() => {});
   driver.kill();
+  moonraker.closeAllConnections();
+  moonraker.close();
   rmSync(home, { recursive: true, force: true });
   rmSync(settings, { recursive: true, force: true });
   rmSync(issues, { recursive: true, force: true });
