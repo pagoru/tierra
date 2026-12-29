@@ -14,7 +14,13 @@ sudo apt-get update
 # Checks need no recommended extras. What is packed for users keeps them.
 extras=()
 [ "$GITHUB_WORKFLOW" = Check ] && extras=(--no-install-recommends)
-sudo apt-get install -y "${extras[@]}" -o Dir::Cache::Archives="$HOME/apt-cache" -o APT::Keep-Downloaded-Packages=true \
-  $(sed 's/#.*//' app/apt.txt) webkit2gtk-driver xvfb dbus-x11 xclip
+packages=(-o Dir::Cache::Archives="$HOME/apt-cache" -o APT::Keep-Downloaded-Packages=true "${extras[@]}"
+  $(sed 's/#.*//' app/apt.txt) webkit2gtk-driver xvfb dbus-x11 xclip)
+# The mirror has stalled a download for 10 minutes. Trying again keeps what has arrived.
+for try in 1 2 3; do
+  sudo timeout 150 apt-get install -y --download-only "${packages[@]}" && break
+  [ "$try" = 3 ] && exit 1
+done
+sudo apt-get install -y "${packages[@]}"
 # Root's own files, which the cache cannot read.
 sudo rm -rf "$HOME/apt-cache/partial" "$HOME/apt-cache/lock"
