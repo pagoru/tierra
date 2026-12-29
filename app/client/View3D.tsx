@@ -46,6 +46,7 @@ export function View3D({ shown, onPick, hint, motion, sketches, dimensioned, pic
   const [tip, setTip] = useState<{ text: string; at: [number, number] }>();
   const [failed, setFailed] = useState("");
   const [started, setStarted] = useState(false);
+  const [head, setHead] = useState(0);
   useEffect(() => {
     try {
       view.current = new Viewport(box.current!, cube.current!, (part) => pick.current(part));
@@ -85,13 +86,20 @@ export function View3D({ shown, onPick, hint, motion, sketches, dimensioned, pic
   // The view fills the window: what lies on it starts below the bars, where its row starts.
   useLayoutEffect(() => {
     const at = root.current!, row = at.parentElement!;
-    const measure = () => at.style.setProperty("--head", `${Math.max(0, row.getBoundingClientRect().top - at.getBoundingClientRect().top)}px`);
+    const measure = () => {
+      const tall = Math.max(0, row.getBoundingClientRect().top - at.getBoundingClientRect().top);
+      at.style.setProperty("--head", `${tall}px`);
+      setHead(tall);
+    };
     const watch = new ResizeObserver(measure);
     watch.observe(row);
     measure();
     return () => watch.disconnect();
   }, []);
-  const accent = useSettings().used["appearance.accent"];
+  const { used } = useSettings();
+  const accent = used["appearance.accent"];
+  const tilt = used["appearance.tilt"], size = used["appearance.tiltSize"] / 100, blur = used["appearance.tiltBlur"];
+  useEffect(() => view.current?.soften(tilt ? { head, size, blur } : undefined), [head, tilt, size, blur, started]);
   useEffect(() => view.current?.restyle(), [accent]);
   useEffect(() => view.current?.show(shown), [shown]);
   useEffect(() => view.current?.drawings(sketches ?? []), [sketches, started]);
@@ -106,8 +114,6 @@ export function View3D({ shown, onPick, hint, motion, sketches, dimensioned, pic
   return (
     <div className="view view3d card" ref={root}>
       <div className="canvas" ref={box} />
-      <div className="tilt top" />
-      <div className="tilt bottom" />
       {dimensioned && prefs.dimensions && view.current && <Dimensions viewport={view.current} shown={shown} sketches={dimensioned} />}
       <Overlay viewport={view.current} part={shown.find((s) => s.on)?.view.id ?? null} sizes={!dimensioned || prefs.dimensions} />
       <div className="over cube">

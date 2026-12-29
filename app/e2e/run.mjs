@@ -234,10 +234,10 @@ try {
   const canvas = await find(".view .canvas");
   // The buttons over the canvas are hidden: the one just clicked stays lit.
   const snap = async () => {
-    await js("document.querySelectorAll('.view .over, .view .sizes, .view .tilt, .side, .steps, .toolbar, .titlebar').forEach((e) => (e.style.visibility = 'hidden'))");
+    await js("document.querySelectorAll('.view .over, .view .sizes, .side, .steps, .toolbar, .titlebar').forEach((e) => (e.style.visibility = 'hidden'))");
     await pause(400);
     const png = await on("GET", `/element/${canvas[KEY]}/screenshot`);
-    await js("document.querySelectorAll('.view .over, .view .sizes, .view .tilt, .side, .steps, .toolbar, .titlebar').forEach((e) => (e.style.visibility = ''))");
+    await js("document.querySelectorAll('.view .over, .view .sizes, .side, .steps, .toolbar, .titlebar').forEach((e) => (e.style.visibility = ''))");
     return png;
   };
   // A new view takes a moment to draw on a slow machine: wait until two pictures in a row agree.
@@ -653,7 +653,7 @@ try {
   await click(".issues button", "Issues");
   await text("Open · 1");
   await shot("issue-list");
-  same(await js("const w = innerWidth - document.querySelector('.view3d').getBoundingClientRect().right; return w < 20 && document.querySelector('.tilt.top').getBoundingClientRect().top < 20"), true, "the view and its blur reach the edges, also under the issues panel");
+  same(await js("const w = innerWidth - document.querySelector('.view3d').getBoundingClientRect().right; return w < 20 && document.querySelector('.view3d canvas').getBoundingClientRect().top < 20"), true, "the view reaches the edges, also under the issues panel");
   await click(".issues .issue-row", "Roll back skips a change");
   await click(".issues button", "Edit");
   await type(await find(".issues form input"), "Roll back skips two changes");

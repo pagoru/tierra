@@ -6,6 +6,7 @@ import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { Document, FaceRef, Mesh, Plane, Point, View, Motion } from "./api";
 import { setting } from "./settings/store";
 import { Camera, facing, prefs, VIEWS, type Side, type Style } from "./view/camera";
+import { Tilt, type Bands } from "./view/tilt";
 import { Cube } from "./view/cube";
 
 /** What is under the pointer. */
@@ -169,6 +170,8 @@ export class Viewport {
   private cube: Cube;
   private parts = new THREE.Group();
   private waiting = 0;
+  private tilt = new Tilt();
+  private bands?: Bands;
   private framed = false;
   private playing = 0;
   private floor!: THREE.Object3D;
@@ -431,10 +434,17 @@ export class Viewport {
     this.waiting ||= requestAnimationFrame(() => {
       this.waiting = 0;
       this.renderer.render(this.scene, this.camera.lens);
+      if (this.bands) this.tilt.apply(this.renderer, this.bands);
       this.cube.draw(this.camera.turn);
       for (const f of this.listeners) f();
     });
   };
+
+  /** Softens the top and bottom of the view, or not. */
+  soften(bands: Bands | undefined) {
+    this.bands = bands;
+    this.draw();
+  }
 
   /** Calls `f` each time the view is drawn, until the returned function is called. */
   drawn(f: () => void) {
@@ -615,6 +625,7 @@ export class Viewport {
     this.resize.disconnect();
     this.camera.halt();
     this.cube.close();
+    this.tilt.close();
     dispose(this.parts);
     dispose(this.sketches);
     dispose(this.choices);
