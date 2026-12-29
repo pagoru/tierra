@@ -16,6 +16,8 @@ Onshape's tools, on the Design tool bar. The view shows the result before Accept
 | Derived | A part of another project, or of a named version of it |
 | Composite part | Several parts shown, hidden and exported (STEP) as one |
 
+A box of parts lists only the picked ones. Click parts in the view, or search them by name.
+
 ## Moving with arrows
 
 M, or "Move…" on a part, or "Move" on a composite part, puts arrows on what is picked.

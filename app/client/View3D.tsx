@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Motion } from "./api";
 import { Overlay } from "./Overlay";
 import { Viewport, type Hit, type Lines, type Picking, type Shown } from "./scene";
-import { VIEWS, type Side } from "./view/camera";
+import { prefs, VIEWS, type Side } from "./view/camera";
+import type { Drawn } from "./view/dimensions";
+import { Dimensions } from "./view/Dimensions";
 import { ViewBar } from "./view/ViewBar";
 
 /** Shift and 1 to 7 look from a side, as in Onshape. */
@@ -16,6 +18,8 @@ type Props = {
   hint?: string;
   motion?: Motion;
   sketches?: Lines[];
+  /** With it, the view has a button for dimensions; these are the sketches whose own are shown. */
+  dimensioned?: Drawn[];
   /** Regions, faces and planes to point at. */
   picking?: Picking;
   /** Drawn over the view. */
@@ -26,7 +30,7 @@ type Props = {
   onMenu?: (hit: Hit | undefined, at: { x: number; y: number }, viewport: Viewport) => void;
 };
 
-export function View3D({ shown, onPick, hint, motion, sketches, picking, over, onMenu, control }: Props) {
+export function View3D({ shown, onPick, hint, motion, sketches, dimensioned, picking, over, onMenu, control }: Props) {
   const menu = useRef(onMenu);
   menu.current = onMenu;
   const box = useRef<HTMLDivElement>(null);
@@ -36,6 +40,7 @@ export function View3D({ shown, onPick, hint, motion, sketches, picking, over, o
   pick.current = onPick;
   const label = useRef(picking?.label);
   label.current = picking?.label;
+  const [, redraw] = useState(0);
   const [tip, setTip] = useState<{ text: string; at: [number, number] }>();
   const [failed, setFailed] = useState("");
   const [started, setStarted] = useState(false);
@@ -88,7 +93,8 @@ export function View3D({ shown, onPick, hint, motion, sketches, picking, over, o
   return (
     <div className="view card">
       <div className="canvas" ref={box} />
-      <Overlay viewport={view.current} part={shown.find((s) => s.on)?.view.id ?? null} />
+      {dimensioned && prefs.dimensions && view.current && <Dimensions viewport={view.current} shown={shown} sketches={dimensioned} />}
+      <Overlay viewport={view.current} part={shown.find((s) => s.on)?.view.id ?? null} sizes={!dimensioned || prefs.dimensions} />
       <div className="over cube">
         <div ref={cube} />
         <button title="Isometric view" aria-label="Isometric view" onClick={() => view.current?.look("isometric")}>⌂</button>
@@ -99,6 +105,7 @@ export function View3D({ shown, onPick, hint, motion, sketches, picking, over, o
         onSide={(side) => view.current?.look(side)}
         onChange={(changed) => (changed === "style" ? view.current?.restyle() : changed === "orbit" ? view.current?.straighten() : view.current?.refresh())}
         onFit={() => view.current?.fit()}
+        onDimensions={dimensioned && (() => redraw((n) => n + 1))}
       />
       {(failed || hint) && <div className="over bottom">{failed || hint}</div>}
     </div>

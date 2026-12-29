@@ -16,7 +16,7 @@ import { anchor, holds, regionsOf, sketchSpace, underOf, type Pick } from "./des
 import { icons } from "./icons";
 import { ViewsContext } from "./Overlay";
 import { partItems, useScripts, type Start } from "./Scripts";
-import { shownOf, type EdgeAt, type Hit, type Picking, type Viewport } from "./scene";
+import { shownOf, type Shown, type EdgeAt, type Hit, type Picking, type Viewport } from "./scene";
 import { setting } from "./settings/store";
 import { Sketch } from "./Sketch";
 import { faceSpace, inSpace, wires } from "./sketch/model";
@@ -115,6 +115,9 @@ function outline({ by, frame }: Reference): [number, number, number][] {
 /** The shapes of an older extrude feature, open to change. */
 type Shapes = { part: Part; index: number };
 
+/** The parts in a tool's selection boxes are lit in the view. */
+const lit = (shown: Shown[], ids: string[]) => shown.map((s) => ({ ...s, on: ids.includes(s.view.id) }));
+
 type Props = {
   open: Snapshot;
   act: Act;
@@ -163,6 +166,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const shown = useMemo(() => shownOf(document, open.parts, hidden, picked), [document, open.parts, hidden, picked]);
   const part = document.parts.find((p) => p.id === picked);
   const visible = useMemo(() => (document.sketches ?? []).filter((k) => !hidden.has(k.id) || k.id === chosen), [document.sketches, hidden, chosen]);
+  const dimensioned = useMemo(() => visible.filter((k) => !hidden.has(k.id)).map((k) => ({ sketch: k, space: sketchSpace(k, open.parts) })), [visible, hidden, open.parts]);
   /** The picked plane or mate connector. */
   const [marked, setMarked] = useState<string>();
   const regions = useMemo(() => visible.flatMap(regionsOf), [visible]);
@@ -901,8 +905,9 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       <View3D
         onMenu={onMenu}
         control={viewport}
-        shown={previewed ?? shown}
+        shown={previewed ?? (shape ? lit(shown, [...shape.parts, ...shape.tools, ...shape.targets]) : shown)}
         sketches={lines}
+        dimensioned={dimensioned}
         onPick={pickPart}
         picking={picking}
         over={
