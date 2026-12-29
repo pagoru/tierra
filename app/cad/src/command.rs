@@ -203,6 +203,9 @@ impl Document {
             next.format = next.format.max(4);
         }
         if !next.bodies.is_empty() {
+            next.format = next.format.max(5);
+        }
+        if next.parts.iter().any(|p| p.features.iter().any(Feature::finishing)) {
             next.format = FORMAT;
         }
         *self = next;

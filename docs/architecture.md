@@ -42,7 +42,7 @@ A folder in `~/Tierra` that is a git repo. `tierra.json` holds the recipe: prefe
 ## Features
 
 - A new or edited feature has to work, or it is refused. If an earlier change breaks a later feature, that feature shows its error and the ones after it are not built.
-- Fillets and chamfers take a group of edges (vertical, top, bottom, all), which stays right when earlier features change, or picked ones: each edge by a point on it, each face by its normal, offset and a point. Shells open picked faces the same way. A pick that an earlier change moved away fails and says so; stable names are not built yet.
+- Fillets and chamfers take a group of edges (vertical, top, bottom, all), which stays right when earlier features change, or picked ones: each edge by a point on it, each face by its normal, offset and a point. Shells open picked faces the same way. A pick that an earlier change moved away fails and says so; stable names are not built yet. A round face is picked by a point on it. See [features.md](features.md).
 - The solid after each feature is kept in memory, so a change to a late feature does not rebuild the early ones. Checks and previews use the same solids.
 - Neighboring holes that do not overlap are cut in one step, which is several times faster.
 

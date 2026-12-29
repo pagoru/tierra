@@ -187,26 +187,43 @@ try {
   await field("Depth", "14");
   await click("button.primary", "Accept");
   await text("Mass, solid");
-  for (const x of ["-25", "25"]) {
-    await click('[aria-label="Design tools"] [aria-label="Hole"]');
-    await field("Diameter", "15.2");
-    await field("Center X", x);
-    await click("button.primary", "Accept");
-    await gone("Cancel");
-  }
+  // Two points on the plate, and one Hole at both.
+  await click('[aria-label="Design tools"] button', "Sketch");
+  await click(".side.right button", "Top plane");
+  await click('[aria-label="Point"]');
+  for (const x of [-25, 25]) await drag(at(x), at(x));
+  await click("button", "Finish sketch");
+  await text("Add Sketch 2");
+  await click(".side .item button", "Part 1");
+  await click('[aria-label="Design tools"] [aria-label="Hole"]');
+  await click(".side .item button", "Sketch 2");
+  await field("Diameter", "15.2");
+  await field("Print allowance", "0");
+  await click("button.primary", "Accept");
+  await gone("Cancel");
   // 14 * (90 * 40 - 2 * pi * 7.6^2)
   await text((14 * (3600 - 2 * Math.PI * 57.76)).toLocaleString("en-US", { maximumFractionDigits: 3 }));
-  same(project().parts[0].features.length, 3, "a drawn plate with two holes has the volume worked out by hand");
+  same(project().parts[0].features.length, 2, "a drawn plate with two holes has the volume worked out by hand");
   await click('[aria-label="Design tools"] [aria-label="Fillet"]');
   await click(".side.right select");
   await js("const s = document.querySelector('.side.right select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'vertical'); s.dispatchEvent(new Event('change', { bubbles: true }))");
   await field("Radius", "50");
   await text("the fillet does not fit on these edges");
-  same(project().parts[0].features.length, 3, "a fillet that does not fit is refused");
+  same(project().parts[0].features.length, 2, "a fillet that does not fit is refused");
   await click(".side.right button", "Cancel");
   await field("Name", "Z carriage");
   await text("Rename Part 1 to Z carriage");
   await shot("design");
+  // A round face picked in the view: the inside of a hole, which Delete face can close.
+  await click('[aria-label="Design tools"] [aria-label="More Move face tools"]');
+  await click(".toolbar .menu button", "Delete face");
+  const hole = await js("const b = document.querySelector('.view .canvas').getBoundingClientRect(); return [b.x + b.width * 0.647, b.y + b.height * 0.355].map(Math.round)");
+  await drag(hole, hole);
+  await text("Face 1");
+  await until("the preview", () => js("return [...document.querySelectorAll('.side.right button.primary')].some((b) => !b.disabled)"));
+  await shot("delete-face");
+  await click(".side.right button", "Cancel");
+  console.log("ok: a round face is picked and Delete face closes the hole");
 
   // Coming back from a sketch with every part hidden still shows the scene.
   await click('[aria-label="Hide Z carriage"]');
