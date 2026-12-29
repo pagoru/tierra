@@ -372,7 +372,8 @@ try {
   await click(".scripting button", "Discard");
   await until("the outline", () => js("return document.querySelector('.outline')?.innerText.includes('name')"));
   await js("document.querySelector('.cm-content').focus()");
-  await on("POST", "/actions", { actions: [{ type: "key", id: "keys", actions: ["\uE009", "\uE010", "\uE000", "\uE007", ..."studio."].flatMap((value) => (value === "\uE009" ? [{ type: "keyDown", value }] : value === "\uE000" ? [{ type: "keyUp", value: "\uE009" }] : [{ type: "keyDown", value }, { type: "keyUp", value }])) }] });
+  await js("document.execCommand('selectAll')");
+  await on("POST", "/actions", { actions: [{ type: "key", id: "keys", actions: [...'declare const s: import("tierra").Studio;\uE007s.'].flatMap((value) => [{ type: "keyDown", value }, { type: "keyUp", value }]) }] });
   await until("Brisa's completion dialog", () => js("return document.querySelector('.cp-list')?.innerText.includes('cylinder')"), 30000);
   console.log("ok: the editor lists the script API");
   await shot("code-completion");
