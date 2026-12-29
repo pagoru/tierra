@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0046
+Next id: 0047
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -49,3 +49,4 @@ Next id: 0046
 | 0043 | feature | open | p3 | cad | 3D curve tools |
 | 0044 | feature | open | p3 | cad | Variable, Derived and Composite part |
 | 0045 | feature | open | p3 | cad | Sheet metal and Frames |
+| 0046 | bug | open | p2 | cad | intersections between lines on an sketch |
