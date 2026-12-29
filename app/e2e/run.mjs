@@ -653,6 +653,7 @@ try {
   await click(".issues button", "Issues");
   await text("Open · 1");
   await shot("issue-list");
+  same(await js("const w = innerWidth - document.querySelector('.view3d').getBoundingClientRect().right; return w < 20 && document.querySelector('.tilt.top').getBoundingClientRect().top < 20"), true, "the view and its blur reach the edges, also under the issues panel");
   await click(".issues .issue-row", "Roll back skips a change");
   await click(".issues button", "Edit");
   await type(await find(".issues form input"), "Roll back skips two changes");
