@@ -59,7 +59,8 @@ jobs:
 
   publish:
     needs: build
-    if: github.ref == 'refs/heads/master'
+    # A Mac runner is not always there to be had. Linux's is published anyway.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -72,6 +73,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          test -f files/tierra-linux-x64.tar.gz
           gh release delete canary --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
           gh release create canary files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Canary" --notes "Latest master, $GITHUB_SHA. Used by the canary update channel."
