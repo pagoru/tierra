@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0051
+Next id: 0052
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -54,3 +54,4 @@ Next id: 0051
 | 0048 | feature | open | p2 | cad | contextual menu |
 | 0049 | feature | open | p2 | app | creating a new project |
 | 0050 | feature | open | p2 | app | A way to control the printer from the start |
+| 0051 | bug | open | p2 | app | incorrect radius on preview card of project |
