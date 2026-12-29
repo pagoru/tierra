@@ -25,6 +25,10 @@
 #include <BRepLProp_SLProps.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
+#include <BRepOffsetAPI_MakeOffsetShape.hxx>
+#include <BRepBuilderAPI_GTransform.hxx>
+#include <BRepBuilderAPI_MakeSolid.hxx>
+#include <gp_GTrsf.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
@@ -513,6 +517,68 @@ TopoDS_Shape *tc_move(const TopoDS_Shape *s, double x, double y, double z) {
     gp_Trsf t;
     t.SetTranslation(gp_Vec(x, y, z));
     return keep(BRepBuilderAPI_Transform(*s, t, Standard_True).Shape());
+  });
+}
+
+/** m is three rows of a 4x4 matrix. */
+TopoDS_Shape *tc_transform(const TopoDS_Shape *s, const double *m) {
+  return guard<TopoDS_Shape *>(nullptr, [&] {
+    // A turn, a shift or a mirror keeps lines lines and circles circles; an uneven scale does not.
+    bool even = true;
+    for (int a = 0; a < 3; a++)
+      for (int b = a; b < 3; b++) {
+        double dot = 0, first = 0;
+        for (int r = 0; r < 3; r++) dot += m[r * 4 + a] * m[r * 4 + b], first += m[r * 4] * m[r * 4];
+        if (std::abs(dot - (a == b ? first : 0)) > 1e-9) even = false;
+      }
+    if (even) {
+      gp_Trsf t;
+      t.SetValues(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11]);
+      return keep(BRepBuilderAPI_Transform(*s, t, Standard_True).Shape());
+    }
+    gp_GTrsf g;
+    for (int r = 1; r <= 3; r++)
+      for (int c = 1; c <= 4; c++) g.SetValue(r, c, m[(r - 1) * 4 + c - 1]);
+    return keep(BRepBuilderAPI_GTransform(*s, g, Standard_True).Shape());
+  });
+}
+
+/** What is on one side of the plane: the side the normal points to, or the other. */
+TopoDS_Shape *tc_half(const TopoDS_Shape *s, const double *normal, double offset, bool front) {
+  return guard<TopoDS_Shape *>(nullptr, [&] {
+    const gp_Dir n(normal[0], normal[1], normal[2]);
+    double x0, y0, z0, x1, y1, z1;
+    box_of(*s).Get(x0, y0, z0, x1, y1, z1);
+    const double far = 10 + std::abs(offset) +
+                       2 * std::max({std::abs(x0), std::abs(y0), std::abs(z0), std::abs(x1), std::abs(y1), std::abs(z1)});
+    const gp_Pln plane(gp_Pnt(gp_Vec(n).Multiplied(offset).XYZ()), n);
+    const TopoDS_Face face = BRepBuilderAPI_MakeFace(plane, -far, far, -far, far);
+    const TopoDS_Shape side = BRepPrimAPI_MakePrism(face, gp_Vec(n) * (front ? far : -far)).Shape();
+    BRepAlgoAPI_Common op(*s, side);
+    if (!op.IsDone()) fail("the part could not be split");
+    if (!TopExp_Explorer(op.Shape(), TopAbs_SOLID).More()) fail("there is nothing on that side of the plane");
+    return keep(clean(op.Shape()));
+  });
+}
+
+/** Grown by d on every side, for clearance. */
+TopoDS_Shape *tc_grow(const TopoDS_Shape *s, double d) {
+  return guard<TopoDS_Shape *>(nullptr, [&] {
+    TopoDS_Shape all;
+    for (TopExp_Explorer x(*s, TopAbs_SOLID); x.More(); x.Next()) {
+      BRepOffsetAPI_MakeOffsetShape op;
+      op.PerformByJoin(x.Current(), d, 1e-4);
+      if (!op.IsDone()) fail("the clearance does not fit this shape");
+      TopExp_Explorer shell(op.Shape(), TopAbs_SHELL);
+      if (!shell.More()) fail("the clearance does not fit this shape");
+      TopoDS_Solid solid = BRepBuilderAPI_MakeSolid(TopoDS::Shell(shell.Current())).Solid();
+      GProp_GProps props;
+      BRepGProp::VolumeProperties(solid, props);
+      if (props.Mass() < 0) solid.Reverse();
+      if (all.IsNull()) all = solid;
+      else all = BRepAlgoAPI_Fuse(all, solid).Shape();
+    }
+    return keep(all);
   });
 }
 
