@@ -14,6 +14,12 @@ if [ "$(uname -s)" = Darwin ]; then
   bundle=app
   # Homebrew's, unless another one is named.
   export OCCT_ROOT="${OCCT_ROOT:-$(brew --prefix opencascade)}"
+  # Homebrew's libraries need the macOS they were built for: this one's.
+  needs="\"macOS\": { \"minimumSystemVersion\": \"$(sw_vers -productVersion | cut -d. -f1).0\" }"
+  case "$version" in
+    v*) config="{ \"version\": \"${version#v}\", \"bundle\": { $needs } }" ;;
+    *) config="{ \"bundle\": { $needs } }" ;;
+  esac
 else
   bundle=appimage
   # Its strip does not know the libraries of newer systems.

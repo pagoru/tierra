@@ -32,9 +32,9 @@ jobs:
           - os: linux
             runner: ubuntu-24.04
             package: tierra-linux-x64.tar.gz
-          # Apple Silicon only. Homebrew's libraries need the macOS they were built for, so not the newest.
+          # Apple Silicon only. Homebrew's libraries need the macOS they were built for, so it says which Mac the app needs.
           - os: macos
-            runner: macos-15
+            runner: macos-26
             package: tierra-macos.tar.gz
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
