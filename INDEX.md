@@ -65,4 +65,4 @@ Next id: 0063
 | 0059 | feature | done | p2 | cad | grouping |
 | 0060 | feature | done | p2 | cad | toggle dimensions lines and radius on design button |
 | 0061 | feature | done | p2 | cad | moving groups and parts |
-| 0062 | feature | in-progress | p2 | app | full-width 3D view with glass panels |
+| 0062 | feature | done | p2 | app | full-width 3D view with glass panels |

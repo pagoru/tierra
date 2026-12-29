@@ -1,12 +1,12 @@
 ---
 id: "0062"
 type: feature
-status: in-progress
+status: done
 priority: p2
 area: app
 summary: full-width 3D view with glass panels
 assignee: "claude"
-resolution: ""
+resolution: "PR #52"
 created: 2026-12-29
 ---
 
@@ -16,8 +16,8 @@ The 3D view fills the window and the bars and panels float over it on glass, wit
 
 ## Acceptance criteria
 
-- [ ] Works as described, with tests.
-- [ ] Docs updated.
+- [x] Works as described, with tests.
+- [x] Docs updated.
 
 ## Notes
 
