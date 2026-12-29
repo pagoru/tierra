@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0070
+Next id: 0071
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -73,3 +73,4 @@ Next id: 0070
 | 0067 | feature | done | p1 | app | show settings as other options |
 | 0068 | bug | done | p2 | cad | red not visible when transforming moving |
 | 0069 | feature | open | p2 | cad | selectors improvements and other options |
+| 0070 | bug | open | p1 | cad | sketching windo |
