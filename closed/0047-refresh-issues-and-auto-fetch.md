@@ -1,12 +1,12 @@
 ---
 id: "0047"
 type: feature
-status: in-progress
+status: done
 priority: p2
 area: app
 summary: Refresh issues, show the last fetch and set auto fetch
 assignee: claude
-resolution: ""
+resolution: "PR #25"
 created: 2026-12-29
 ---
 
@@ -34,9 +34,9 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Refresh button and last fetch time at the bottom right of the panel.
-- [ ] Auto fetch interval in Settings, including off.
-- [ ] Docs updated.
+- [x] Refresh button and last fetch time at the bottom right of the panel.
+- [x] Auto fetch interval in Settings, including off.
+- [x] Docs updated.
 
 ## Notes
 
