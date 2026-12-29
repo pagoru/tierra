@@ -1,13 +1,13 @@
 # Releases
 
-GitHub Actions builds Tierra for Linux x64. Two channels, like Brisa's:
+GitHub Actions builds Tierra for Linux x64 and [macOS](macos.md) (Apple Silicon). Two channels, like Brisa's:
 
 | Channel | Trigger | Workflow | Result |
 | --- | --- | --- | --- |
 | stable | tag `v*` | `release.yml` | GitHub release with generated notes |
 | canary | every push to `master` (not docs-only) | `canary.yml` | prerelease `canary`, replaced each time |
 
-Both make `tierra-linux-x64.tar.gz`: an AppImage with OpenCascade inside, `install.sh`, and the `tierra` command. Before publishing, `app/release/test.sh` installs it into an empty home folder and uses the app.
+Both make `tierra-linux-x64.tar.gz` (an AppImage) and `tierra-macos.tar.gz` (`Tierra.app`), each with OpenCascade inside, `install.sh` and the `tierra` command, plus `tierra-macos.dmg`. Before publishing, `app/release/test.sh` installs each into an empty home folder; on Linux it uses the app, on macOS it opens it.
 
 ## Make a stable release
 
@@ -17,9 +17,9 @@ git tag v0.2.0 origin/master && git push origin v0.2.0
 
 Or run **Actions > Release > Run workflow** with a tag. The tag becomes the app's version. Without a tag the run only builds, and keeps the files for 7 days. A pull request that changes the release does the same.
 
-## Install
+## Install on Linux
 
-Unpack the file in an empty folder and run `sh install.sh`. Nothing needs root:
+For macOS see [macos.md](macos.md). Unpack the file in an empty folder and run `sh install.sh`. Nothing needs root:
 
 | Path | Contents |
 | --- | --- |
@@ -43,7 +43,7 @@ Projects are in `~/Tierra`, and no install or update touches them. To uninstall,
 
 ## CI
 
-`check.yml` runs every check on each PR and push to `master`, in three jobs: `check` (the window test), `lint` (format, typecheck, clippy) and `test` (Rust tests). All workflows share `.github/actions/setup`. It caches the system packages and the Rust build, and installs the packages while the rest of the setup runs. A tag can only use caches made on `master`, so `release.yml` also builds there (without publishing) when the crates or the setup change.
+`check.yml` runs every check on each PR and push to `master`, in three jobs: `check` (the window test), `lint` (format, typecheck, clippy) and `test` (Rust tests). All workflows share `.github/actions/setup`. It caches the system packages and the Rust build, and installs the packages while the rest of the setup runs. macOS gets OpenCascade from Homebrew, and also runs `npm test` in `release.yml`. A tag can only use caches made on `master`, so `release.yml` also builds there (without publishing) when the crates or the setup change.
 
 ## Limits
 

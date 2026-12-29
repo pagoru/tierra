@@ -2,12 +2,21 @@
 # tierra               opens Tierra, and gets a newer version in the background for next time
 # tierra --no-update   opens it without looking for one
 # tierra --update      gets a newer version now
+# tierra --auto-update gets one unless automatic updates are off (the macOS app runs this as it opens)
 # Tierra's settings have the rest: "update.channel" is "stable" (the default) or "canary", and
 # "update.auto": false stops the background update.
 share="$HOME/.local/share/tierra"
 state="$HOME/.cache/tierra"
 
 settings="${TIERRA_SETTINGS:-${XDG_CONFIG_HOME:-$HOME/.config}/tierra}/settings.json"
+if [ "$(uname -s)" = Darwin ]; then
+  package=tierra-macos.tar.gz
+  # The menu bar and the Dock start programs with a short PATH, without Homebrew's `gh`.
+  PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+else
+  package=tierra-linux-x64.tar.gz
+fi
+
 # The value of a setting: a word or true and false, so no JSON reader is needed.
 setting() {
   sed -n "s/.*\"$1\" *: *\"\{0,1\}\([a-z]*\).*/\1/p" "$settings" 2>/dev/null
@@ -30,20 +39,43 @@ update() {
   [ -n "$latest" ] || return 1
   [ "$have" != "$latest" ] || { echo "Tierra $have is the newest."; return 0; }
   new=$(mktemp -d) || return 1
-  gh release download "$release" -R "$repo" -p tierra-linux-x64.tar.gz -D "$new" &&
-    tar -xzf "$new/tierra-linux-x64.tar.gz" -C "$new" &&
+  gh release download "$release" -R "$repo" -p "$package" -D "$new" &&
+    tar -xzf "$new/$package" -C "$new" &&
     sh "$new/install.sh"
   done=$?
   rm -rf "$new"
   return $done
 }
 
+# One update at a time. macOS has no flock, so there it is a folder.
+lock() {
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$state/updating"
+    flock -n 9
+    return
+  fi
+  # A lock this old was left by an update that was killed.
+  find "$state/updating.lock" -maxdepth 0 -mmin +60 -exec rmdir {} \; 2>/dev/null
+  mkdir "$state/updating.lock" 2>/dev/null || return 1
+  trap 'rmdir "$state/updating.lock"' EXIT
+  trap 'exit 130' INT TERM
+}
+
 mkdir -p "$state"
 if [ "${1:-}" = --update ]; then
-  exec 9>"$state/updating"
-  flock -n 9 || { echo "Another update is running."; exit 1; }
+  lock || { echo "Another update is running."; exit 1; }
   update
   exit
+fi
+if [ "${1:-}" = --auto-update ]; then
+  [ "$(setting update.auto)" = false ] || "$0" --update >"$state/update.log" 2>&1
+  exit
+fi
+if [ "$(uname -s)" = Darwin ]; then
+  # The app looks for updates itself as it opens.
+  app=${TIERRA_APP:-/Applications/Tierra.app}
+  [ -n "${TIERRA_APP:-}" ] || [ -d "$app" ] || app="$HOME/Applications/Tierra.app"
+  exec open -n "$app"
 fi
 if [ "${1:-}" != --no-update ] && [ "$(setting update.auto)" != false ]; then
   # A process of its own, so that it goes on when the window closes. The lock keeps it to one.

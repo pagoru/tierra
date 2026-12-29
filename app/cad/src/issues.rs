@@ -566,6 +566,11 @@ fn date(days: i64) -> String {
 
 /// The system's own name for itself, such as "Ubuntu 24.04.1 LTS".
 pub fn system() -> String {
+    if cfg!(target_os = "macos") {
+        let version = spawn::command("sw_vers").arg("-productVersion").output();
+        let version = version.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+        return format!("macOS {version}").trim_end().into();
+    }
     fs::read_to_string("/etc/os-release")
         .ok()
         .and_then(|text| text.lines().find_map(|l| Some(l.strip_prefix("PRETTY_NAME=")?.trim_matches('"').into())))

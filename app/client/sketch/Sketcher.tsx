@@ -1,4 +1,5 @@
 /** Draws one sketch on its plane, with typed sizes, snapping and dimensions. */
+import { keys } from "../keys";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Pointer } from "react";
 import type { ConstraintKind, Dimension, Sketch } from "../api";
 import { Field, Length } from "../ui";
@@ -15,7 +16,7 @@ import { Values } from "./Values";
 import "./sketch.css";
 
 const HINTS: Record<string, string> = {
-  select: "Click to select, Shift for more, Delete removes. Drag a point or a curve to move it; hold Ctrl to snap.",
+  select: keys("Click to select, Shift for more, Delete removes. Drag a point or a curve to move it; hold Ctrl to snap."),
   line: "Click start and end. It goes on from the last point; Esc stops.",
   mid: "The middle first, then one end.",
   rect: "Two opposite corners.",

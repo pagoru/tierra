@@ -1,4 +1,5 @@
 /** Tierra's own issues, filed from inside it: Brisa's Issues card, beside the work (app/cad/src/issues.rs). */
+import { keys } from "./keys";
 import { useCallback, useEffect, useState, type ClipboardEvent as Paste, type KeyboardEvent as Key } from "react";
 import { api, type Board, type Draft, type Edit, type IssueFile } from "./api";
 import { icons } from "./icons";
@@ -405,7 +406,7 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
             {bug && text("steps", "Steps to reproduce", draft.steps, (steps) => setDraft({ ...draft, steps }), "1.")}
             {text("expected", "Expected", draft.expected, (expected) => setDraft({ ...draft, expected }), "What should happen")}
             {bug && text("actual", "Actual", draft.actual, (actual) => setDraft({ ...draft, actual }), "What happens now")}
-            <span className="dim small hint">Ctrl+V adds a screenshot to the box you are in.</span>
+            <span className="dim small hint">{keys("Ctrl+V adds a screenshot to the box you are in.")}</span>
             <div className="auto">
               <span className="dim">Added for you</span>
               <span className="mono">{[environment, where.tab, where.project].filter(Boolean).join(" · ")}</span>
@@ -436,7 +437,7 @@ export function Issues({ where, onClose }: { where: { tab: string; project?: str
             {edit.kind === "bug" && text("steps", "Steps to reproduce", edit.steps, (steps) => setEdit({ ...edit, steps }))}
             {text("expected", "Expected", edit.expected, (expected) => setEdit({ ...edit, expected }))}
             {edit.kind === "bug" && text("actual", "Actual", edit.actual, (actual) => setEdit({ ...edit, actual }))}
-            <span className="dim small hint">Ctrl+V adds a screenshot to the box you are in.</span>
+            <span className="dim small hint">{keys("Ctrl+V adds a screenshot to the box you are in.")}</span>
           </div>
           <div className="row">
             <span className="grow" />

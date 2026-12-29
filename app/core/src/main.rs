@@ -22,6 +22,9 @@ use tierra_cad::sync::{Note, State as SyncState, Sync};
 use tierra_cad::update::{Latest, Updates};
 use tierra_cad::value::{Variables, eval};
 
+#[cfg(target_os = "macos")]
+mod mac;
+
 /// One at a time: two changes to the same repo must not cross.
 struct App(Mutex<Home>);
 
@@ -196,16 +199,34 @@ fn delete(app: State<App>, id: String) -> Reply<()> {
 #[tauri::command(async)]
 fn open_folder(app: State<App>, id: String) -> Reply<()> {
     let folder = app.with(|h| h.folder_of(&id))?;
-    let mut child =
-        tierra_cad::spawn::command("xdg-open").arg(folder).spawn().map_err(|e| format!("the folder could not be opened: {e}"))?;
+    let mut child = tierra_cad::spawn::command(if cfg!(target_os = "macos") { "open" } else { "xdg-open" })
+        .arg(folder)
+        .spawn()
+        .map_err(|e| format!("the folder could not be opened: {e}"))?;
     std::thread::spawn(move || child.wait());
     Ok(())
 }
 
 /// GTK is only used on the main thread, which is where a command that is not async runs.
+#[cfg(target_os = "linux")]
 #[tauri::command]
 fn copy_text(text: String) {
     gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).set_text(&text);
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn copy_text(text: String) {
+    use std::io::Write;
+    // An app opened from the Dock has no locale, and pbcopy would garble anything that is not ASCII.
+    let Ok(mut child) = tierra_cad::spawn::command("pbcopy").env("LC_CTYPE", "UTF-8").stdin(std::process::Stdio::piped()).spawn()
+    else {
+        return;
+    };
+    if let Some(mut to) = child.stdin.take() {
+        let _ = to.write_all(text.as_bytes());
+    }
+    let _ = child.wait();
 }
 
 #[tauri::command(async)]
@@ -411,11 +432,19 @@ fn issues_image(issues: State<Mutex<Issues>>, link: String) -> Reply<String> {
 
 /// The screenshot on the clipboard, as a data URL. WebKitGTK's paste event leaves pictures out.
 /// GTK is only used on the main thread, which is where a command that is not async runs.
+#[cfg(target_os = "linux")]
 #[tauri::command]
 fn clipboard_image() -> Reply<Option<String>> {
     let Some(picture) = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).wait_for_image() else { return Ok(None) };
     let png = picture.save_to_bufferv("png", &[]).map_err(|e| format!("The picture could not be read: {e}"))?;
     Ok(Some(format!("data:image/png;base64,{}", STANDARD.encode(png))))
+}
+
+/// macOS's paste event has the picture already.
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn clipboard_image() -> Reply<Option<String>> {
+    Ok(None)
 }
 
 #[tauri::command]
@@ -458,6 +487,8 @@ fn update_restart(app: tauri::AppHandle, updates: State<Updates>) -> Reply<()> {
 /// the NVIDIA driver, which the desktop reports as a crash. It holds nothing to save: every change
 /// is written by this process.
 fn end_web_process(window: &WebviewWindow) {
+    #[cfg(not(target_os = "linux"))]
+    let _ = window;
     #[cfg(target_os = "linux")]
     {
         use webkit2gtk::WebViewExt;
@@ -499,6 +530,9 @@ fn printer_camera(address: String) -> Reply<Option<String>> {
 }
 
 fn main() {
+    // Before any thread is started: it changes the environment.
+    #[cfg(target_os = "macos")]
+    mac::prepare();
     let preferences = Settings::find().expect("Tierra needs a home folder");
     let home = Home::find().expect("Tierra needs a home folder").sharing(preferences.folder().into());
     let sync = Syncing(Mutex::new(Sync::at(preferences.folder().into())));

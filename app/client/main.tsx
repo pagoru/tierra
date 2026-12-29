@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { MAC } from "./keys";
 import { quietWebview } from "./ContextMenu";
 import { watchRoundedWindow } from "./roundedWindow";
 import { loadSettings } from "./settings/store";
@@ -12,6 +13,7 @@ import "./issues.css";
 import "./printer/printer.css";
 
 watchRoundedWindow();
+document.documentElement.classList.toggle("mac", MAC);
 quietWebview();
 
 // Settings first, so that nothing flashes in the default look. A failure there never blocks the app.

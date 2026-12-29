@@ -1,4 +1,5 @@
 /** The Scripting tab: the project's scripts, edited here. Saving makes a commit. */
+import { keys, MAC } from "./keys";
 import { snippet } from "@codemirror/autocomplete";
 import { openSearchPanel } from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
@@ -183,10 +184,10 @@ export function Scripting({ open, onSave, onError }: Props) {
           <>
             <div className="row bar">
               <span className="grow cut">{file.name}{changed && " •"}</span>
-              <button title="Ctrl+Alt+L or Shift+Alt+F" onClick={() => format(editor.current!, { file: file.name, files: () => all.current })}>Format</button>
-              <button title="Ctrl+F" onClick={() => openSearchPanel(editor.current!)}>Find</button>
+              <button title={MAC ? "⌥⌘L or ⇧⌥F" : "Ctrl+Alt+L or Shift+Alt+F"} onClick={() => format(editor.current!, { file: file.name, files: () => all.current })}>Format</button>
+              <button title={keys("Ctrl+F")} onClick={() => openSearchPanel(editor.current!)}>Find</button>
               <button aria-pressed={calls} onClick={() => setCalls((v) => !v)}>API</button>
-              <button className="primary" title="Ctrl+S" disabled={!changed} onClick={() => void save()}>Save</button>
+              <button className="primary" title={keys("Ctrl+S")} disabled={!changed} onClick={() => void save()}>Save</button>
               <button disabled={!changed} onClick={() => (drafts.delete(key(file.name)), setReset((n) => n + 1))}>Discard</button>
             </div>
             <Editor

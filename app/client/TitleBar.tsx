@@ -6,6 +6,7 @@ import { menuFor, type Item } from "./ContextMenu";
 import { PrinterChip } from "./printer/PrinterChip";
 import { restart, useUpdateReady } from "./updates";
 import { icons, logo } from "./icons";
+import { keys, MAC } from "./keys";
 import { Badge, Dropdown } from "./ui";
 
 export const TABS = ["Design", "Assembly", "Print", "Scripting"] as const;
@@ -13,6 +14,8 @@ export type Tab = (typeof TABS)[number];
 
 function WindowControls() {
   const w = getCurrentWindow();
+  // macOS draws its own, at the left.
+  if (MAC) return null;
   return (
     <>
       <button title="Minimize" aria-label="Minimize" onClick={() => w.minimize()}>{icons.minimize}</button>
@@ -31,7 +34,7 @@ function Tools({ onFilament, onSearch, onSettings, onIssues }: { onFilament: () 
       <button title="Filament" aria-label="Filament" onClick={onFilament}>{icons.spool}</button>
       <button title="Report a problem or an idea" aria-label="Issues" onClick={onIssues}>{icons.bug}</button>
       <button title="Search (Shift Shift)" aria-label="Search" onClick={onSearch}>{icons.search}</button>
-      <button title="Settings (Ctrl+,)" aria-label="Settings" onClick={onSettings}>{icons.settings}</button>
+      <button title={keys("Settings (Ctrl+,)")} aria-label="Settings" onClick={onSettings}>{icons.settings}</button>
     </>
   );
 }

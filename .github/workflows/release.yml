@@ -1,4 +1,4 @@
-# Builds Tierra for Linux. A v* tag, or a manual run with a tag, publishes it as a GitHub release.
+# Builds Tierra for Linux and macOS. A v* tag, or a manual run with a tag, publishes it as a GitHub release.
 # See docs/releases.md.
 name: Release
 
@@ -25,7 +25,18 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            runner: ubuntu-24.04
+            package: tierra-linux-x64.tar.gz
+          # Apple Silicon only. Homebrew's libraries need the macOS they were built for, so it says which Mac the app needs.
+          - os: macos
+            runner: macos-15
+            package: tierra-macos.tar.gz
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -34,13 +45,25 @@ jobs:
         run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]'
         shell: bash
       - uses: ./.github/actions/setup
+      # Linux's are tested by the Check workflow.
+      - name: Test the core
+        if: matrix.os == 'macos'
+        run: npm test
       - name: Build
-        run: sh app/release/package.sh release "${TAG:-v0.0.0}" dist-release/tierra-linux-x64.tar.gz
+        run: sh app/release/package.sh release "${TAG:-v0.0.0}" dist-release/${{ matrix.package }}
       - name: Install it and use it
-        run: sh app/release/test.sh dist-release/tierra-linux-x64.tar.gz
+        run: sh app/release/test.sh "dist-release/${{ matrix.package }}"
+        env:
+          TIERRA_SHOT: ${{ runner.temp }}/window.png
+      - uses: actions/upload-artifact@v7
+        if: matrix.os == 'macos'
+        with:
+          name: window-macos
+          path: ${{ runner.temp }}/window.png
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
-          name: tierra-linux
+          name: tierra-${{ matrix.os }}
           path: dist-release/
           retention-days: 7
           if-no-files-found: error

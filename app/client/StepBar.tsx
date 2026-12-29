@@ -1,4 +1,5 @@
 /** The bar under the header: the open tab's own history, and the named versions of the project. */
+import { keys } from "./keys";
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Area, Snapshot } from "./api";
 import { askText, menuFor, type Item } from "./ContextMenu";
@@ -63,8 +64,8 @@ function Rolls({ open, tab, busy, onRoll, onTree, onTagAt, onBranchAt }: RollsPr
   );
   return (
     <>
-      {button("Roll back", back, list[back ?? 0]?.message, "Ctrl+Z", icons.back)}
-      {button("Go forward", forward, list[(forward ?? 1) - 1]?.message, "Ctrl+Shift+Z", icons.forward)}
+      {button("Roll back", back, list[back ?? 0]?.message, keys("Ctrl+Z"), icons.back)}
+      {button("Go forward", forward, list[(forward ?? 1) - 1]?.message, keys("Ctrl+Shift+Z"), icons.forward)}
       <span className="count">{tab} changes <span className="dim">{done} of {list.length}</span></span>
       <Strip at={`${area} ${open.position.hash}`}>
         <button className={done ? "" : "on"} aria-current={done ? undefined : "step"} title={`Before the first ${area} change`} disabled={busy} onClick={() => done && onRoll(area, 0)}>Start</button>
