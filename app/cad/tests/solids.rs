@@ -376,7 +376,10 @@ fn picked_edges_and_faces() {
     let around = volume(vec![block(), fillet(vec![], vec![top.clone()])]);
     near(around, volume(vec![block(), Feature::Fillet { edges: Edges::Top, radius: s("2"), points: vec![], faces: vec![] }]));
     // A shell opens the picked face.
-    let shell = volume(vec![block(), Feature::Shell { open: Side::Bottom, thickness: s("2"), faces: vec![top], outward: false, closed: false }]);
+    let shell = volume(vec![
+        block(),
+        Feature::Shell { open: Side::Bottom, thickness: s("2"), faces: vec![top], outward: false, closed: false },
+    ]);
     near(shell, 4000.0 - 16.0 * 16.0 * 8.0);
     let gone = part(vec![block(), fillet(vec![[3.0, 3.0, 3.0]], vec![])]).finished(&Variables::new());
     assert!(gone.err().unwrap().contains("a picked edge is no longer there"));

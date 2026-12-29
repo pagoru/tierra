@@ -104,9 +104,17 @@ pub enum Feature {
         through: bool,
     },
     /// Another part that an extrude merged into this one.
-    Join { part: String, at: [String; 3], features: Vec<Feature> },
+    Join {
+        part: String,
+        at: [String; 3],
+        features: Vec<Feature>,
+    },
     /// From the top, all the way through.
-    Hole { x: String, y: String, diameter: String },
+    Hole {
+        x: String,
+        y: String,
+        diameter: String,
+    },
     /// `points` (one on each picked edge) and `faces` (all their edges) replace `edges` when there are any.
     Fillet {
         edges: Edges,
@@ -179,7 +187,11 @@ pub enum Feature {
         allowance: String,
     },
     /// A round blend where two sets of faces meet.
-    Blend { first: Vec<FaceAt>, second: Vec<FaceAt>, radius: String },
+    Blend {
+        first: Vec<FaceAt>,
+        second: Vec<FaceAt>,
+        radius: String,
+    },
     /// Tilts faces by `angle` degrees from where they cross the neutral face.
     Draft {
         neutral: FaceAt,
@@ -196,14 +208,19 @@ pub enum Feature {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<[String; 3]>,
     },
-    DeleteFace { faces: Vec<FaceAt> },
+    DeleteFace {
+        faces: Vec<FaceAt>,
+    },
     ReplaceFace {
         faces: Vec<FaceAt>,
         with: FaceAt,
         #[serde(default = "zero")]
         offset: String,
     },
-    ModifyFillet { faces: Vec<FaceAt>, radius: String },
+    ModifyFillet {
+        faces: Vec<FaceAt>,
+        radius: String,
+    },
     /// The features that a script made. They are kept, so that the part builds the same without running it.
     Script {
         file: String,
@@ -754,14 +771,24 @@ fn scripted(before: Option<&Solid>, made: &[Feature], scope: Scope, own: &Owner)
 }
 
 /// One hole at each picked point of the sketch, square to its plane.
-fn drill_all(part: &Solid, hole: &finish::Hole, sketch: &str, points: &[u32], scope: Scope, own: &Owner) -> Result<Solid, String> {
+fn drill_all(
+    part: &Solid,
+    hole: &finish::Hole,
+    sketch: &str,
+    points: &[u32],
+    scope: Scope,
+    own: &Owner,
+) -> Result<Solid, String> {
     let v = scope.variables;
     let drawn = scope.sketches.iter().find(|s| s.id == *sketch).ok_or("its sketch is no longer in the project")?;
     let frame = drawn.frame();
     let mut origin = frame.origin;
     if !frame.part.is_empty() && frame.part != own.id {
-        let face =
-            scope.parts.iter().find(|p| p.id == frame.part).ok_or("the part its sketch is drawn on is no longer in the project")?;
+        let face = scope
+            .parts
+            .iter()
+            .find(|p| p.id == frame.part)
+            .ok_or("the part its sketch is drawn on is no longer in the project")?;
         let (from, at) = (point(&face.at, v)?, point(&own.at, v)?);
         origin = [0, 1, 2].map(|i| origin[i] + from[i] - at[i]);
     }

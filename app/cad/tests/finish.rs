@@ -80,9 +80,7 @@ fn holes_on_sketch_points() {
 #[test]
 fn a_thread_on_a_shaft() {
     let plain = build(vec![block("20", "10"), boss()]).unwrap();
-    let thread = |chamfer, undercut| {
-        json!({"kind": "thread", "face": round(), "pitch": "1.5", "chamfer": chamfer, "undercut": undercut, "allowance": "0.2"})
-    };
+    let thread = |chamfer, undercut| json!({"kind": "thread", "face": round(), "pitch": "1.5", "chamfer": chamfer, "undercut": undercut, "allowance": "0.2"});
     let cut = build(vec![block("20", "10"), boss(), thread(false, false)]).unwrap();
     // Less than the shaft, more than its core.
     let core = 4.9 - 0.5413 * 1.5;
@@ -105,9 +103,7 @@ fn face_blend_and_draft() {
 
 #[test]
 fn shells_outward_and_closed() {
-    let shell = |outward, closed, faces| {
-        json!({"kind": "shell", "open": "top", "thickness": "2", "faces": faces, "outward": outward, "closed": closed})
-    };
+    let shell = |outward, closed, faces| json!({"kind": "shell", "open": "top", "thickness": "2", "faces": faces, "outward": outward, "closed": closed});
     near(build(vec![block("20", "10"), shell(false, true, json!([]))]).unwrap(), BLOCK - 16.0 * 16.0 * 6.0, 1e-6);
     near(build(vec![block("20", "10"), shell(true, false, json!([top(10.0)]))]).unwrap(), 24.0 * 24.0 * 12.0 - BLOCK, 1e-6);
     near(build(vec![block("20", "10"), shell(true, true, json!([]))]).unwrap(), 24.0 * 24.0 * 14.0 - BLOCK, 1e-6);

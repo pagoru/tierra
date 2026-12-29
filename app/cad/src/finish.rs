@@ -193,16 +193,16 @@ pub fn thread(part: &Solid, face: &FaceAt, t: &Thread) -> Result<Solid, String> 
         .cut(&Solid::screw(from, out, minor, major, p, around)?)?;
     let mut threaded = part.cut(&die)?;
     if t.undercut {
-        threaded = threaded.cut(&Solid::revolve(
-            &[[minor - 0.2, 0.0], [outside, 0.0], [outside, p], [minor - 0.2, p]],
-            start,
-            out,
-        )?)?;
+        threaded =
+            threaded.cut(&Solid::revolve(&[[minor - 0.2, 0.0], [outside, 0.0], [outside, p], [minor - 0.2, p]], start, out)?)?;
     }
     if t.chamfer {
         let wide = outside - minor;
-        threaded =
-            threaded.cut(&Solid::revolve(&[[minor, long + 0.01], [outside, long - wide], [outside, long + 0.01]], start, out)?)?;
+        threaded = threaded.cut(&Solid::revolve(
+            &[[minor, long + 0.01], [outside, long - wide], [outside, long + 0.01]],
+            start,
+            out,
+        )?)?;
     }
     Ok(threaded)
 }
