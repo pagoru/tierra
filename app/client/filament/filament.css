@@ -1,4 +1,4 @@
-.dialog.filament { width: min(900px, 94vw); max-height: 90vh; gap: 10px; }
+.dialog.filament { width: min(900px, 94vw); height: min(640px, 90vh); max-height: none; gap: 10px; }
 .dialog.filament > * { flex: none; }
 .filament h2 { margin: 0; }
 .filament img, .use canvas { user-select: none; -webkit-user-drag: none; }
