@@ -1,12 +1,12 @@
 ---
 id: "0058"
 type: bug
-status: open
+status: done
 priority: p2
 area: cad
 summary: selecting parts
 assignee: ""
-resolution: ""
+resolution: "PR #47"
 created: 2026-12-29
 ---
 
