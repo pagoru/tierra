@@ -691,15 +691,23 @@ try {
   await click('[aria-label="Design tools"] [aria-label="Sheet metal tools"]');
   await click(".menu button", "Sheet metal");
   await click(".side .item button", "Sketch 1");
+  const sheets = project().parts.length;
   await click("button.primary", "Accept");
-  await find(".side .item", "Part 4");
+  await until("a sheet metal part is saved", () => project().parts.length > sheets);
+  await find(".side .item", project().parts.at(-1).name);
   same(project().parts.at(-1).features[0].kind, "sheetMetal", "a sheet metal part is saved");
+  // The window hears of the change a moment after the file is written.
+  await until("the window to catch up", () => js("return document.querySelector('.titlebar .location').innerText.includes(arguments[0])", git("rev-parse", "--short=7", "HEAD")));
   await click('[aria-label="Design tools"] [aria-label="Frame tools"]');
   await click(".menu button", "Frame");
   await click(".side .item button", "Sketch 1");
+  const frames = project().parts.length;
   await click("button.primary", "Accept");
-  await find(".side .item", "Part 5");
+  await until("a frame is saved", () => project().parts.length > frames);
+  await find(".side .item", project().parts.at(-1).name);
   same(project().parts.at(-1).features[0].kind, "frame", "a frame is saved");
+  // The window hears of the change a moment after the file is written.
+  await until("the window to catch up", () => js("return document.querySelector('.titlebar .location').innerText.includes(arguments[0])", git("rev-parse", "--short=7", "HEAD")));
   await text("Cut list");
   await shot("fabrication");
   console.log("ok: sheet metal and a frame");
