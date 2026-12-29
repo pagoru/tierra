@@ -32,9 +32,6 @@ function apply(values: Values) {
   put("--view", values["appearance.viewColor"]);
   put("--panel", `${values["appearance.panelOpacity"]}%`);
   put("--panel-blur", `${values["appearance.panelBlur"]}px`);
-  root.dataset.tilt = String(values["appearance.tilt"]);
-  put("--tilt-size", `${values["appearance.tiltSize"]}%`);
-  put("--tilt-blur", `${values["appearance.tiltBlur"]}px`);
 }
 
 function set(next: Partial<State>) {

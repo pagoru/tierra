@@ -389,13 +389,16 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 }
 /* A blur of its own would keep the menus of the tool bar from blurring what is under them. */
 .app:has(.view3d) .toolbar { border-color: transparent; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
-.app:has(.view3d) .toolbar::before, .toolbar .menu {
+.app:has(.view3d) .toolbar::before, .app:has(.view3d) .viewbar::before, .toolbar .menu {
   border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
   background: color-mix(in srgb, var(--island) var(--panel, 62%), transparent);
   -webkit-backdrop-filter: blur(var(--panel-blur, 18px));
   backdrop-filter: blur(var(--panel-blur, 18px));
 }
 .app:has(.view3d) .toolbar::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; }
+/* The bar at the bottom of the view is glass too, on a layer of its own so that its menus stay as they are. */
+.app:has(.view3d) .over.viewbar { z-index: 2; border-color: transparent; background: transparent; }
+.app:has(.view3d) .viewbar::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; }
 /* The bars under the header keep their shadow inside the gap, off the panels around them. */
 .app:has(.view3d) .steps, .app:has(.view3d) .toolbar::before { box-shadow: 0 1px 4px #0004; }
 .app:has(.view3d) .scripting { background: color-mix(in srgb, var(--island) 85%, transparent); }
@@ -410,12 +413,6 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .side:not(.right, .calls) ~ .view3d :is(.over.bottom, .corner.top-left, .corner.bottom-left) { left: 264px; }
 .view3d .corner.top-left { top: calc(var(--head, 0px) + 8px); }
 .view3d .corner.top-right { top: calc(var(--head, 0px) + 164px); }
-
-/* Tilt-shift: the far and near ends of the view are soft, in full under the bars at each edge of the window. */
-.tilt { --bar: 56px; position: absolute; right: 0; left: 0; -webkit-backdrop-filter: blur(var(--tilt-blur, 4px)); backdrop-filter: blur(var(--tilt-blur, 4px)); pointer-events: none; }
-.tilt.top { top: 0; height: calc(var(--head, 0px) + var(--tilt-size, 15%)); -webkit-mask-image: linear-gradient(#000 var(--head, 0px), #0000); mask-image: linear-gradient(#000 var(--head, 0px), #0000); }
-.tilt.bottom { bottom: 0; height: calc(var(--bar) + var(--tilt-size, 15%)); -webkit-mask-image: linear-gradient(#0000, #000 calc(100% - var(--bar))); mask-image: linear-gradient(#0000, #000 calc(100% - var(--bar))); }
-:root[data-tilt="false"] .tilt { display: none; }
 
 /* The browser panel hides to a button where it was. */
 .browser-head { display: flex; align-items: center; gap: 4px; }
