@@ -30,13 +30,14 @@
 .board .dim marker path { stroke: none; }
 .board .dim text { fill: var(--strong); paint-order: stroke; stroke: var(--view); stroke-width: 5px; text-anchor: middle; cursor: pointer; }
 .board .dim.live { pointer-events: none; }
-.board .ruler { pointer-events: none; }
-.board .ruler rect { fill: var(--island); }
-.board .ruler path { stroke: var(--axis); }
-.board .ruler path.at { stroke: var(--cutout); stroke-width: 1.5; }
-.board .ruler text { fill: var(--dim); font-size: 9px; }
-.sketching .board ~ .over.top { top: 26px; flex-wrap: wrap; justify-content: flex-end; align-items: center; max-width: calc(100% - 40px); }
-.sketching .board ~ .over .label { padding: 0 6px; font-size: 11px; }
+.board-slot { position: absolute; inset: 0; }
+/* The cube and the view bar stay over the drawing. */
+.view3d .over.cube, .view3d .over.viewbar { z-index: 2; }
+.board-slot .over.snaps { bottom: 58px; right: 0; left: 0; z-index: 2; width: max-content; margin-inline: auto; align-items: center; padding: 4px 10px; border: 1px solid var(--edge); border-radius: 999px; }
+.board-slot .over .label { padding: 0 6px; font-size: 11px; }
+/* While drawing, the browser only shows and hides. */
+.sketcher.drawing .side:not(.right) .item { pointer-events: none; }
+.sketcher.drawing .side:not(.right) .item button[aria-label^="Hide"], .sketcher.drawing .side:not(.right) .item button[aria-label^="Show"] { pointer-events: auto; }
 .values { position: absolute; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--over); }
 /* Until something is set they follow the pointer and must not get in its way. */
 .values:not(.setting) { pointer-events: none; }
@@ -47,3 +48,4 @@
 .values.setting button { display: flex; }
 .values .ok { background: var(--button); color: #fff; }
 .view input.dimension { position: absolute; z-index: 6; width: 84px; border-color: var(--accent); text-align: center; }
+.sketcher .slot { display: contents; }

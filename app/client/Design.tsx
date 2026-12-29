@@ -143,6 +143,10 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const [shapes, setShapes] = useState<Shapes>();
   /** The sketch being drawn. */
   const [drawing, setDrawing] = useState<Drawing>();
+  const [show, setShow] = useState({ model: true, final: false });
+  const [toolSlot, setToolSlot] = useState<HTMLDivElement | null>(null);
+  const [panelSlot, setPanelSlot] = useState<HTMLDivElement | null>(null);
+  const [boardSlot, setBoardSlot] = useState<HTMLDivElement | null>(null);
   /** A new sketch waits for its plane. */
   const [placing, setPlacing] = useState(false);
   /** The picked sketch. */
@@ -174,6 +178,12 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const part = document.parts.find((p) => p.id === picked);
   const visible = useMemo(() => (document.sketches ?? []).filter((k) => !hidden.has(k.id) || k.id === chosen), [document.sketches, hidden, chosen]);
   const dimensioned = useMemo(() => visible.filter((k) => !hidden.has(k.id)).map((k) => ({ sketch: k, space: sketchSpace(k, open.parts) })), [visible, hidden, open.parts]);
+  /** The model around the sketch being drawn: as it was before it, unless Final. */
+  const around = useMemo(() => {
+    if (!drawing) return undefined;
+    const [doc, views] = show.final || !original ? [document, open.parts] : original;
+    return { under: underOf(drawing, doc, views, hidden), shown: show.model ? shownOf(doc, views, hidden) : [] };
+  }, [drawing, show, original, document, open.parts, hidden]);
   /** The picked plane or mate connector. */
   const [marked, setMarked] = useState<string>();
   const regions = useMemo(() => visible.flatMap(regionsOf), [visible]);
@@ -223,10 +233,10 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const references = (preview?.of === asked && !preview.error && shape ? preview.document : document).references;
   const lines = useMemo(
     () => [
-      ...visible.map((k) => ({ points: wires(k, sketchSpace(k, open.parts)), on: k.id === chosen })),
+      ...visible.filter((k) => k.id !== drawing?.id).map((k) => ({ points: wires(k, sketchSpace(k, open.parts)), on: k.id === chosen })),
       ...(references ?? []).filter((r) => !hidden.has(r.id)).map((r) => ({ points: outline(r), on: r.id === marked || !document.references?.some((d) => d.id === r.id) })),
     ],
-    [visible, chosen, open.parts, references, hidden, marked, document.references],
+    [visible, drawing, chosen, open.parts, references, hidden, marked, document.references],
   );
   useEffect(() => {
     if (!asked) return setPreview(undefined);
@@ -811,25 +821,6 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     },
   };
 
-  if (drawing) {
-    return (
-      <Sketcher
-        key={drawing.id}
-        start={drawing}
-        under={(final) => {
-          const [doc, views] = final || !original ? [document, open.parts] : original;
-          return underOf(drawing, doc, views, hidden);
-        }}
-        onCancel={() => setDrawing(undefined)}
-        onDone={async (next) => {
-          const done = await act(next.id ? { do: "setSketch", sketch: next } : { do: "addSketch", sketch: next });
-          if (done) setDrawing(undefined);
-          return done;
-        }}
-      />
-    );
-  }
-
   if (shapes) {
     const { part: of, index } = shapes;
     const old = of.features[index] as Shaped;
@@ -869,9 +860,29 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     else why = preview.error ?? "";
   }
 
+  const slots = toolSlot && panelSlot && boardSlot && viewport.current ? { tools: toolSlot, panel: panelSlot, board: boardSlot } : undefined;
+
   return (
-    <div className="sketcher">
-      <DesignTools onShape={startShape} shape={shape?.tool} onConstruct={construct} constructing={body?.tool} onSketch={startSketch} onMake={startMake} onModify={startModify} placing={placing} making={setup?.kind} modifying={modify?.tool} />
+    <div className={drawing ? "sketcher drawing" : "sketcher"}>
+      {drawing ? <div className="slot" ref={setToolSlot} /> : <DesignTools onShape={startShape} shape={shape?.tool} onConstruct={construct} constructing={body?.tool} onSketch={startSketch} onMake={startMake} onModify={startModify} placing={placing} making={setup?.kind} modifying={modify?.tool} />}
+      {drawing && slots && (
+        <Sketcher
+          key={drawing.id}
+          start={drawing}
+          under={around?.under}
+          viewport={viewport.current!}
+          space={sketchSpace(drawing, open.parts)}
+          show={show}
+          onShow={setShow}
+          slots={slots}
+          onCancel={() => setDrawing(undefined)}
+          onDone={async (next) => {
+            const done = await act(next.id ? { do: "setSketch", sketch: next } : { do: "addSketch", sketch: next });
+            if (done) setDrawing(undefined);
+            return done;
+          }}
+        />
+      )}
       <div className="sketching">
       <Browser title="Browser">
         <h2>Sketches</h2>
@@ -963,15 +974,17 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
         <VariableList variables={document.variables} act={act} items={variableItems} />
       </Browser>
       <View3D
-        onMenu={onMenu}
+        onMenu={drawing ? undefined : onMenu}
         control={viewport}
-        shown={previewed ?? (shape ? lit(shown, [...shape.parts, ...shape.tools, ...shape.targets]) : shown)}
+        shown={around ? around.shown : previewed ?? (shape ? lit(shown, [...shape.parts, ...shape.tools, ...shape.targets]) : shown)}
         sketches={lines}
-        dimensioned={dimensioned}
+        dimensioned={drawing ? undefined : dimensioned}
         onPick={pickPart}
-        picking={picking}
+        picking={drawing ? undefined : picking}
         over={
-          shape?.tool === "transform" && shape.way === "free" && shape.parts.length
+          drawing
+            ? () => <div className="board-slot" ref={setBoardSlot} />
+            : shape?.tool === "transform" && shape.way === "free" && shape.parts.length
             ? (viewport) => (
                 <Triad
                   viewport={viewport}
@@ -1002,10 +1015,12 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
               )
             : undefined
         }
-        hint={placing ? "Click a plane or a flat face to draw on." : count || many ? undefined : "Your sketches and parts show up here."}
+        hint={drawing ? undefined : placing ? "Click a plane or a flat face to draw on." : count || many ? undefined : "Your sketches and parts show up here."}
       />
       <aside className="side right card">
-        {shape ? (
+        {drawing ? (
+          <div className="slot" ref={setPanelSlot} />
+        ) : shape ? (
           <ShapePanel
             shaping={shape}
             set={(change) => setShape((s) => s && { ...s, ...change })}

@@ -171,6 +171,7 @@ export class Viewport {
   private waiting = 0;
   private framed = false;
   private playing = 0;
+  private floor!: THREE.Object3D;
   /** Lines that script views draw, such as sizes. */
   private marks = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#ffc66d", depthTest: false }));
   private listeners = new Set<() => void>();
@@ -209,6 +210,7 @@ export class Viewport {
     grid.position.z = -0.02;
     this.marks.renderOrder = 1;
     this.marks.frustumCulled = false;
+    this.floor = grid;
     this.scene.add(grid, this.parts, this.marks, this.sketches, this.choices, this.fills, this.marked);
     this.resize = new ResizeObserver(() => {
       const { clientWidth: w, clientHeight: h } = box;
@@ -438,6 +440,49 @@ export class Viewport {
   drawn(f: () => void) {
     this.listeners.add(f);
     return () => void this.listeners.delete(f);
+  }
+
+  /** Pixels per mm, across the screen. */
+  get scale() {
+    return this.box.clientHeight / (2 * this.camera.span);
+  }
+
+  /** Where the pointer, in pixels of the view, meets the plane through `origin`. */
+  onPlane([x, y]: [number, number], origin: [number, number, number], normal: [number, number, number]): [number, number, number] | undefined {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / this.box.clientWidth) * 2 - 1, 1 - (y / this.box.clientHeight) * 2), this.camera.lens);
+    const n = new THREE.Vector3(...normal);
+    const plane = new THREE.Plane(n, -n.dot(new THREE.Vector3(...origin)));
+    // The ray of an orthographic view can start past the plane, so look both ways.
+    const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? new THREE.Ray(ray.ray.origin, ray.ray.direction.clone().negate()).intersectPlane(plane, new THREE.Vector3());
+    return hit ? (hit.toArray() as [number, number, number]) : undefined;
+  }
+
+  /** Looks square at a plane, `x` to the right. `half` is half of the height in view, in mm. */
+  face(x: [number, number, number], y: [number, number, number], normal: [number, number, number], at: [number, number, number], half: number) {
+    const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), new THREE.Vector3(...normal)));
+    this.camera.go({ turn, target: new THREE.Vector3(...at), span: half });
+  }
+
+  /** Where the view looks from now; calling the result goes back there. */
+  remember() {
+    const pose = { turn: this.camera.turn.clone(), target: this.camera.target.clone(), span: this.camera.span };
+    return () => this.camera.go(pose);
+  }
+
+  pan(x: number, y: number) {
+    this.camera.pan(x, y, this.box.clientHeight);
+  }
+
+  /** By a turn of the wheel at `x`, `y`, in pixels of the view. */
+  wheel(delta: number, x: number, y: number) {
+    this.camera.zoom(Math.exp(delta * 0.001), x - this.box.clientWidth / 2, this.box.clientHeight / 2 - y, this.box.clientHeight);
+  }
+
+  /** The floor grid gives way to the grid of the sketch. */
+  grid(shown: boolean) {
+    this.floor.visible = shown;
+    this.draw();
   }
 
   /** Where a point shows, in pixels of the view. Nothing when it is behind the camera. */
