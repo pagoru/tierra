@@ -1,12 +1,12 @@
 ---
 id: "0050"
 type: feature
-status: open
+status: done
 priority: p2
 area: app
 summary: A way to control the printer from the start
 assignee: ""
-resolution: ""
+resolution: "PR #34"
 created: 2026-12-29
 ---
 
@@ -36,8 +36,8 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Works as described, with tests.
-- [ ] Docs updated.
+- [x] Works as described, with tests.
+- [x] Docs updated.
 
 ## Notes
 

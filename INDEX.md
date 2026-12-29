@@ -9,7 +9,7 @@ Next id: 0055
 | 0003 | feature | done | p1 | cad | Part Studio with several parts and a feature history |
 | 0004 | feature | done | p1 | cad | Sketch with constraints on a plane or face |
 | 0005 | feature | done | p2 | cad | Materials and variables |
-| 0006 | feature | open | p2 | print | Send G-code to the Prusa Mini with PrusaLink |
+| 0006 | feature | open | p2 | print | Send G-code to the Prusa Mini through Moonraker |
 | 0007 | feature | done | p1 | app | First usable version of the app |
 | 0008 | feature | open | p2 | geometry | Rebuild a 50-feature part in under 200 ms |
 | 0009 | feature | done | p1 | app | Release Tierra for Linux like Brisa |
@@ -53,7 +53,7 @@ Next id: 0055
 | 0047 | feature | done | p2 | app | Refresh issues, show the last fetch and set auto fetch |
 | 0048 | feature | done | p2 | cad | contextual menu |
 | 0049 | feature | done | p2 | app | creating a new project |
-| 0050 | feature | open | p2 | app | A way to control the printer from the start |
+| 0050 | feature | done | p2 | app | A way to control the printer from the start |
 | 0051 | bug | done | p2 | app | incorrect radius on preview card of project |
 | 0052 | feature | done | p2 | app | modify project properties |
 | 0053 | bug | done | p2 | app | crash on closing app |
