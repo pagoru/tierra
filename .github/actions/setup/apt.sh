@@ -8,6 +8,8 @@ sudo rm -f /var/lib/man-db/auto-update
 mkdir -p "$HOME/apt-cache/partial"
 # Sources nothing here comes from.
 sudo rm -f /etc/apt/sources.list.d/{microsoft,azure}*
+# A stalled mirror connection is dropped and tried again.
+printf 'Acquire::http::Timeout "20";\nAcquire::https::Timeout "20";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/80retries
 sudo apt-get update
 # Checks need no recommended extras. What is packed for users keeps them.
 extras=()

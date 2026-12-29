@@ -34,6 +34,7 @@ runs:
     - name: System libraries
       shell: bash
       run: |
-        timeout 600 bash -c 'until [ -f "$RUNNER_TEMP/apt.done" ]; do sleep 1; done'
+        timeout 600 bash -c 'until [ -f "$RUNNER_TEMP/apt.done" ]; do sleep 1; done' || true
         cat "$RUNNER_TEMP/apt.log"
+        [ -f "$RUNNER_TEMP/apt.done" ] || { echo "apt did not finish in 10 minutes"; exit 1; }
         exit "$(cat "$RUNNER_TEMP/apt.done")"
