@@ -1,12 +1,12 @@
 ---
 id: "0043"
 type: feature
-status: open
+status: done
 priority: p3
 area: cad
 summary: 3D curve tools
 assignee: ""
-resolution: ""
+resolution: "PR #37"
 created: 2026-12-29
 ---
 
@@ -35,19 +35,19 @@ Not built, or only a simpler version on a part.
 
 ## Acceptance criteria
 
-- [ ] Helix, with tests.
-- [ ] 3D fit spline, with tests.
-- [ ] Projected curve, with tests.
-- [ ] Bridging curve, with tests.
-- [ ] Composite curve, with tests.
-- [ ] Intersection curve, with tests.
-- [ ] Trim curve, with tests.
-- [ ] Isocline, with tests.
-- [ ] Offset curve, with tests.
-- [ ] Isoparametric curve, with tests.
-- [ ] Edit curve, with tests.
-- [ ] Routing curve, with tests.
-- [ ] Docs updated.
+- [x] Helix, with tests.
+- [x] 3D fit spline, with tests.
+- [x] Projected curve, with tests.
+- [x] Bridging curve, with tests.
+- [x] Composite curve, with tests.
+- [x] Intersection curve, with tests.
+- [x] Trim curve, with tests.
+- [x] Isocline, with tests.
+- [x] Offset curve, with tests.
+- [x] Isoparametric curve, with tests.
+- [x] Edit curve, with tests.
+- [x] Routing curve, with tests.
+- [x] Docs updated.
 
 ## Notes
 

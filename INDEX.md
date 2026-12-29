@@ -45,8 +45,8 @@ Next id: 0057
 | 0039 | feature | open | p2 | cad | Boolean, Split, Transform and Delete part |
 | 0040 | feature | open | p2 | cad | Planes and mate connectors |
 | 0041 | feature | open | p3 | cad | Direct editing: move, delete and replace face, modify fillet |
-| 0042 | feature | open | p3 | cad | Surface tools |
-| 0043 | feature | open | p3 | cad | 3D curve tools |
+| 0042 | feature | done | p3 | cad | Surface tools |
+| 0043 | feature | done | p3 | cad | 3D curve tools |
 | 0044 | feature | open | p3 | cad | Variable, Derived and Composite part |
 | 0045 | feature | open | p3 | cad | Sheet metal and Frames |
 | 0046 | bug | done | p2 | cad | intersections between lines on an sketch |

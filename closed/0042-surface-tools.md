@@ -1,12 +1,12 @@
 ---
 id: "0042"
 type: feature
-status: open
+status: done
 priority: p3
 area: cad
 summary: Surface tools
 assignee: ""
-resolution: ""
+resolution: "PR #37"
 created: 2026-12-29
 ---
 
@@ -35,14 +35,14 @@ Not built, or only a simpler version on a part.
 
 ## Acceptance criteria
 
-- [ ] Offset surface, with tests.
-- [ ] Boundary surface, with tests.
-- [ ] Fill, with tests.
-- [ ] Ruled surface, with tests.
-- [ ] Constrained surface, with tests.
-- [ ] Move boundary, with tests.
-- [ ] Mutual trim, with tests.
-- [ ] Docs updated.
+- [x] Offset surface, with tests.
+- [x] Boundary surface, with tests.
+- [x] Fill, with tests.
+- [x] Ruled surface, with tests.
+- [x] Constrained surface, with tests.
+- [x] Move boundary, with tests.
+- [x] Mutual trim, with tests.
+- [x] Docs updated.
 
 ## Notes
 
