@@ -2,7 +2,7 @@
 import type { Body, Source } from "../api";
 import { icons } from "../icons";
 import { Choice, Length } from "../ui";
-import { TOOLS } from "./construct";
+import { TOOLS } from "./constructTools";
 
 type Props = {
   body: Body;

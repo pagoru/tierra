@@ -35,6 +35,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      # macOS takes Name.tsx and name.ts for the same module.
+      - name: File names differ in more than case
+        run: test -z "$(git ls-files 'app/client/*.ts' 'app/client/*.tsx' | sed -E 's/\.tsx?$//' | sort -f | uniq -di)"
       - uses: ./.github/actions/setup
       - run: cargo fmt --manifest-path app/Cargo.toml --all --check
       # The app embeds the client, so clippy needs it built.
