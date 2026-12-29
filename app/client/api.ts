@@ -70,6 +70,19 @@ export type View = {
   failure: Failure | null;
 };
 
+/** Weights in grams. `scale` is spool and filament together, when last weighed. */
+export type Spool = {
+  id: string;
+  name: string;
+  material: string;
+  color: string;
+  net: number;
+  cardboard: boolean;
+  tare: number;
+  scale: number;
+  used: { what: string; grams: number; when: number }[];
+};
+
 /** `branch` is null while an older version is open. */
 export type Position = { hash: string; branch: string | null };
 export type Version = { hash: string; parents: string[]; message: string; when: number; branches: string[]; tags: string[] };
@@ -206,6 +219,10 @@ export const api = {
   branchFrom: (id: string, tag: string) => invoke<Snapshot>("branch_from", { id, tag }),
   export: (id: string, part: string | null, format: "step" | "stl") => invoke<string>("export", { id, part, format }),
   materials: () => invoke<[string, number][]>("materials"),
+  spools: () => invoke<Spool[]>("spools"),
+  saveSpool: (spool: Spool) => invoke<Spool[]>("save_spool", { spool }),
+  removeSpool: (spool: string) => invoke<Spool[]>("remove_spool", { spool }),
+  useFilament: (spool: string, what: string, grams: number) => invoke<Spool[]>("use_filament", { spool, what, grams }),
   evaluate: (variables: Variables, values: Value[]) =>
     invoke<({ Ok: number } | { Err: string })[]>("evaluate", { variables, values }),
 };
