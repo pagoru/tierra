@@ -1,5 +1,6 @@
 //! The projects folder, and what the window can do with a project.
 
+use crate::body;
 use crate::command::Command;
 use crate::github::{self, Holds, Remote};
 use crate::model::{Built, Document, FORMAT, Feature, View, touched};
@@ -176,6 +177,7 @@ fn empty() -> Document {
         parts: vec![],
         sketches: Vec::new(),
         copies: Vec::new(),
+        bodies: Vec::new(),
     }
 }
 
@@ -247,6 +249,13 @@ fn area(before: &Document, after: &Document) -> Area {
 
 fn numbers(at: &[String; 3], v: &Variables) -> Option<[f64; 3]> {
     Some([eval(&at[0], v).ok()?, eval(&at[1], v).ok()?, eval(&at[2], v).ok()?])
+}
+
+/// What the window draws: the parts, then the curves and surfaces.
+fn drawn(document: &Document) -> Vec<View> {
+    let mut views: Vec<View> = document.parts.iter().map(|p| p.view(document)).collect();
+    views.extend(body::views(document));
+    views
 }
 
 /// `seen` is the version that the window shows.
@@ -451,7 +460,9 @@ impl Home {
         }
         open.1.retain(|part, _| document.parts.iter().any(|p| p.id == *part));
         let mut view = |p: &crate::model::Part| p.view_again(open.1.entry(p.id.clone()).or_default(), document);
-        document.parts.iter().map(&mut view).collect()
+        let mut views: Vec<View> = document.parts.iter().map(&mut view).collect();
+        views.extend(body::views(document));
+        views
     }
 
     /// Nothing is written. A change that does not work gives the parts as they are, and why.
@@ -465,7 +476,7 @@ impl Home {
         };
         let mut document = before.clone();
         let error = document.run(command).err();
-        let parts = document.parts.iter().map(|p| p.view(&document)).collect();
+        let parts = drawn(&document);
         Ok(Preview { document, parts, hits, error })
     }
 
@@ -478,14 +489,14 @@ impl Home {
             }
         }
         document.parts.retain(|p| !p.features.is_empty());
-        let views = document.parts.iter().map(|p| p.view(&document)).collect();
+        let views = drawn(&document);
         Ok((document, views))
     }
 
     /// The project as it was at a change, to look at. Nothing is opened or changed.
     pub fn look(&self, id: &str, hash: &str) -> Result<(Document, Vec<View>), String> {
         let document = self.then(&Repo::new(&self.dir(id)?), hash)?;
-        let views = document.parts.iter().map(|p| p.view(&document)).collect();
+        let views = drawn(&document);
         Ok((document, views))
     }
 
@@ -517,7 +528,7 @@ impl Home {
     /// Only the shapes, for the pictures on the welcome screen.
     pub fn preview(&self, id: &str) -> Result<(Document, Vec<View>), String> {
         let document = read(&self.dir(id)?)?;
-        let views = document.parts.iter().map(|p| p.view(&document)).collect();
+        let views = drawn(&document);
         Ok((document, views))
     }
 

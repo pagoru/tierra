@@ -1,8 +1,10 @@
 /** Parts, their features, and everything that can be changed about them. */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Act } from "./App";
-import { api, type Command, type Document, type Edges, type Extrude as Shaped, type FaceRef, type Feature, type Part, type Preview, type ProfileExtrude, type Sketch as Drawing, type Snapshot, type View } from "./api";
+import { api, type Body, type Command, type Document, type Edges, type Extrude as Shaped, type FaceRef, type Feature, type Part, type Preview, type ProfileExtrude, type Sketch as Drawing, type Snapshot, type Source, type View } from "./api";
 import { askText, menuFor, openMenu, type Item } from "./ContextMenu";
+import { Construct } from "./design/Construct";
+import { blankBody, complete, picking as withPick, TOOLS as BODY_TOOLS } from "./design/construct";
 import { DepthArrow } from "./design/DepthArrow";
 import { DesignTools } from "./design/DesignTools";
 import { featureOf, ModifyPanel, TOOLS, type Modify, type Tool } from "./design/Modify";
@@ -88,6 +90,9 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const [picks, setPicks] = useState<Pick[]>([]);
   const [setup, setSetup] = useState<Setup>();
   const [modify, setModify] = useState<Modify>();
+  /** The curve or surface being set up, and the field that clicks go to. */
+  const [body, setBody] = useState<Body>();
+  const [field, setField] = useState(0);
   /** Edges picked before a tool is chosen, all of one part. */
   const [edges, setEdges] = useState<EdgeAt[]>([]);
   const [preview, setPreview] = useState<Preview & { of: string }>();
@@ -126,7 +131,8 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     color: COLORS[document.parts.length % COLORS.length],
   };
   const added = modify && featureOf(modify);
-  const wanted: Command | undefined = command ?? (added && modify?.part ? { do: "addFeature", part: modify.part, feature: added } : undefined);
+  const made: Command | undefined = body && complete(body) ? { do: body.id ? "setBody" : "addBody", body } : undefined;
+  const wanted: Command | undefined = command ?? made ?? (added && modify?.part ? { do: "addFeature", part: modify.part, feature: added } : undefined);
   const asked = wanted ? JSON.stringify(wanted) : "";
   useEffect(() => {
     if (!asked) return setPreview(undefined);
@@ -156,7 +162,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
 
   // Another branch or an older change can take away what the sketch belongs to.
   const { hash } = open.position;
-  useEffect(() => (setShapes(undefined), setDrawing(undefined), setPlacing(false), setPicks([]), setSetup(undefined), setModify(undefined), setEdges([])), [hash]);
+  useEffect(() => (setShapes(undefined), setDrawing(undefined), setPlacing(false), setPicks([]), setSetup(undefined), setModify(undefined), setEdges([]), setBody(undefined)), [hash]);
   const editing = drawing?.id;
   useEffect(() => {
     setOriginal(undefined);
@@ -168,7 +174,38 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     return () => onSketching(false);
   }, [busy, onSketching]);
 
-  const stop = () => (setSetup(undefined), setModify(undefined), setPicks([]), setEdges([]));
+  const stop = () => (setSetup(undefined), setModify(undefined), setBody(undefined), setPicks([]), setEdges([]));
+  const construct = (tool: string) => {
+    stop();
+    setPlacing(false);
+    setChosen(undefined);
+    setPicked(undefined);
+    setField(0);
+    setBody(blankBody(tool));
+  };
+  const editBody = (b: Body) => (construct(b.tool), setBody(structuredClone(b)));
+  const bodyReady = !!made && preview?.of === asked && !preview.error;
+  const acceptBody = async () => {
+    if (bodyReady && (await act(made!))) stop();
+  };
+  /** Adds what was clicked to the field. `whole` is for a click in a list. */
+  const feed = (of: string, at?: Source["at"], what?: "face" | "edge") => {
+    const spec = body && BODY_TOOLS[body.tool].picks?.[field];
+    if (!body || !spec || of === body.id) return;
+    const whole = spec.take === "whole" || !at || (spec.take === "face" && what !== "face") || (spec.take === "edge" && what !== "edge");
+    const next = withPick(body, field, whole ? { of } : { of, at, face: spec.take === "face" });
+    setBody(next);
+    if (!spec.many && next.picks[field].length && field + 1 < next.picks.length && !next.picks[field + 1].length) setField(field + 1);
+  };
+  /** A point of a part's mesh, in the space of the view. */
+  const placed = (of: string, at: [number, number, number]) => {
+    const shift = open.parts.find((v) => v.id === of)?.at ?? [0, 0, 0];
+    return at.map((v, i) => v + shift[i]) as [number, number, number];
+  };
+  const sourceName = (s: Source) => {
+    const what = sketches.find((k) => k.id === s.of) ?? document.parts.find((p) => p.id === s.of) ?? document.bodies?.find((b) => b.id === s.of);
+    return `${s.at ? (s.face ? "Face of " : "Edge of ") : ""}${what?.name ?? "something gone"}`;
+  };
   const modifiable = !!added && preview?.of === asked && !preview.error;
   const acceptModify = async () => {
     if (!modifiable || !(await act(wanted!))) return;
@@ -249,6 +286,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       else if (e.shiftKey && e.key.toLowerCase() === "f") startModify("fillet");
       else if (e.key === "Enter" && modify && !(e.target instanceof HTMLButtonElement)) void acceptModify();
       else if (e.key === "Escape") (stop(), setPlacing(false));
+      else if (e.key === "Enter" && body && !(e.target instanceof HTMLButtonElement) && !(e.target instanceof HTMLTextAreaElement)) void acceptBody();
       else if (e.key === "Enter" && setup && !(e.target instanceof HTMLButtonElement)) void accept();
       else return;
       e.preventDefault();
@@ -285,7 +323,18 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       }
       return;
     }
+    if (body) {
+      if (hit?.kind === "region") feed(regions.find((r) => r.key === hit.key)!.sketch);
+      else if (hit?.kind === "edge") feed(hit.part, placed(hit.part, hit.at), "edge");
+      else if (hit?.kind === "face") feed(hit.ref.part, placed(hit.ref.part, hit.ref.at), "face");
+      else if (hit?.kind === "part") feed(hit.part, hit.at && placed(hit.part, hit.at), "face");
+      return;
+    }
     if (modify) return give(modify, hit);
+    if (hit?.kind === "edge" && document.bodies?.some((b) => b.id === hit.part)) {
+      pickPart(hit.part);
+      return;
+    }
     if (hit?.kind === "edge") {
       if (setup) return;
       setEdges((all) => {
@@ -393,7 +442,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   ];
 
   const onMenu = (hit: Hit | undefined, at: { x: number; y: number }, view: Viewport) => {
-    if (setup || modify) return;
+    if (setup || modify || body) return;
     const onPlane = (plane: Drawing["plane"]): Item[] => [
       { label: "New sketch on plane", run: () => draw(blank(plane)) },
       { label: "View normal to", run: () => view.normalTo([...PLANES[plane]]) },
@@ -454,8 +503,9 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
         }),
     faces: modify?.part ? modify.faces.map((face) => ({ ...face, part: modify.part! })) : picks.flatMap((p) => (p.kind === "face" ? [p.ref] : [])),
     edges: !placing && !setup && modify?.tool !== "hole",
+
     picked: modify?.part ? modify.points.map((at) => ({ part: modify.part!, at })) : edges,
-    base: extrude || modify ? shownOf(document, open.parts, hidden) : undefined,
+    base: extrude || modify || body ? shownOf(document, open.parts, hidden) : undefined,
     onHit,
     onDouble: (hit) => {
       const found = hit.kind === "region" && sketches.find((k) => k.id === regions.find((r) => r.key === hit.key)?.sketch);
@@ -517,7 +567,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
 
   const first = extrude && anchor(picks[0], sketches, open.parts);
   const distance = extrude ? Number(extrude.depth) || 0 : 0;
-  const previewed = (extrude || added) && preview && !preview.error ? shownOf(preview.document, preview.parts, hidden) : undefined;
+  const previewed = (extrude || added || made) && preview && !preview.error ? shownOf(preview.document, preview.parts, hidden) : undefined;
   let why = "";
   if (extrude && preview?.of === asked) {
     if (extrude.op !== "new" && !hits.length) why = `Nothing to ${{ add: "add to", remove: "remove from", intersect: "intersect with", new: "" }[extrude.op]}. Flip the direction or change the depth.`;
@@ -527,13 +577,13 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
 
   return (
     <div className="sketcher">
-      <DesignTools onSketch={startSketch} onExtrude={startExtrude} onModify={startModify} placing={placing} extruding={!!setup} modifying={modify?.tool} />
+      <DesignTools onConstruct={construct} constructing={body?.tool} onSketch={startSketch} onExtrude={startExtrude} onModify={startModify} placing={placing} extruding={!!setup} modifying={modify?.tool} />
       <div className="sketching">
       <aside className="side card">
         <h2>Sketches</h2>
         {sketches.map((k) => (
           <div key={k.id} className={k.id === chosen ? "item on" : "item"} onContextMenu={menuFor(() => (stop(), setChosen(k.id), setPicked(undefined), setPlacing(false), sketchItems(k)))}>
-            <button className="grow" onClick={(e) => (e.detail === 2 ? edit(k) : (stop(), setChosen(k.id), setPicked(undefined), setPlacing(false)))}><span className="cut">{k.name}</span></button>
+            <button className="grow" onClick={(e) => (body ? feed(k.id) : e.detail === 2 ? edit(k) : (stop(), setChosen(k.id), setPicked(undefined), setPlacing(false)))}><span className="cut">{k.name}</span></button>
             {eye(k.id, k.name)}
           </div>
         ))}
@@ -550,7 +600,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
                 partMenu(p, { x: e.clientX, y: e.clientY });
               }}
             >
-              <button className="grow" title={failed?.why} onClick={() => (pickPart(p.id), setPlacing(false))}>
+              <button className="grow" title={failed?.why} onClick={() => (body ? feed(p.id) : (pickPart(p.id), setPlacing(false)))}>
                 <span className="swatch" style={{ background: p.color }} />
                 <span className="cut">{p.name}</span>
                 {failed && <span className="bad">Error</span>}
@@ -560,6 +610,30 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
           );
         })}
         {!count && <p className="dim">Extrude a sketch to get a part.</p>}
+        {!!document.bodies?.length && <h2 className="next">Curves and surfaces</h2>}
+        {document.bodies?.map((b) => {
+          const failed = open.parts.find((v) => v.id === b.id)?.failure;
+          return (
+            <div
+              key={b.id}
+              className={b.id === picked || b.id === body?.id ? "item on" : "item"}
+              onContextMenu={menuFor(() => [
+                { heading: b.name },
+                { label: "Edit…", run: () => editBody(b) },
+                { label: "Rename…", run: () => rename("Name", b.name, (name) => ({ do: "setBody", body: { ...b, name } })) },
+                { label: hidden.has(b.id) ? "Show" : "Hide", run: () => flip(b.id) },
+                "-",
+                { label: "Delete", danger: true, run: () => void act({ do: "removeBody", body: b.id }) },
+              ] as Item[])}
+            >
+              <button className="grow" title={failed?.why} onClick={(e) => (body ? feed(b.id) : e.detail === 2 ? editBody(b) : (pickPart(b.id), setPlacing(false)))}>
+                <span className="cut">{b.name}</span>
+                {failed && <span className="bad">Error</span>}
+              </button>
+              {eye(b.id, b.name)}
+            </div>
+          );
+        })}
         <VariableList variables={document.variables} act={act} items={variableItems} />
       </aside>
       <View3D
@@ -591,7 +665,20 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
         hint={placing ? "Click a plane or a flat face to draw on." : count || many ? undefined : "Your sketches and parts show up here."}
       />
       <aside className="side right card">
-        {modify ? (
+        {body ? (
+          <Construct
+            key={body.id || body.tool}
+            body={body}
+            field={field}
+            setField={setField}
+            set={setBody}
+            name={sourceName}
+            error={made && preview?.of === asked ? (preview.error ?? "") : ""}
+            ready={bodyReady}
+            onAccept={() => void acceptBody()}
+            onCancel={stop}
+          />
+        ) : modify ? (
           <ModifyPanel
             modify={modify}
             partName={document.parts.find((p) => p.id === modify.part)?.name}

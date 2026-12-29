@@ -1,6 +1,35 @@
 // The only C++ in Tierra: a thin layer over OpenCascade, called from src/solid.rs.
 // Every function that can fail returns null (or false) and leaves the reason in tc_error().
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAlgoAPI_Section.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
+#include <BRepFill.hxx>
+#include <BRepLib.hxx>
+#include <BRepOffsetAPI_MakeFilling.hxx>
+#include <BRepOffsetAPI_ThruSections.hxx>
+#include <BRepOffsetAPI_MakeOffsetShape.hxx>
+#include <BRepTools_WireExplorer.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
+#include <GeomAPI_Interpolate.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <GeomAdaptor_Curve.hxx>
+#include <GeomConvert.hxx>
+#include <GeomConvert_CompCurveToBSplineCurve.hxx>
+#include <GeomLProp_SLProps.hxx>
+#include <GeomLib.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <Geom_BoundedSurface.hxx>
+#include <GeomPlate_Surface.hxx>
+#include <GeomPlate_BuildPlateSurface.hxx>
+#include <GeomPlate_MakeApprox.hxx>
+#include <GeomPlate_PointConstraint.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <Geom_ConicalSurface.hxx>
+#include <Geom_CylindricalSurface.hxx>
+#include <Geom_RectangularTrimmedSurface.hxx>
+#include <Geom2d_Line.hxx>
+#include <TColgp_HArray1OfPnt.hxx>
+#include <gp_Ax3.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <Geom_BezierCurve.hxx>
 #include <Geom_TrimmedCurve.hxx>
@@ -574,7 +603,7 @@ Mesh *tc_mesh(const TopoDS_Shape *s, double linear, double angular) {
     for (int i = 1; i <= edges.Extent(); i++) {
       const TopoDS_Edge e = TopoDS::Edge(edges.FindKey(i));
       // Where a round face closes on itself there is a seam, which is not an edge of the part.
-      if (BRep_Tool::Degenerated(e) || BRep_Tool::IsClosed(e, TopoDS::Face(edges(i).First()))) continue;
+      if (BRep_Tool::Degenerated(e) || (!edges(i).IsEmpty() && BRep_Tool::IsClosed(e, TopoDS::Face(edges(i).First())))) continue;
       BRepAdaptor_Curve c(e);
       GCPnts_QuasiUniformDeflection d(c, linear);
       if (!d.IsDone()) continue;
@@ -630,3 +659,5 @@ bool tc_write_stl(const TopoDS_Shape *s, const char *path, double linear) {
   });
 }
 }
+
+#include "geo.inc"

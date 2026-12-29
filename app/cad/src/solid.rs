@@ -40,6 +40,12 @@ unsafe extern "C" {
     fn tc_mesh_edges(m: Raw, n: *mut usize) -> *const f64;
     fn tc_write_step(shapes: *const Raw, n: usize, path: *const c_char) -> bool;
     fn tc_read_step(path: *const c_char) -> Raw;
+    fn tc_geo(op: *const c_char, shapes: *const Raw, n_shapes: usize, nums: *const f64, n: usize) -> Raw;
+    fn tc_wires(data: *const f64, n: usize, frame: *const f64) -> Raw;
+    fn tc_sub(s: Raw, at: *const f64, face: bool) -> Raw;
+    fn tc_beside(s: Raw, edge: Raw) -> Raw;
+    fn tc_length(s: Raw) -> f64;
+    fn tc_area(s: Raw) -> f64;
     fn tc_write_stl(s: Raw, path: *const c_char, linear: f64) -> bool;
 }
 
@@ -178,6 +184,46 @@ impl Solid {
     pub fn shell(&self, open_top: bool, thickness: f64, faces: &[FaceAt]) -> Result<Self, String> {
         let f = flat(faces);
         made(unsafe { tc_shell(self.0, open_top, thickness, f.as_ptr(), faces.len()) })
+    }
+
+    /// The same shape again: shapes are never changed, so this is cheap.
+    pub fn copy(&self) -> Result<Self, String> {
+        Self::geo("compound", &[self], &[])
+    }
+
+    /// A curve or a surface made from others: see occ/geo.inc for each `op` and its numbers.
+    pub fn geo(op: &str, from: &[&Solid], nums: &[f64]) -> Result<Self, String> {
+        if nums.iter().any(|n| !n.is_finite()) {
+            return Err("a number is out of range".into());
+        }
+        let op = CString::new(op).map_err(|e| e.to_string())?;
+        let raw: Vec<Raw> = from.iter().map(|s| s.0).collect();
+        made(unsafe { tc_geo(op.as_ptr(), raw.as_ptr(), raw.len(), nums.as_ptr(), nums.len()) })
+    }
+
+    /// The curves of a sketch, encoded as for `regions`.
+    pub fn wires(data: &[f64], frame: &[f64; 9]) -> Result<Self, String> {
+        made(unsafe { tc_wires(data.as_ptr(), data.len(), frame.as_ptr()) })
+    }
+
+    /// The face or edge nearest to the point.
+    pub fn sub(&self, at: [f64; 3], face: bool) -> Result<Self, String> {
+        made(unsafe { tc_sub(self.0, at.as_ptr(), face) })
+    }
+
+    /// A face of this shape that has the edge, or the edge itself when none does.
+    pub fn beside(&self, edge: &Self) -> Result<Self, String> {
+        made(unsafe { tc_beside(self.0, edge.0) })
+    }
+
+    /// The length of its edges, in mm.
+    pub fn length(&self) -> f64 {
+        unsafe { tc_length(self.0) }
+    }
+
+    /// In mm².
+    pub fn area(&self) -> f64 {
+        unsafe { tc_area(self.0) }
     }
 
     pub fn moved(&self, at: [f64; 3]) -> Result<Self, String> {
