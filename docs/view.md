@@ -19,7 +19,7 @@ The bar at the bottom holds the views, the projection (orthographic or perspecti
 
 ## Layout
 
-The view fills the window, and the bars and panels float over it on glass. The top (below the header) and bottom have a tilt-shift blur. `[` or the arrow on the left panel hides it. The panel on the right shows only while something is picked or a tool runs, as in Fusion. Colors, glass and blur are in [Settings](settings.md) under Appearance.
+The view fills the window, and the bars and panels float over it on glass. A tilt-shift blur starts at the top and bottom edges of the window, also under the issues panel. `[` or the arrow on the left panel hides it. The panel on the right shows only while something is picked or a tool runs, as in Fusion. Colors, glass and blur are in [Settings](settings.md) under Appearance.
 
 ## Tools
 

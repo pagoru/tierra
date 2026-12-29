@@ -41,6 +41,7 @@ export class Camera {
   private ortho = new THREE.OrthographicCamera();
   private perspective = new THREE.PerspectiveCamera(FOV, 1, 0.1, 40000);
   private moving = 0;
+  private heading?: Pose;
 
   constructor(private changed: () => void) {}
 
@@ -97,11 +98,17 @@ export class Camera {
   }
 
   /** The pose that shows all of `parts`, seen as `turn` says. */
-  framing(parts: THREE.Object3D, turn = this.turn): Pose {
+  framing(parts: THREE.Object3D, turn = this.pose.turn): Pose {
     const box = new THREE.Box3().setFromObject(parts);
     if (box.isEmpty()) box.set(new THREE.Vector3(-50, -50, 0), new THREE.Vector3(50, 50, 20));
     const ball = box.getBoundingSphere(new THREE.Sphere());
     return { turn: turn.clone(), target: ball.center, span: (ball.radius * 1.1) / Math.min(1, this.aspect) };
+  }
+
+  /** Where the view is, or where it is on its way to. */
+  get pose(): Pose {
+    const at = this.heading ?? this;
+    return { turn: at.turn.clone(), target: at.target.clone(), span: at.span };
   }
 
   /** Goes there, smoothly when asked to. */
@@ -109,6 +116,7 @@ export class Camera {
     this.halt();
     const from = { turn: this.turn.clone(), target: this.target.clone(), span: this.span };
     const end = { ...from, ...to };
+    this.heading = end;
     const start = performance.now();
     const step = () => {
       const k = smooth ? Math.min(1, (performance.now() - start) / 250) : 1;
@@ -117,11 +125,13 @@ export class Camera {
       this.span = from.span + (end.span - from.span) * k;
       this.changed();
       if (k < 1) this.moving = requestAnimationFrame(step);
+      else this.heading = undefined;
     };
     step();
   }
 
   halt() {
+    this.heading = undefined;
     cancelAnimationFrame(this.moving);
   }
 }

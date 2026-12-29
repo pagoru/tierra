@@ -466,7 +466,7 @@ export class Viewport {
 
   /** Where the view looks from now; calling the result goes back there. */
   remember() {
-    const pose = { turn: this.camera.turn.clone(), target: this.camera.target.clone(), span: this.camera.span };
+    const pose = this.camera.pose;
     return () => this.camera.go(pose);
   }
 
