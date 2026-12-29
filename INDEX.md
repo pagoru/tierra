@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0065
+Next id: 0066
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -68,3 +68,4 @@ Next id: 0065
 | 0062 | feature | done | p2 | app | full-width 3D view with glass panels |
 | 0063 | bug | open | p1 | app | the header glows |
 | 0064 | bug | open | p1 | cad | the inferior menu on the 3d view has text problems readability |
+| 0065 | bug | open | p0 | cad | I cannto write some letters like "m" on the description |
