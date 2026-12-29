@@ -1,12 +1,12 @@
 ---
 id: "0051"
 type: bug
-status: open
+status: done
 priority: p2
 area: app
 summary: incorrect radius on preview card of project
 assignee: ""
-resolution: ""
+resolution: "PR #30"
 created: 2026-12-29
 ---
 
