@@ -15,7 +15,8 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [projects.md](projects.md) | New projects, their settings and GitHub repos |
 | [scripts.md](scripts.md) | TypeScript actions and menus |
 | [view.md](view.md) | The 3D view: turning, views, the view cube |
-| [sketches.md](sketches.md) | Sketch mode, dimensions, extruding |
+| [sketches.md](sketches.md) | Sketch mode and dimensions |
+| [solids.md](solids.md) | Extrude, revolve, sweep, loft, thicken, enclose, rib |
 | [menus.md](menus.md) | Right-click menus |
 | [history.md](history.md) | Rollback, forward and named versions |
 | [development.md](development.md) | Run, test, code layout |

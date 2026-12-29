@@ -15,12 +15,9 @@ A sketch is a drawing on the Top, Front or Right plane, or on a flat face of a p
 
 ## Extrude
 
-- Click regions of sketches or flat faces to pick them, then **Extrude** (Shift+E). Crossing curves split the drawing into regions, and loose ends are ignored. A picked sketch stands for all of its regions, where outlines inside outlines are holes.
-- **New**, **Add**, **Remove** or **Intersect**, with a merge scope. Adding to several parts merges them into the first.
-- Depth: type it or drag the arrow on the model (Ctrl for 0.1 mm), or **Through all**. The result shows before **Accept**.
-- A cut from a face starts going into the part.
+Sketch regions and flat faces become parts with Extrude and the other tools: see [solids.md](solids.md).
 
-Differences from Onshape: the sketch view stays flat, snaps and trimmed ends do not stay linked, and a face sketch keeps its plane if the face moves. Other end types, draft and thin are [issue 0031](https://github.com/pagoru/tierra/tree/issues/open).
+Differences from Onshape: the sketch view stays flat, snaps and trimmed ends do not stay linked, and a face sketch keeps its plane if the face moves.
 
 Parts drawn before sketches keep their rectangle and circle editor.
 
@@ -32,8 +29,8 @@ Parts drawn before sketches keep their rectangle and circle editor.
 | `tc_regions` in `occ/occ.cpp` | Curves to regions to a solid |
 | `client/sketch/cross.ts`, `trim.ts` | Crossings, regions, Trim |
 | `app/client/sketch/` | The sketch screen: tools, snapping, and the constraint solver |
-| `app/client/design/` | Picking, the tool bar and the extrude |
-| `model.rs` | `profileExtrude` steps; `try_out` in `project.rs` previews them |
+| `app/client/design/` | Picking, the tool bar and the dialogs |
+| `model.rs`, `make.rs` | Features made from picks; `try_out` in `project.rs` previews them |
 
 The client places the points; the core only reads them. A sketch in use cannot be deleted.
 

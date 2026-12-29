@@ -1,13 +1,14 @@
 /** Parts, their features, and everything that can be changed about them. */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Act } from "./App";
-import { api, type Command, type Document, type Edges, type Extrude as Shaped, type FaceRef, type Feature, type Part, type Preview, type ProfileExtrude, type Sketch as Drawing, type Snapshot, type View } from "./api";
+import { api, type Command, type Document, type Edges, type Extrude as Shaped, type FaceRef, type Feature, type Part, type Preview, type Sketch as Drawing, type Snapshot, type View } from "./api";
 import { askText, menuFor, openMenu, type Item } from "./ContextMenu";
 import { DepthArrow } from "./design/DepthArrow";
 import { DesignTools } from "./design/DesignTools";
 import { featureOf, ModifyPanel, TOOLS, type Modify, type Tool } from "./design/Modify";
-import { Extrude, type Setup } from "./design/Extrude";
-import { anchor, holds, profiles, regionsOf, sketchSpace, underOf, type Pick } from "./design/pick";
+import { blankSetup, featureOf as madeOf, KINDS, missing, setupOf, type Kind, type Setup } from "./design/make";
+import { MakePanel } from "./design/MakePanel";
+import { anchor, holds, regionsOf, sketchSpace, underOf, type Pick } from "./design/pick";
 import { icons } from "./icons";
 import { ViewsContext } from "./Overlay";
 import { partItems, useScripts, type Start } from "./Scripts";
@@ -32,6 +33,7 @@ const PALETTE: [string, string][] = [["#e8a21c", "Amber"], ["#6fa8d6", "Blue"], 
 const PLANES = { top: [0, 0, 1], front: [0, -1, 0], right: [1, 0, 0] } as const;
 
 function title(f: Feature) {
+  if (f.kind === "revolve" || f.kind === "sweep" || f.kind === "loft" || f.kind === "thicken" || f.kind === "enclose" || f.kind === "rib") return KINDS[f.kind];
   if (f.kind === "extrude" || f.kind === "sketchExtrude") return f.cut ? "Cut" : "Extrude";
   if (f.kind === "profileExtrude") return f.op === "remove" ? "Cut" : f.op === "intersect" ? "Intersect" : "Extrude";
   if (f.kind === "join") return "Merge";
@@ -44,10 +46,23 @@ function picksOf(f: Plain) {
   return f.kind === "hole" ? "" : [...count(f.kind === "shell" ? 0 : (f.points?.length ?? 0), "edge"), ...count(f.faces?.length ?? 0, "face")].join(", ");
 }
 
+/** The sketches that a feature is built from. */
+function sketchesOf(f: Feature): string[] {
+  if (f.kind === "sketchExtrude" || f.kind === "rib") return [f.sketch];
+  const path = f.kind === "sweep" || f.kind === "loft" ? f.path : undefined;
+  return [...("profiles" in f ? f.profiles.flatMap((p) => (p.kind === "sketch" ? [p.sketch] : [])) : []), ...(path?.kind === "sketch" ? [path.sketch] : [])];
+}
+
 function summary(f: Feature, u: ReturnType<typeof units>) {
   switch (f.kind) {
     case "extrude": case "sketchExtrude": return u.typed(f.depth);
-    case "profileExtrude": return f.through ? "Through all" : u.typed(f.depth);
+    case "profileExtrude": return f.until ? `Up to ${f.until.kind}` : f.through ? "Through all" : u.typed(f.depth);
+    case "revolve": return f.until ? `Up to ${f.until.kind}` : f.angle ? `${f.angle}°` : "Full";
+    case "sweep": return "Along a path";
+    case "loft": return `${f.profiles.length} profiles`;
+    case "thicken": return u.typed(f.t1);
+    case "enclose": return "";
+    case "rib": return u.typed(f.thickness);
     case "join": return `${f.features.length} steps`;
     case "hole": return u.round(f.diameter);
     case "fillet": return `${u.typed(f.radius)}, ${picksOf(f) || f.edges}`;
@@ -107,24 +122,24 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const lines = useMemo(() => visible.map((k) => ({ points: wires(k, sketchSpace(k, open.parts)), on: k.id === chosen })), [visible, chosen, open.parts]);
   const regions = useMemo(() => visible.flatMap(regionsOf), [visible]);
 
-  const extrude = setup && picks.length ? setup : undefined;
+  const profiled = picks.length ? setup : undefined;
+  const extrude = profiled?.kind === "extrude" ? profiled : undefined;
   const into = !!extrude && (extrude.op === "remove" || extrude.op === "intersect");
   const onFace = picks.some((p) => p.kind === "face" || !!sketches.find((k) => k.id === p.sketch)?.on);
   const reverse = setup?.reverse ?? (into && onFace);
+  const made = setup && madeOf(setup, picks, reverse);
   const hits = preview?.hits ?? [];
   const scope = setup?.all ? hits : (setup?.scope?.filter((id) => hits.includes(id)) ?? (hits.length === 1 ? hits : []));
-  const command: Command | undefined = extrude && {
-    do: "extrude",
-    profiles: profiles(picks),
-    op: extrude.op,
-    scope: extrude.op === "new" ? [] : scope,
-    depth: extrude.depth,
-    reverse,
-    through: extrude.through,
-    name: `Part ${document.parts.length + 1}`,
-    material: document.materials?.[0] ?? setting("parts.material"),
-    color: COLORS[document.parts.length % COLORS.length],
-  };
+  const command: Command | undefined = made && setup && (setup.edit
+    ? { do: "setFeature", ...setup.edit, feature: made }
+    : {
+        do: "make",
+        feature: made,
+        scope: !("op" in made) || made.op === "new" ? [] : made.kind === "rib" ? made.parts.slice(0, 1) : scope,
+        name: `Part ${document.parts.length + 1}`,
+        material: document.materials?.[0] ?? setting("parts.material"),
+        color: COLORS[document.parts.length % COLORS.length],
+      });
   const added = modify && featureOf(modify);
   const wanted: Command | undefined = command ?? (added && modify?.part ? { do: "addFeature", part: modify.part, feature: added } : undefined);
   const asked = wanted ? JSON.stringify(wanted) : "";
@@ -221,20 +236,41 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     const rest = base.faces.filter((f) => !sameFace(f, hit.ref));
     setModify({ ...base, group: "picked", faces: rest.length < base.faces.length ? rest : [...rest, { normal, offset, at }] });
   };
-  const ready = !!command && preview?.of === asked && !preview.error && (command.do !== "extrude" || command.op === "new" || command.scope.length > 0);
+  const unscoped = command?.do === "make" && "op" in command.feature && command.feature.op !== "new" && !command.scope.length;
+  const ready = !!command && preview?.of === asked && !preview.error && !unscoped;
   const accept = async () => {
     if (!ready || !(await act(command!))) return;
-    setHidden((all) => new Set([...all, ...picks.flatMap((p) => (p.kind === "face" ? [] : [p.sketch]))]));
+    // What it was made from is out of the way afterwards.
+    const used = [...picks.flatMap((p) => (p.kind === "face" ? [] : [p.sketch])), ...(setup?.path ? [setup.path] : []), ...(setup?.kind === "thicken" ? setup.parts : [])];
+    if (!setup?.edit) setHidden((all) => new Set([...all, ...used]));
     setChosen(undefined);
     stop();
   };
-  const startExtrude = () => {
+  const startMake = (kind: Kind, given?: Pick[]) => {
     setPlacing(false);
     setModify(undefined);
     setEdges([]);
-    // A picked sketch stands for all of its regions.
-    if (!picks.length && chosen) setPicks([{ kind: "sketch", sketch: chosen }]);
-    setSetup((s) => s ?? { op: "new", all: false, depth: "10", through: false });
+    // A picked sketch stands for all of its regions, or for the lines of a rib.
+    const taken = given ?? (!picks.length && chosen && kind !== "rib" && kind !== "thicken" && kind !== "enclose" ? [{ kind: "sketch" as const, sketch: chosen }] : picks);
+    setPicks(taken);
+    setSetup((s) => (s?.kind === kind && !given ? s : {
+      ...blankSetup(kind),
+      path: kind === "rib" ? (chosen ?? "") : "",
+      parts: kind === "rib" && document.parts.length === 1 ? [document.parts[0].id] : [],
+    }));
+  };
+  const change = (next: Partial<Setup>) => setSetup((s) => s && { ...s, ...next });
+  /** Opens a feature in the dialog that made it. */
+  const editMade = (of: Part, index: number) => {
+    const found = setupOf(of.features[index], document, { part: of.id, index });
+    if (!found) return false;
+    setPlacing(false);
+    setModify(undefined);
+    setEdges([]);
+    setChosen(undefined);
+    setPicks(found.picks);
+    setSetup(found.setup);
+    return true;
   };
   const startSketch = () => (stop(), setPlacing(true), setChosen(undefined), setPicked(undefined));
   const edit = (k: Drawing) => (stop(), setPlacing(false), setDrawing(k));
@@ -244,7 +280,8 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     const key = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement && e.target.type !== "checkbox";
       if (busy || typing || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.shiftKey && e.key.toLowerCase() === "e") startExtrude();
+      if (e.shiftKey && e.key.toLowerCase() === "e") startMake("extrude");
+      else if (e.shiftKey && e.key.toLowerCase() === "w") startMake("revolve");
       else if (e.shiftKey && e.key.toLowerCase() === "s") startSketch();
       else if (e.shiftKey && e.key.toLowerCase() === "f") startModify("fillet");
       else if (e.key === "Enter" && modify && !(e.target instanceof HTMLButtonElement)) void acceptModify();
@@ -276,6 +313,28 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       return all.some((p) => same(p, pick)) ? rest : [...rest, pick];
     });
 
+  /** A click that fills a slot of the dialog other than its profiles. */
+  const give2 = (s: Setup, hit: Hit): boolean => {
+    if (s.slot === "target") {
+      const end = s.kind === "extrude" ? s.end : s.turn;
+      if (end === "face" && hit.kind === "face") change({ face: hit.ref });
+      else if (end === "part" && (hit.kind === "face" || hit.kind === "part" || hit.kind === "edge")) change({ target: hit.kind === "face" ? hit.ref.part : hit.part });
+      else if (end === "vertex" && hit.kind === "edge") change({ vertex: { part: hit.part, at: hit.at } });
+      return true;
+    }
+    if (s.slot === "control" && s.control === "faces") {
+      if (hit.kind === "face") change({ controlFace: hit.ref });
+      return true;
+    }
+    if (s.slot === "profile") return false;
+    if (hit.kind !== "edge") return true;
+    const id = s.slot === "control" ? "lock" : s.slot;
+    const picked = { part: hit.part, at: hit.at };
+    const old = s.edges[id] ?? [];
+    const rest = old.filter((e) => e.part !== hit.part || !near(e.at, hit.at));
+    change({ edges: { ...s.edges, [id]: id === "path" ? (rest.length < old.length ? rest : [...old.filter((e) => e.part === hit.part), picked]) : [picked] } });
+    return true;
+  };
   const onHit = (hit: Hit | undefined) => {
     if (placing) {
       if (hit?.kind === "plane") draw(blank(hit.plane));
@@ -286,6 +345,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       return;
     }
     if (modify) return give(modify, hit);
+    if (setup && hit && give2(setup, hit)) return;
     if (hit?.kind === "edge") {
       if (setup) return;
       setEdges((all) => {
@@ -328,7 +388,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const sketchItems = (k: Drawing): Item[] => [
     { heading: k.name },
     { label: "Edit sketch", run: () => edit(k) },
-    { label: "Extrude", key: "Shift+E", run: () => (stop(), setChosen(k.id), setPicked(undefined), setPicks([{ kind: "sketch", sketch: k.id }]), setPlacing(false), setSetup({ op: "new", all: false, depth: "10", through: false })) },
+    { label: "Extrude", key: "Shift+E", run: () => (stop(), setChosen(k.id), setPicked(undefined), startMake("extrude", [{ kind: "sketch", sketch: k.id }])) },
     { label: "Rename…", run: () => rename("Sketch name", k.name, (name) => ({ do: "setSketch", sketch: { ...k, name } })) },
     { label: "View normal to", run: () => viewport.current?.normalTo(sketchSpace(k, open.parts).n) },
     "-",
@@ -370,10 +430,10 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     const f = of.features[i];
     const off = !!of.suppressed?.includes(i);
     const name = of.names?.[i] ?? title(f);
-    const drawn = sketches.filter((k) => (f.kind === "sketchExtrude" && f.sketch === k.id) || (f.kind === "profileExtrude" && f.profiles.some((p) => p.kind === "sketch" && p.sketch === k.id)));
+    const drawn = sketches.filter((k) => sketchesOf(f).includes(k.id));
     return [
       { heading: `${name} of ${of.name}` },
-      { label: "Edit…", run: () => setToOpen({ part: of.id, index: i }) },
+      { label: "Edit…", run: () => void (editMade(of, i) || setToOpen({ part: of.id, index: i })) },
       ...drawn.map((k): Item => ({ label: `Edit ${k.name}`, run: () => setDrawing(k) })),
       { label: "Rename…", run: () => rename("Feature name", name, (next) => ({ do: "renameFeature", part: of.id, index: i, name: next })) },
       { label: off ? "Unsuppress" : "Suppress", disabled: i === 0, run: () => void act({ do: "suppress", part: of.id, index: i, on: !off }) },
@@ -405,7 +465,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       const k = sketches.find((s) => s.id === found.sketch)!;
       setChosen(k.id);
       setPicked(undefined);
-      const extrudeIt = () => (setPicks([{ kind: "region", sketch: k.id, at: found.hint }]), setSetup({ op: "new", all: false, depth: "10", through: false }));
+      const extrudeIt = () => startMake("extrude", [{ kind: "region", sketch: k.id, at: found.hint }]);
       return openMenu(at, [{ heading: `Region of ${k.name}` }, { label: "Extrude region", run: extrudeIt }, "-", { label: k.name, sub: sketchItems(k).slice(1) }]);
     }
     if (hit?.kind === "face") {
@@ -415,7 +475,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       return partMenu(of, at, [
         { heading: `Face of ${of.name}` },
         { label: "New sketch on face", run: () => draw({ ...blank("top"), on: { part: id, normal, ...faceSpace(normal, offset) } }) },
-        { label: "Extrude face", run: () => (setPicks([{ kind: "face", ref: hit.ref }]), setSetup({ op: "new", all: false, depth: "10", through: false })) },
+        { label: "Extrude face", run: () => startMake("extrude", [{ kind: "face", ref: hit.ref }]) },
         { label: "View normal to", run: () => view.normalTo(normal) },
         "-",
         ...(["fillet", "chamfer", "shell", "hole"] as const).map((tool): Item => ({ label: TOOLS[tool].name, run: () => startModify(tool, { faces: [hit.ref] }) })),
@@ -435,7 +495,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     }
     openMenu(at, [
       { label: "New sketch", key: "Shift+S", run: startSketch },
-      { label: "Extrude", key: "Shift+E", run: startExtrude },
+      { label: "Extrude", key: "Shift+E", run: () => startMake("extrude") },
       "-",
       { label: "Zoom to fit", key: "F", run: () => view.fit() },
       { label: "View", sub: SIDES.map(([side, label], i) => ({ label, key: i ? undefined : "Shift+7", run: () => view.look(side) })) },
@@ -453,9 +513,9 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
           return { key: r.key, on, loops: [r.outer, ...r.holes].map((l) => l.map((p) => inSpace(space, p))) };
         }),
     faces: modify?.part ? modify.faces.map((face) => ({ ...face, part: modify.part! })) : picks.flatMap((p) => (p.kind === "face" ? [p.ref] : [])),
-    edges: !placing && !setup && modify?.tool !== "hole",
-    picked: modify?.part ? modify.points.map((at) => ({ part: modify.part!, at })) : edges,
-    base: extrude || modify ? shownOf(document, open.parts, hidden) : undefined,
+    edges: !placing && (!setup || setup.slot !== "profile") && modify?.tool !== "hole",
+    picked: modify?.part ? modify.points.map((at) => ({ part: modify.part!, at })) : setup ? Object.values(setup.edges).flatMap((e) => e ?? []) : edges,
+    base: setup || modify ? shownOf(document, open.parts, hidden) : undefined,
     onHit,
     onDouble: (hit) => {
       const found = hit.kind === "region" && sketches.find((k) => k.id === regions.find((r) => r.key === hit.key)?.sketch);
@@ -515,25 +575,41 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     </button>
   );
 
-  const first = extrude && anchor(picks[0], sketches, open.parts);
+  const arrow = extrude && extrude.end === "blind" && !extrude.edit;
+  const first = arrow ? anchor(picks[0], sketches, open.parts) : undefined;
   const distance = extrude ? Number(extrude.depth) || 0 : 0;
-  const previewed = (extrude || added) && preview && !preview.error ? shownOf(preview.document, preview.parts, hidden) : undefined;
+  const previewed = (made || added) && preview && !preview.error ? shownOf(preview.document, preview.parts, hidden) : undefined;
   let why = "";
-  if (extrude && preview?.of === asked) {
-    if (extrude.op !== "new" && !hits.length) why = `Nothing to ${{ add: "add to", remove: "remove from", intersect: "intersect with", new: "" }[extrude.op]}. Flip the direction or change the depth.`;
-    else if (extrude.op !== "new" && !scope.length) why = "Pick the parts in the merge scope.";
+  if (setup) why = missing(setup, picks);
+  if (command && preview?.of === asked) {
+    const op = command.do === "make" && "op" in command.feature ? command.feature.op : "new";
+    if (op !== "new" && setup?.kind !== "rib" && !hits.length) why = `Nothing to ${{ add: "add to", remove: "remove from", intersect: "intersect with", new: "" }[op]}. Flip the direction or change the size.`;
+    else if (unscoped) why = "Pick the parts in the merge scope.";
     else why = preview.error ?? "";
   }
 
   return (
     <div className="sketcher">
-      <DesignTools onSketch={startSketch} onExtrude={startExtrude} onModify={startModify} placing={placing} extruding={!!setup} modifying={modify?.tool} />
+      <DesignTools onSketch={startSketch} onMake={startMake} onModify={startModify} placing={placing} making={setup?.kind} modifying={modify?.tool} />
       <div className="sketching">
       <aside className="side card">
         <h2>Sketches</h2>
         {sketches.map((k) => (
           <div key={k.id} className={k.id === chosen ? "item on" : "item"} onContextMenu={menuFor(() => (stop(), setChosen(k.id), setPicked(undefined), setPlacing(false), sketchItems(k)))}>
-            <button className="grow" onClick={(e) => (e.detail === 2 ? edit(k) : (stop(), setChosen(k.id), setPicked(undefined), setPlacing(false)))}><span className="cut">{k.name}</span></button>
+            <button
+              className="grow"
+              onClick={(e) => {
+                if (e.detail === 2) return edit(k);
+                // While a dialog is up, a sketch in the list goes into it.
+                if (setup?.kind === "rib") return change({ path: k.id });
+                if (setup && setup.slot === "path") return change({ path: k.id });
+                if (setup && setup.kind !== "thicken" && setup.kind !== "enclose") return toggle({ kind: "sketch", sketch: k.id });
+                stop();
+                setChosen(k.id);
+                setPicked(undefined);
+                setPlacing(false);
+              }}
+            ><span className="cut">{k.name}</span></button>
             {eye(k.id, k.name)}
           </div>
         ))}
@@ -578,10 +654,10 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
                   at={first.at}
                   way={first.way}
                   depth={reverse ? -distance : distance}
-                  fixed={extrude.through}
+                  fixed={false}
                   text={extrude.depth}
-                  onDrag={(mm) => setSetup((s) => s && { ...s, depth: String(Math.abs(mm) || u.snap), reverse: mm < 0 })}
-                  onType={(depth) => setSetup((s) => s && { ...s, depth })}
+                  onDrag={(mm) => change({ depth: String(Math.abs(mm) || u.snap), reverse: mm < 0 })}
+                  onType={(depth) => change({ depth })}
                   onAccept={() => void accept()}
                   onCancel={stop}
                 />
@@ -602,12 +678,14 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
             onCancel={stop}
           />
         ) : setup ? (
-          <Extrude
+          <MakePanel
             setup={setup}
-            set={(change) => setSetup((s) => s && { ...s, ...change })}
+            set={change}
             rows={picks.map(name)}
             onDrop={(row) => setPicks((all) => all.filter((_, i) => i !== row))}
             parts={document.parts}
+            surfaces={open.parts.filter((v) => v.surface).map((v) => v.id)}
+            sketches={sketches}
             hits={hits}
             scope={scope}
             reverse={reverse}
@@ -624,9 +702,9 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
             <button onClick={() => setPlacing(false)}>Cancel</button>
           </>
         ) : sketch ? (
-          <SketchPanel key={sketch.id} sketch={sketch} act={act} onEdit={() => edit(sketch)} onExtrude={startExtrude} picked={picks.map(name)} />
+          <SketchPanel key={sketch.id} sketch={sketch} act={act} onEdit={() => edit(sketch)} onExtrude={() => startMake("extrude")} picked={picks.map(name)} />
         ) : part && view ? (
-          <Inspector key={part.id} part={part} view={view} act={act} sketches={sketches} menu={featureItems} wanted={toOpen?.part === part.id ? toOpen.index : undefined} onOpened={() => setToOpen(undefined)} onShapes={(index) => setShapes({ part, index })} onDraw={setDrawing} />
+          <Inspector key={part.id} part={part} view={view} act={act} sketches={sketches} onMade={(i) => editMade(part, i)} menu={featureItems} wanted={toOpen?.part === part.id ? toOpen.index : undefined} onOpened={() => setToOpen(undefined)} onShapes={(index) => setShapes({ part, index })} onDraw={setDrawing} />
         ) : (
           <ProjectForm open={open} act={act} />
         )}
@@ -707,11 +785,13 @@ type InspectorProps = {
   onShapes: (index: number) => void;
   onDraw: (sketch: Drawing) => void;
   menu: (part: Part, index: number) => Item[];
+  /** Opens a feature that has a dialog of its own. */
+  onMade: (index: number) => boolean;
   wanted?: number;
   onOpened: () => void;
 };
 
-function Inspector({ part, view, act, sketches, onShapes, onDraw, menu, wanted, onOpened }: InspectorProps) {
+function Inspector({ part, view, act, sketches, onShapes, onDraw, menu, onMade, wanted, onOpened }: InspectorProps) {
   const u = useUnits();
   const [step, setStep] = useState<number>();
   const scripted = useContext(ViewsContext);
@@ -731,7 +811,7 @@ function Inspector({ part, view, act, sketches, onShapes, onDraw, menu, wanted, 
     const f = part.features[i];
     if (f.kind === "extrude") onShapes(i);
     else if (f.kind === "script") askScript(f.file, i, f.values);
-    else setStep(i);
+    else if (!onMade(i)) setStep(i);
   };
   useEffect(() => {
     if (wanted === undefined) return;
@@ -764,7 +844,6 @@ function Inspector({ part, view, act, sketches, onShapes, onDraw, menu, wanted, 
             </div>
             {failed && <p className="bad">{failed}</p>}
             {step === i && plain(f) && <FeatureForm feature={f} onChange={(feature) => void act({ do: "setFeature", part: id, index: i, feature })} />}
-            {step === i && f.kind === "profileExtrude" && <ProfileForm feature={f} sketches={sketches} onChange={(feature) => void act({ do: "setFeature", part: id, index: i, feature })} onDraw={onDraw} />}
             {step === i && f.kind === "sketchExtrude" && (
               <div className="form">
                 <Length label="Depth" value={f.depth} onCommit={(depth) => void act({ do: "setFeature", part: id, index: i, feature: { ...f, depth } })} />
@@ -785,20 +864,6 @@ function Inspector({ part, view, act, sketches, onShapes, onDraw, menu, wanted, 
       <Fact name="Mass, solid" value={u.mass(view.mass)} />
       <button className="danger" onClick={() => void act({ do: "removePart", part: id })}>Delete part</button>
     </>
-  );
-}
-
-function ProfileForm({ feature: f, sketches, onChange, onDraw }: { feature: ProfileExtrude; sketches: Drawing[]; onChange: (f: ProfileExtrude) => void; onDraw: (sketch: Drawing) => void }) {
-  const check = (label: string, value: boolean, key: "through" | "reverse") => (
-    <label className="check"><input type="checkbox" checked={value} onChange={(e) => onChange({ ...f, [key]: e.target.checked })} />{label}</label>
-  );
-  return (
-    <div className="form">
-      {check("Through all", !!f.through, "through")}
-      {!f.through && <Length label="Depth" value={f.depth} onCommit={(depth) => onChange({ ...f, depth })} />}
-      {check("Opposite direction", !!f.reverse, "reverse")}
-      {sketches.filter((k) => f.profiles.some((p) => p.kind === "sketch" && p.sketch === k.id)).map((k) => <button key={k.id} onClick={() => onDraw(k)}>Edit {k.name}</button>)}
-    </div>
   );
 }
 

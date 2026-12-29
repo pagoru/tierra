@@ -284,7 +284,7 @@ impl Document {
                 let p = p.clone();
                 // A new feature has to work. One that stops working later stays, and shows its error.
                 self.check(&p)?;
-                format!("Add a {label} to {}", p.name).replace("a extrude", "an extrude")
+                format!("Add a {label} to {}", p.name).replace("a extrude", "an extrude").replace("a enclose", "an enclose")
             }
             Command::SetFeature { part, index, feature } => {
                 let p = self.part(&part)?;

@@ -19,4 +19,4 @@ Behavior shared by all 3D tools. **Tierra:** partial.
 - **Creation type** (Extrude, Revolve, Sweep, Loft): Solid, Surface or Thin (thickness one side, two sides or mid-plane). Last choice is remembered.
 - **Result:** New part, Add, Remove, Intersect.
 - **Merge scope:** which parts Add/Remove/Intersect touch; "merge with all"; empty scope is an error.
-- **Tierra** has Add and Cut on one part only.
+- **Tierra** has these; see [solids.md](../solids.md).

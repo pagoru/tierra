@@ -1347,7 +1347,8 @@ TopoDS_Shape *tc_move(const TopoDS_Shape *s, double x, double y, double z) {
   return guard<TopoDS_Shape *>(nullptr, [&] {
     gp_Trsf t;
     t.SetTranslation(gp_Vec(x, y, z));
-    return keep(BRepBuilderAPI_Transform(*s, t, Standard_True).Shape());
+    // A rigid move keeps it as valid as it was, whether it is a solid, faces or curves.
+    return new TopoDS_Shape(BRepBuilderAPI_Transform(*s, t, Standard_True).Shape());
   });
 }
 

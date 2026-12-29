@@ -409,6 +409,30 @@ try {
   await text("1 edge");
   await until("the fillet", () => git("log", "-1", "--format=%s") === "Add a fillet to Wide carriage");
   same(project().parts[0].features.at(-1).points?.length, 1, "a picked edge is filleted");
+  // A face thickened into a part of its own, then changed in the same dialog.
+  const parts = project().parts.length;
+  await click('[aria-label="Design tools"] [aria-label="Thicken"]');
+  await drag(view, view);
+  await text("Face of Wide carriage");
+  const ready = () => js("return [...document.querySelectorAll('.side.right button.primary')].some((b) => !b.disabled)");
+  await until("the preview", ready);
+  await shot("thicken");
+  await click("button.primary", "Accept");
+  await until("the new part", () => project().parts.length === parts + 1);
+  await click(".side.right .item button", "Thicken");
+  await field("Thickness 1", "3");
+  await until("the preview", ready);
+  await click("button.primary", "Accept");
+  await until("the change", () => project().parts.at(-1).features[0].t1 === "3");
+  await text("Change the thicken of");
+  console.log("ok: a face is thickened and the feature is changed");
+  // A sketch turned about an axis, with what it would look like before it is accepted.
+  await click('[aria-label="Design tools"] [aria-label="Revolve"]');
+  await shot("revolve");
+  await text("Click a region of a sketch or a flat face.");
+  await click('[aria-label="Design tools"] [aria-label="Rib"]');
+  await text("Pick the sketch with the rib's lines.");
+  await click(".side.right button", "Cancel");
   same(git("status", "--porcelain"), "", "the repo is clean at the end");
   await click(".titlebar .dropdown button", "Z axis");
   await shot("project-menu");

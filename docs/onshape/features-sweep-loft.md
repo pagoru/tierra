@@ -1,6 +1,6 @@
 # Create: sweep, loft, thicken, enclose, rib
 
-**Tierra:** none.
+**Tierra:** all five, see [solids.md](../solids.md).
 
 ## Sweep
 

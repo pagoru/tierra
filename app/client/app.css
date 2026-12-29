@@ -316,3 +316,7 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .project-form .warn { color: var(--cutout); }
 .chip { min-width: 0; padding: 0 5px; border: 1px solid var(--edge); border-radius: 5px; color: var(--dim); font-size: 11px; }
 .project .row .chip.cut { max-width: 60%; }
+.slot { display: flex; flex-direction: column; gap: 3px; padding: 4px; border: 1px dashed var(--border); border-radius: var(--radius); }
+.slot.on { border: 1px solid var(--accent); }
+.slot > .name, .slot > .name[aria-pressed="true"] { border: 0; background: none; color: var(--dim); }
+.slot > p { padding: 0 4px 4px; }

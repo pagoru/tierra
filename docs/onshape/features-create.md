@@ -1,21 +1,21 @@
 # Create: extrude and revolve
 
-## Extrude (Shift+E) — Tierra: partial
+## Extrude (Shift+E) — Tierra: yes
 
 Input: sketch regions or planar faces (curves for surfaces). From an open sketch, all regions are preselected.
 
 | Option | Values | Tierra |
 | --- | --- | --- |
-| Type, result, merge scope | See [features-basics.md](features-basics.md) | Add, Cut |
-| End | Blind, up to next, up to face, up to part, up to vertex, through all | Blind |
-| End offset | Stop short of the target | No |
-| Direction | Flip, or along a picked axis | No |
-| Starting offset | Distance, or from a parallel entity | Height only |
-| Symmetric | Both sides (blind, through all) | No |
-| Second end | Own end type and depth | No |
-| Draft | Angle per direction, sketch plane neutral | No |
+| Type, result, merge scope | See [features-basics.md](features-basics.md) | Yes |
+| End | Blind, up to next, up to face, up to part, up to vertex, through all | Yes |
+| End offset | Stop short of the target | Yes |
+| Direction | Flip, or along a picked axis | Yes |
+| Starting offset | Distance, or from a parallel entity | Distance only |
+| Symmetric | Both sides (blind, through all) | Yes |
+| Second end | Own end type and depth | Depth or through all |
+| Draft | Angle per direction, sketch plane neutral | One angle |
 
-## Revolve (Shift+W) — Tierra: no
+## Revolve (Shift+W) — Tierra: yes
 
 Input: regions, faces or curves, plus an axis (line, edge, circular edge or mate connector).
 
