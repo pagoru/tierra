@@ -593,6 +593,12 @@ try {
     }
   });
   console.log("ok: a theme is applied and committed");
+  await click(".settings .see", "See on app");
+  await until("the settings to the side", () => js("return !!document.querySelector('.settings-backdrop.aside')"));
+  await shot("settings-aside");
+  await click(".settings .see", "Back to Settings");
+  await until("the settings back", () => js("return !document.querySelector('.settings-backdrop.aside')"));
+  console.log("ok: appearance can be seen on the app");
   await shot("settings-light");
   await type(await find(".settings .query input"), "radius");
   await until("only the radius", () => js("return document.querySelectorAll('.settings .option').length === 1"));
