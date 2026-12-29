@@ -326,3 +326,5 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .picks.on { border-color: var(--link); }
 .points { display: flex; flex-direction: column; gap: 4px; }
 .points textarea { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: inherit; font: inherit; resize: vertical; }
+.elsewhere { margin: 10px 4px 0; font-size: 13px; }
+.project.away { display: flex; border: 1px dashed var(--border); }

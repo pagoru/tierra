@@ -5,9 +5,10 @@ import { icons } from "../icons";
 import { definition, keys, pages, type Key } from "./schema";
 import { reload, update, useSettings, type State } from "./store";
 import { UnitSystem } from "./UnitSystem";
+import { SyncPanel, type SyncActions } from "../sync/SyncPanel";
 import { UpdatePanel } from "./UpdatePanel";
 
-export function Settings({ start, onClose }: { start?: string; onClose: () => void }) {
+export function Settings({ start, onClose, sync }: { start?: string; onClose: () => void; sync: SyncActions }) {
   const state = useSettings();
   const [page, setPage] = useState<string>(start ?? pages[0].id);
   const [query, setQuery] = useState("");
@@ -20,7 +21,9 @@ export function Settings({ start, onClose }: { start?: string; onClose: () => vo
       const text = `${label} ${description} ${key} ${pages.find((p) => p.id === id)!.label}`.toLowerCase();
       return key.startsWith(`${id}.`) && words.every((word) => text.includes(word));
     });
-  const shown = pages.filter(({ id }) => (searching ? found(id).length > 0 : id === page));
+  /** The Sync page is not a list of settings: these words find it. */
+  const matches = (id: string) => found(id).length > 0 || (id === "sync" && words.every((word) => "sync settings projects repository github computers".includes(word)));
+  const shown = pages.filter(({ id }) => (searching ? matches(id) : id === page));
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     void reload();
@@ -47,7 +50,7 @@ export function Settings({ start, onClose }: { start?: string; onClose: () => vo
           </label>
           <h4>Tierra</h4>
           {pages.map(({ id, label }) => (
-            <button key={id} className={!searching && id === page ? "on" : ""} disabled={searching && !found(id).length} onClick={() => (setQuery(""), setPage(id))}>
+            <button key={id} className={!searching && id === page ? "on" : ""} disabled={searching && !matches(id)} onClick={() => (setQuery(""), setPage(id))}>
               {label}
             </button>
           ))}
@@ -64,9 +67,12 @@ export function Settings({ start, onClose }: { start?: string; onClose: () => vo
               <h2>{label}</h2>
               {!searching && id === "update" && <UpdatePanel channel={state.used["update.channel"]} />}
               {!searching && id === "units" && <UnitSystem used={state.used} />}
-              <div className="group">
-                {found(id).map((key) => <Row key={key} name={key} state={state} />)}
-              </div>
+              {id === "sync" && <SyncPanel {...sync} />}
+              {found(id).length > 0 && (
+                <div className="group">
+                  {found(id).map((key) => <Row key={key} name={key} state={state} />)}
+                </div>
+              )}
             </section>
           ))}
         </div>

@@ -23,6 +23,8 @@ Open them with the gear, Ctrl+, or the search. Changes apply at once, and each c
 | `update.auto` | `true` |
 | `update.channel` | `stable`, `canary` |
 
+With [sync](sync.md) on, settings follow you to other computers. Those in `settings.local.json` count for this one only.
+
 Add one in `app/client/settings/schema.ts`: the dialog and both searches follow.
 
 Spools are saved next to it, in `spools.json`: see [filament.md](filament.md).

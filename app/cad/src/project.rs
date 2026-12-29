@@ -8,6 +8,7 @@ use crate::repo::{FILE, Position, Repo, Tag, Version};
 use crate::script::{self, Call, Event, Menus, Motion, Places, Sources, Views};
 use crate::solid::Solid;
 use crate::steps::{Area, Steps, Trail};
+use crate::sync::{Local, address_of};
 use crate::value::{Variables, eval};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
@@ -393,6 +394,32 @@ impl Home {
                 github::set_visibility(&self.gh, &name, *public)
             }
         }
+    }
+
+    /// The projects that have a repo, which are the ones that can be on other computers.
+    pub fn with_repos(&self) -> Result<Vec<Local>, String> {
+        let local = |card: Card| {
+            let origin = Repo::new(&self.dir(&card.id).ok()?).origin()?;
+            Some(Local { id: card.id, name: card.name, origin })
+        };
+        Ok(self.projects()?.into_iter().filter_map(local).collect())
+    }
+
+    /// The repo of a project, to fetch without holding the projects.
+    pub fn repo_of(&self, id: &str) -> Result<Repo, String> {
+        Ok(Repo::new(&self.dir(id)?))
+    }
+
+    /// A copy of a shared project.
+    pub fn clone_shared(&self, key: &str, name: &str) -> Result<String, String> {
+        fs::create_dir_all(&self.folder).map_err(|e| format!("{} could not be made: {e}", self.folder.display()))?;
+        let id = self.fresh(&slug(name))?;
+        let dir = self.folder.join(&id);
+        let done = Repo::new(&dir)
+            .clone_from(&address_of(key))
+            .and_then(|()| if dir.join(FILE).is_file() { Ok(()) } else { Err(format!("that repo has no {FILE}")) });
+        done.inspect_err(|_| drop(fs::remove_dir_all(&dir)))?;
+        Ok(id)
     }
 
     /// The person's repos on GitHub.

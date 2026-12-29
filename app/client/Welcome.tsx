@@ -3,6 +3,7 @@ import { api, type Card, type Details, type Place } from "./api";
 import { menuFor, type Item } from "./ContextMenu";
 import { ProjectDialog } from "./ProjectDialog";
 import { picture, shownOf } from "./scene";
+import { cloneShared, shortKey, useSync } from "./sync/store";
 import { Badge, when } from "./ui";
 
 /** Pictures by project and version, so that each is only drawn once. */
@@ -34,9 +35,41 @@ type Props = {
   onOpen: (id: string) => void;
   onCreate: (details: Details, place: Place) => Promise<unknown>;
   menu: (card: Card) => Item[];
+  onCloned: (id: string) => void;
+  onError: (why: string) => void;
 };
 
-export function Welcome({ top, projects, creating, onCreating, onOpen, onCreate, menu }: Props) {
+/** Shared projects that are not on this computer. */
+function Elsewhere({ onCloned, onError }: { onCloned: (id: string) => void; onError: (why: string) => void }) {
+  const sync = useSync();
+  const [busy, setBusy] = useState("");
+  const away = sync.enabled ? sync.projects.filter((p) => !p.here) : [];
+  if (!away.length) return null;
+  return (
+    <>
+      <h3 className="elsewhere dim">On your other computers</h3>
+      <div className="cards">
+        {away.map((p) => (
+          <div key={p.key} className="card project away">
+            <span className="row"><Badge name={p.name} /><strong className="cut grow">{p.name}</strong></span>
+            <span className="dim cut">{shortKey(p.key)}</span>
+            <button
+              disabled={!!busy}
+              onClick={() => {
+                setBusy(p.key);
+                cloneShared(p).then(onCloned, (e) => onError(String(e))).finally(() => setBusy(""));
+              }}
+            >
+              {busy === p.key ? "Cloning…" : "Clone here"}
+            </button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function Welcome({ top, projects, creating, onCreating, onOpen, onCreate, menu, onCloned, onError }: Props) {
   return (
     <div className="welcome">
       {top}
@@ -68,6 +101,7 @@ export function Welcome({ top, projects, creating, onCreating, onOpen, onCreate,
           </button>
         ))}
       </div>
+      <Elsewhere onCloned={onCloned} onError={onError} />
     </div>
   );
 }

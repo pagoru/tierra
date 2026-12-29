@@ -743,6 +743,20 @@ try {
   await shot("fabrication");
   console.log("ok: sheet metal and a frame");
 
+  // Settings > Sync, with a folder in place of the repository.
+  // Typed keys lose their capitals here, so the path has none.
+  const shared = `/tmp/tierra-e2e-shared-${process.pid}.git`;
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", shared]);
+  await click('button[aria-label="Settings"]');
+  await click(".settings nav button", "Sync");
+  await type(await find(".settings input[aria-label='Repository address']"), shared);
+  await click('.settings [aria-label="Sync settings and projects"]');
+  await until("the sync", () => js("return document.querySelector('.settings [role=status]')?.innerText.includes('Up to date')"));
+  const stored = execFileSync("git", ["-C", shared, "ls-tree", "--name-only", "main"]).toString();
+  same(stored.includes("projects.json"), true, "the project list is sent");
+  await shot("sync");
+  console.log("ok: settings sync");
+
   console.log("all passed");
 } catch (e) {
   console.error(e);
@@ -755,4 +769,5 @@ try {
   rmSync(home, { recursive: true, force: true });
   rmSync(settings, { recursive: true, force: true });
   rmSync(issues, { recursive: true, force: true });
+  rmSync(`/tmp/tierra-e2e-shared-${process.pid}.git`, { recursive: true, force: true });
 }
