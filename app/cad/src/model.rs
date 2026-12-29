@@ -1,8 +1,9 @@
 //! The recipe of a project (`tierra.json`), and how it becomes solids.
 
-use crate::body::Body;
 use crate::finish;
 use crate::make::{Enclose, Extras, Loft, Maker, Revolve, Rib, Sweep, Thicken, Uses};
+use crate::place::{Layout, Move, PlaneRef};
+use crate::reference::Reference;
 use crate::sketch::Sketch;
 use crate::solid::{Edges, FaceAt, Mesh, Solid};
 use crate::value::{Variables, eval};
@@ -11,9 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// 2 added extrudes of picked regions and faces, 3 picked edges and faces of fillets, chamfers and shells,
 /// 4 suppressed features, 5 curves and surfaces,
-/// 6 holes on sketch points, threads, blends, draft, direct editing and more shells.
-/// 7 revolve, sweep, loft, thicken, enclose, rib and the options of an extrude.
-pub const FORMAT: u32 = 7;
+/// 6 holes on sketch points, threads, blends, draft, direct editing and more shells,
+/// 7 patterns, mirrors, booleans, splits, transforms, copies, planes, mate connectors, derived and composite parts.
+/// 8 revolve, sweep, loft, thicken, enclose, rib and the options of an extrude.
+pub const FORMAT: u32 = 8;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,9 +37,57 @@ pub struct Document {
     /// Curves and surfaces.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bodies: Vec<crate::body::Body>,
+    /// Planes and mate connectors, each able to use the ones before it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<Reference>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub composites: Vec<Composite>,
     /// More of a part in the assembly. They follow the part's shape.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copies: Vec<Copied>,
+}
+
+/// Several parts handled as one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Composite {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    pub parts: Vec<String>,
+    /// Its parts are only reached through it.
+    #[serde(default)]
+    pub closed: bool,
+}
+
+/// A part of another project as it was when it was brought in, with all it was built from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Derived {
+    /// The project it came from, and the part in it.
+    pub project: String,
+    pub part: String,
+    pub parts: Vec<Part>,
+    #[serde(default)]
+    pub sketches: Vec<Sketch>,
+    #[serde(default)]
+    pub variables: Variables,
+}
+
+impl Derived {
+    pub fn of(document: &Document, project: &str, part: &str) -> Result<Self, String> {
+        let source = document.parts.iter().find(|p| p.id == part).ok_or("that part is no longer in its project")?;
+        source.finished(document)?;
+        let mut parts = needed(source, Scope::from(document)).0;
+        parts.insert(0, source.clone());
+        let features = || parts.iter().flat_map(|p| p.features.iter());
+        let sketches = document.sketches.iter().filter(|s| features().any(|f| f.uses(&s.id))).cloned().collect();
+        Ok(Self { project: project.into(), part: part.into(), parts, sketches, variables: document.variables.clone() })
+    }
+
+    fn solid(&self) -> Result<Solid, String> {
+        let part = self.parts.iter().find(|p| p.id == self.part).ok_or("the derived part is broken")?;
+        part.finished(Scope { variables: &self.variables, sketches: &self.sketches, parts: &self.parts, bodies: &[] })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -232,6 +282,38 @@ pub enum Feature {
         faces: Vec<FaceAt>,
         radius: String,
     },
+    /// Repeats the steps at `of` in this part, or the whole part when there are none.
+    Pattern {
+        #[serde(default)]
+        of: Vec<usize>,
+        layout: Layout,
+    },
+    Transform {
+        by: Move,
+    },
+    /// Another part as it is, moved. It follows that part.
+    Copy {
+        part: String,
+        #[serde(default)]
+        moves: Vec<Move>,
+    },
+    Boolean {
+        op: Combine,
+        tools: Vec<Body>,
+        /// Clearance around the tools of a subtraction.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        clearance: Option<String>,
+    },
+    /// Keeps one side of a plane: the one its normal points to, or with `back` the other.
+    Split {
+        plane: PlaneRef,
+        #[serde(default)]
+        back: bool,
+    },
+    /// A part of another project. It changes only when it is brought in again.
+    Derived {
+        source: Box<Derived>,
+    },
     /// The features that a script made. They are kept, so that the part builds the same without running it.
     Script {
         file: String,
@@ -244,6 +326,24 @@ pub enum Feature {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Combine {
+    Union,
+    Subtract,
+    Intersect,
+}
+
+/// A part that a boolean uses. One that was used up brings its own features along.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Body {
+    pub part: String,
+    pub at: [String; 3],
+    /// Empty: the part is still in the project.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<Feature>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -413,6 +513,8 @@ impl Feature {
     pub fn uses(&self, id: &str) -> bool {
         match self {
             Self::SketchExtrude { sketch, .. } | Self::Holes { sketch, .. } => sketch == id,
+            Self::Pattern { layout: Layout::Curve { sketch, .. }, .. } => sketch == id,
+            Self::Boolean { tools, .. } => tools.iter().any(|t| t.features.iter().any(|f| f.uses(id))),
             Self::Script { made, .. } | Self::Join { features: made, .. } => made.iter().any(|f| f.uses(id)),
             _ => self.taken().sketches.iter().any(|s| s == id),
         }
@@ -423,6 +525,15 @@ impl Feature {
         match self {
             Self::Script { made, .. } => made.iter().for_each(|f| f.needs(own, out)),
             Self::Join { part, features, .. } => features.iter().for_each(|f| f.needs(part, out)),
+            Self::Copy { part, .. } => out.push(part.clone()),
+            Self::Boolean { tools, .. } => {
+                for t in tools {
+                    match t.features.is_empty() {
+                        true => out.push(t.part.clone()),
+                        false => t.features.iter().for_each(|f| f.needs(&t.part, out)),
+                    }
+                }
+            }
             _ => out.extend(self.taken().parts.into_iter().filter(|p| p != own)),
         }
     }
@@ -468,6 +579,13 @@ impl Feature {
             Self::Enclose(_) => "Enclose",
             Self::Rib(_) => "Rib",
             Self::Join { .. } => "Merge",
+            Self::Pattern { layout: Layout::Mirror { .. }, .. } => "Mirror",
+            Self::Pattern { .. } => "Pattern",
+            Self::Transform { .. } => "Transform",
+            Self::Copy { .. } => "Copy",
+            Self::Boolean { .. } => "Boolean",
+            Self::Split { .. } => "Split",
+            Self::Derived { .. } => "Derived",
             Self::Hole { .. } => "Hole",
             Self::Fillet { .. } => "Fillet",
             Self::Chamfer { .. } => "Chamfer",
@@ -492,7 +610,7 @@ pub struct Scope<'a> {
     pub sketches: &'a [Sketch],
     pub parts: &'a [Part],
     /// Curves and surfaces.
-    pub bodies: &'a [Body],
+    pub bodies: &'a [crate::body::Body],
 }
 
 impl<'a> From<&'a Variables> for Scope<'a> {
@@ -526,7 +644,7 @@ pub struct Built {
     /// The sketches that the steps were built from.
     sketches: Vec<Sketch>,
     /// The surfaces that they were built from.
-    bodies: Vec<Body>,
+    bodies: Vec<crate::body::Body>,
     /// The other parts that they were built from, and where this part stood.
     needed: (Vec<Part>, [String; 3]),
     view: Option<(Part, View)>,
@@ -672,11 +790,13 @@ pub(crate) struct Owner {
     pub at: [String; 3],
     /// The parts that wait for it, so that two cannot wait for each other.
     waiting: Vec<String>,
+    /// Its features, which a pattern repeats.
+    features: Vec<Feature>,
 }
 
 impl Owner {
     fn of(part: &Part) -> Self {
-        Self { id: part.id.clone(), at: part.at.clone(), waiting: Vec::new() }
+        Self { id: part.id.clone(), at: part.at.clone(), waiting: Vec::new(), features: part.features.clone() }
     }
 }
 
@@ -705,7 +825,7 @@ pub(crate) fn other(id: &str, scope: Scope, own: &Owner) -> Result<(Solid, [f64;
 
 /// The shape that a feature makes from its picks, in the space of the part `own`. `before` is that part
 /// so far.
-fn tool(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -> Result<Solid, String> {
+fn shaped_by(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -> Result<Solid, String> {
     let maker = Maker { before, scope, own };
     match feature {
         Feature::ProfileExtrude { profiles, depth, reverse, through, extras, .. } => {
@@ -727,7 +847,7 @@ pub fn touched(document: &Document, feature: &Feature) -> Vec<String> {
     let op = feature.op();
     let touches = |part: &Part| -> Result<bool, String> {
         let solid = part.finished(scope)?;
-        let new = tool(Some(&solid), feature, scope, &Owner::of(part))?;
+        let new = shaped_by(Some(&solid), feature, scope, &Owner::of(part))?;
         if op == Some(Op::Add) { solid.touches(&new) } else { Ok(solid.common(&new).is_ok()) }
     };
     document.parts.iter().filter(|p| touches(p).unwrap_or(false)).map(|p| p.id.clone()).collect()
@@ -841,7 +961,7 @@ fn apply(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -
         return merge(before, new, *cut);
     }
     if let Some(op) = feature.op() {
-        let new = tool(before, feature, scope, own)?;
+        let new = shaped_by(before, feature, scope, own)?;
         return match before {
             Some(s) if op != Op::New && (!s.is_solid() || !new.is_solid()) => {
                 Err("a surface is a part of its own: make it New".into())
@@ -855,7 +975,7 @@ fn apply(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -
     }
     if let Feature::Join { part, at, features } = feature {
         let target = before.ok_or("there is nothing to merge into")?;
-        let inner = Owner { id: part.clone(), at: at.clone(), waiting: own.waiting.clone() };
+        let inner = Owner { id: part.clone(), at: at.clone(), waiting: own.waiting.clone(), features: features.clone() };
         let mut joined: Option<Solid> = None;
         for f in features {
             joined = Some(apply(joined.as_ref(), f, scope, &inner)?);
@@ -863,6 +983,25 @@ fn apply(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -
         let (from, to) = (point(at, v)?, point(&own.at, v)?);
         let joined = joined.ok_or("the merged part is empty")?.moved([0, 1, 2].map(|i| from[i] - to[i]))?;
         return target.join(&joined);
+    }
+    if let Feature::Derived { source } = feature {
+        let solid = source.solid()?;
+        return match before {
+            Some(s) => s.join(&solid),
+            None => Ok(solid),
+        };
+    }
+    if let Feature::Copy { part, moves } = feature {
+        let (mut solid, from) = other(part, scope, own)?;
+        let to = point(&own.at, v)?;
+        solid = solid.moved([0, 1, 2].map(|i| from[i] - to[i]))?;
+        for m in moves {
+            solid = solid.transformed(&m.matrix(v)?)?;
+        }
+        return match before {
+            Some(s) => s.join(&solid),
+            None => Ok(solid),
+        };
     }
     let s = before.ok_or("a part starts with an extrude")?;
     if !s.is_solid() {
@@ -879,7 +1018,16 @@ fn apply(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -
         | Feature::Enclose(_)
         | Feature::Rib(_)
         | Feature::Join { .. }
+        | Feature::Copy { .. }
+        | Feature::Derived { .. }
         | Feature::Script { .. } => unreachable!(),
+        Feature::Pattern { of, layout } => patterned(s, of, layout, scope, own),
+        Feature::Transform { by } => s.transformed(&by.matrix(v)?),
+        Feature::Boolean { op, tools, clearance } => combined(s, *op, tools, clearance.as_deref(), scope, own),
+        Feature::Split { plane, back } => {
+            let (normal, offset) = plane.plane()?;
+            s.half(normal, offset, !back)
+        }
         Feature::Hole { x, y, diameter } => {
             let b = s.bounds()?;
             let r = positive("diameter", diameter, v)? / 2.0;
@@ -960,6 +1108,87 @@ fn apply(before: Option<&Solid>, feature: &Feature, scope: Scope, own: &Owner) -
         Feature::ReplaceFace { faces, with, offset } => finish::replace(s, faces, with, eval(offset, v)?),
         Feature::ModifyFillet { faces, radius } => finish::refillet(s, faces, positive("radius", radius, v)?),
     }
+}
+
+/// What a step adds or takes away, and which of the two.
+fn tool(before: &Solid, feature: &Feature, scope: Scope, own: &Owner) -> Result<(Solid, bool), String> {
+    let v = scope.variables;
+    Ok(match feature {
+        Feature::Extrude { shapes, from, depth, cut } => {
+            (extrusion(shapes, eval(from, v)?, positive("depth", depth, v)?, v)?, *cut)
+        }
+        Feature::SketchExtrude { sketch, from, depth, cut } => {
+            let drawn = scope.sketches.iter().find(|s| s.id == *sketch).ok_or("its sketch is no longer in the project")?;
+            (drawn.extrude(eval(from, v)?, positive("depth", depth, v)?)?, *cut)
+        }
+        f if f.op().is_some_and(|op| op != Op::Intersect) => {
+            (shaped_by(Some(before), f, scope, own)?, f.op() == Some(Op::Remove))
+        }
+        Feature::Hole { x, y, diameter } => {
+            let b = before.bounds()?;
+            let r = positive("diameter", diameter, v)? / 2.0;
+            (Solid::circle(eval(x, v)?, eval(y, v)?, r, b[2] - 1.0, b[5] - b[2] + 2.0)?, true)
+        }
+        other => return Err(format!("a pattern cannot repeat a {}", other.label().to_lowercase())),
+    })
+}
+
+fn patterned(s: &Solid, of: &[usize], layout: &Layout, scope: Scope, own: &Owner) -> Result<Solid, String> {
+    let v = scope.variables;
+    let instances = layout.instances(scope.sketches, v)?;
+    let seeds = if of.is_empty() {
+        vec![(s.moved([0.0; 3])?, false)]
+    } else {
+        of.iter()
+            .map(|i| tool(s, own.features.get(*i).ok_or("a step that it repeats is gone")?, scope, own))
+            .collect::<Result<Vec<_>, String>>()?
+    };
+    let mut out = s.moved([0.0; 3])?;
+    for moves in &instances {
+        for (seed, cut) in &seeds {
+            let mut next = seed.moved([0.0; 3])?;
+            for m in moves {
+                next = next.transformed(&m.matrix(v)?)?;
+            }
+            out = if *cut { out.cut(&next)? } else { out.join(&next)? };
+        }
+    }
+    Ok(out)
+}
+
+fn combined(s: &Solid, op: Combine, tools: &[Body], clearance: Option<&str>, scope: Scope, own: &Owner) -> Result<Solid, String> {
+    let v = scope.variables;
+    let to = point(&own.at, v)?;
+    let mut out = s.moved([0.0; 3])?;
+    for body in tools {
+        let (solid, from) = if body.features.is_empty() {
+            other(&body.part, scope, own)?
+        } else {
+            let inner = Owner {
+                id: body.part.clone(),
+                at: body.at.clone(),
+                waiting: own.waiting.clone(),
+                features: body.features.clone(),
+            };
+            let mut built: Option<Solid> = None;
+            for f in &body.features {
+                built = Some(apply(built.as_ref(), f, scope, &inner)?);
+            }
+            (built.ok_or("a used part is empty")?, point(&body.at, v)?)
+        };
+        let mut solid = solid.moved([0, 1, 2].map(|i| from[i] - to[i]))?;
+        if let Some(text) = clearance
+            && op == Combine::Subtract
+        {
+            solid = solid.grown(positive("clearance", text, v)?)?;
+        }
+        out = match op {
+            Combine::Union => out.join(&solid)?,
+            Combine::Subtract => out.cut(&solid)?,
+            Combine::Intersect => out.common(&solid)?,
+        };
+    }
+    Ok(out)
 }
 
 impl Part {

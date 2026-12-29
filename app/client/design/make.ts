@@ -1,6 +1,6 @@
 /** The feature being set up with extrude, revolve, sweep, loft, thicken, enclose or rib: the choices,
  *  what was picked besides the profiles, and the feature they add up to. */
-import type { Axis, MadeBody, Document, FaceRef, Feature, Op, Path, Plane, PlaneRef, Point, Profile, Until } from "../api";
+import type { Axis, MadeBody, Document, FaceRef, Feature, Op, Path, Plane, EnclosePlane, Point, Profile, Until } from "../api";
 import { profiles, type Pick } from "./pick";
 
 export type Kind = "extrude" | "revolve" | "sweep" | "loft" | "thicken" | "enclose" | "rib";
@@ -207,7 +207,7 @@ export function featureOf(s: Setup, picks: Pick[], reverse: boolean): Feature | 
     case "thicken":
       return { kind: "thicken", faces: faces(picks), surfaces: s.parts, op, t1: s.thickness, t2: s.mid ? "0" : s.thickness2, mid: s.mid, reverse };
     case "enclose": {
-      const planes: PlaneRef[] = s.planes.map((p) => (p === "top" || p === "front" || p === "right" ? { kind: "world", plane: p as Plane } : { kind: "sketch", sketch: p }));
+      const planes: EnclosePlane[] = s.planes.map((p) => (p === "top" || p === "front" || p === "right" ? { kind: "world", plane: p as Plane } : { kind: "sketch", sketch: p }));
       return { kind: "enclose", planes, faces: faces(picks), parts: s.parts, op };
     }
     case "rib":

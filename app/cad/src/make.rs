@@ -484,6 +484,8 @@ impl Maker<'_> {
             sketches: self.scope.sketches.to_vec(),
             bodies: self.scope.bodies.to_vec(),
             copies: Vec::new(),
+            composites: Vec::new(),
+            references: Vec::new(),
         };
         let found = body::build(&document).into_iter().find(|b| b.0 == id).ok_or("that surface is no longer in the project")?;
         found.1.map_err(|_| "that surface cannot be used here: it is made from a part, or it has an error".into())

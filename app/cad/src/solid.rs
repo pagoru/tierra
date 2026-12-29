@@ -83,6 +83,9 @@ unsafe extern "C" {
     fn tc_defeature(s: Raw, faces: *const f64, n: usize) -> Raw;
     fn tc_refillet(s: Raw, at: *const f64, radius: f64) -> Raw;
     fn tc_move(s: Raw, x: f64, y: f64, z: f64) -> Raw;
+    fn tc_transform(s: Raw, m: *const f64) -> Raw;
+    fn tc_half(s: Raw, normal: *const f64, offset: f64, front: bool) -> Raw;
+    fn tc_grow(s: Raw, d: f64) -> Raw;
     fn tc_volume(s: Raw, exact: bool, out: *mut f64) -> bool;
     fn tc_bounds(s: Raw, out: *mut f64) -> bool;
     fn tc_mesh(s: Raw, linear: f64, angular: f64) -> Raw;
@@ -483,6 +486,21 @@ impl Solid {
 
     pub fn moved(&self, at: [f64; 3]) -> Result<Self, String> {
         made(unsafe { tc_move(self.0, at[0], at[1], at[2]) })
+    }
+
+    /// Turned, mirrored, scaled or shifted by three rows of a 4×4 matrix.
+    pub fn transformed(&self, matrix: &[f64; 12]) -> Result<Self, String> {
+        made(unsafe { tc_transform(self.0, matrix.as_ptr()) })
+    }
+
+    /// What is on one side of a plane: the side its normal points to, or the other.
+    pub fn half(&self, normal: [f64; 3], offset: f64, front: bool) -> Result<Self, String> {
+        made(unsafe { tc_half(self.0, normal.as_ptr(), offset, front) })
+    }
+
+    /// Larger by `d` on every side.
+    pub fn grown(&self, d: f64) -> Result<Self, String> {
+        made(unsafe { tc_grow(self.0, d) })
     }
 
     /// In mm³, from the exact shape.

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { KINDS, type Kind } from "./make";
 import { CURVES, SURFACES, TOOLS } from "./construct";
 import type { Tool } from "./Modify";
+import { SHAPE_NAMES, type ShapeTool } from "./Shapes";
 
 const glyph = (d: string) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -14,11 +15,6 @@ const EXTRUDE = "M3 11l5 2.5 5-2.5-5-2.5zM8 8V1.5M5.5 4L8 1.5 10.5 4";
 
 /** An icon, its issue and the tools under it. `null` is a line between groups. */
 const TODO: ([string, string, string[]] | null)[] = [
-  ["M2 6h3v4H2zM6.5 6h3v4h-3zM11 6h3v4h-3z", "0038", ["Linear pattern", "Circular pattern", "Curve pattern", "Mirror"]],
-  ["M6 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M10 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8", "0039", ["Boolean", "Split", "Transform", "Delete part"]],
-  null,
-  ["M2 11l4-7h8l-4 7z", "0040", ["Plane", "Mate connector"]],
-  ["M3 4l5 8M8 4L3 12M10 6h4M10 10h4", "0044", ["Variable", "Derived", "Composite part"]],
   ["M2 4h8l4 4v4M2 4v8h12", "0045", ["Sheet metal", "Frames"]],
 ];
 
@@ -58,9 +54,16 @@ const MODIFY: [Tool, string, string][][] = [
   ],
 ];
 
-type Props = { onSketch: () => void; onMake: (kind: Kind) => void; onModify: (tool: Tool) => void; onConstruct: (tool: string) => void; constructing?: string; placing: boolean; making?: Kind; modifying?: Tool };
+const SHAPES: [string, ShapeTool[]][] = [
+  ["M2 6h3v4H2zM6.5 6h3v4h-3zM11 6h3v4h-3z", ["linear", "circular", "curve", "mirror"]],
+  ["M6 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M10 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8", ["boolean", "split", "transform", "delete"]],
+  ["M2 11l4-7h8l-4 7z", ["plane", "mate"]],
+  ["M3 4l5 8M8 4L3 12M10 6h4M10 10h4", ["variable", "derived", "composite"]],
+];
 
-export function DesignTools({ onSketch, onMake, onModify, onConstruct, constructing, placing, making, modifying }: Props) {
+type Props = { onShape: (tool: ShapeTool) => void; shape?: ShapeTool; onSketch: () => void; onMake: (kind: Kind) => void; onModify: (tool: Tool) => void; onConstruct: (tool: string) => void; constructing?: string; placing: boolean; making?: Kind; modifying?: Tool };
+
+export function DesignTools({ onShape, shape, onSketch, onMake, onModify, onConstruct, constructing, placing, making, modifying }: Props) {
   const [open, setOpen] = useState<number>();
   const [note, setNote] = useState("");
   const todo = (name: string, issue: string) => {
@@ -97,6 +100,21 @@ export function DesignTools({ onSketch, onMake, onModify, onConstruct, construct
         );
       })}
       <span className="sep" />
+      {SHAPES.map(([icon, tools], i) => {
+        const at = 100 + i;
+        const current = shape && tools.includes(shape) ? shape : tools[0];
+        return (
+          <div key={at} className="tool" onMouseLeave={() => setOpen(undefined)}>
+            <button title={SHAPE_NAMES[current]} aria-label={SHAPE_NAMES[current]} aria-pressed={shape === current} onClick={() => onShape(current)}>{glyph(icon)}</button>
+            <button className="more" aria-label={`More ${SHAPE_NAMES[tools[0]]} tools`} aria-expanded={open === at} onClick={() => setOpen(open === at ? undefined : at)}>▾</button>
+            {open === at && (
+              <div className="menu" role="menu">
+                {tools.map((tool) => <button role="menuitem" key={tool} onClick={() => (setOpen(undefined), onShape(tool))}>{SHAPE_NAMES[tool]}</button>)}
+              </div>
+            )}
+          </div>
+        );
+      })}
       {MENUS.map(([label, icon, tools], i) => (
         <div key={label} className="tool" onMouseLeave={() => setOpen(undefined)}>
           <button title={label} aria-label={label} aria-expanded={open === -1 - i} aria-pressed={!!constructing && tools.includes(constructing)} onClick={() => setOpen(open === -1 - i ? undefined : -1 - i)}>{glyph(icon)} ▾</button>

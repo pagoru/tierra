@@ -320,6 +320,8 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .slot.on { border: 1px solid var(--accent); }
 .slot > .name, .slot > .name[aria-pressed="true"] { border: 0; background: none; color: var(--dim); }
 .slot > p { padding: 0 4px 4px; }
+.side fieldset.picks { border-radius: var(--radius); border: 1px dashed var(--border); }
+.side fieldset.picks.on { border-style: solid; border-color: var(--accent); }
 .picks { cursor: pointer; }
 .picks.on { border-color: var(--link); }
 .points { display: flex; flex-direction: column; gap: 4px; }
