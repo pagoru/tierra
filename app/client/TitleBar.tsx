@@ -121,7 +121,7 @@ export function TitleBar({ open, projects, tab, ...on }: Props) {
       <nav role="tablist">
         {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => on.onTab(t)}>{t}</button>)}
       </nav>
-      <Dropdown title="Scripts" label={<>Scripts{icons.down}</>}>{on.scripts}</Dropdown>
+      <Dropdown right title="Scripts" label={<>Scripts{icons.down}</>}>{on.scripts}</Dropdown>
       <PrinterChip onOpen={on.onPrinter} />
       <Tools onFilament={on.onFilament} onSearch={on.onSearch} onSettings={on.onSettings} onIssues={on.onIssues} />
       <WindowControls />
