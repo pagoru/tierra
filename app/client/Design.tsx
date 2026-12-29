@@ -1,7 +1,8 @@
 /** Parts, their features, and everything that can be changed about them. */
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Act } from "./App";
-import { api, type Command, type Document, type Edges, type Extrude as Shaped, type Feature, type Part, type Preview, type ProfileExtrude, type Sketch as Drawing, type Snapshot, type View } from "./api";
+import { api, type Command, type Document, type Edges, type Extrude as Shaped, type FaceRef, type Feature, type Part, type Preview, type ProfileExtrude, type Sketch as Drawing, type Snapshot, type View } from "./api";
+import { askText, menuFor, openMenu, type Item } from "./ContextMenu";
 import { DepthArrow } from "./design/DepthArrow";
 import { DesignTools } from "./design/DesignTools";
 import { featureOf, ModifyPanel, TOOLS, type Modify, type Tool } from "./design/Modify";
@@ -9,14 +10,15 @@ import { Extrude, type Setup } from "./design/Extrude";
 import { anchor, holds, profiles, regionsOf, sketchSpace, underOf, type Pick } from "./design/pick";
 import { icons } from "./icons";
 import { ViewsContext } from "./Overlay";
-import { PartMenu, useScripts, type At, type Start } from "./Scripts";
-import { shownOf, type EdgeAt, type Hit, type Picking } from "./scene";
+import { partItems, useScripts, type Start } from "./Scripts";
+import { shownOf, type EdgeAt, type Hit, type Picking, type Viewport } from "./scene";
 import { setting } from "./settings/store";
 import { Sketch } from "./Sketch";
 import { faceSpace, inSpace, wires } from "./sketch/model";
 import { blank, Sketcher } from "./sketch/Sketcher";
 import { Choice, Diameter, Field, Length } from "./ui";
 import { useUnits, type units } from "./units";
+import type { Side } from "./view/camera";
 import { View3D } from "./View3D";
 
 const COLORS = ["#e8a21c", "#6fa8d6", "#a5c261", "#b58ac9", "#e5786f", "#c9ccd1"];
@@ -24,6 +26,10 @@ const EDGES: [Edges, string][] = [["vertical", "Vertical"], ["top", "Top"], ["bo
 
 type Plain = Extract<Feature, { kind: "hole" | "fillet" | "chamfer" | "shell" }>;
 const plain = (f: Feature): f is Plain => f.kind in TOOLS;
+
+const SIDES: [Side, string][] = [["isometric", "Isometric"], ["top", "Top"], ["bottom", "Bottom"], ["front", "Front"], ["back", "Back"], ["left", "Left"], ["right", "Right"]];
+const PALETTE: [string, string][] = [["#e8a21c", "Amber"], ["#6fa8d6", "Blue"], ["#a5c261", "Green"], ["#b58ac9", "Purple"], ["#e5786f", "Red"], ["#c9ccd1", "Gray"]];
+const PLANES = { top: [0, 0, 1], front: [0, -1, 0], right: [1, 0, 0] } as const;
 
 function title(f: Feature) {
   if (f.kind === "extrude" || f.kind === "sketchExtrude") return f.cut ? "Cut" : "Extrude";
@@ -54,9 +60,17 @@ function summary(f: Feature, u: ReturnType<typeof units>) {
 /** The shapes of an older extrude feature, open to change. */
 type Shapes = { part: Part; index: number };
 
-type Props = { open: Snapshot; act: Act; goto?: { part: string }; onSketching: (on: boolean) => void; start: Start; onError: (why: string) => void };
+type Props = {
+  open: Snapshot;
+  act: Act;
+  goto?: { part: string };
+  onSketching: (on: boolean) => void;
+  start: Start;
+  onNote: (text: string) => void;
+  onError: (why: string) => void;
+};
 
-export function Design({ open, act, goto, onSketching, start: run, onError }: Props) {
+export function Design({ open, act, goto, onSketching, start: run, onNote, onError }: Props) {
   const { document } = open;
   const u = useUnits();
   const [picked, setPicked] = useState<string>();
@@ -81,8 +95,12 @@ export function Design({ open, act, goto, onSketching, start: run, onError }: Pr
   const [original, setOriginal] = useState<[Document, View[]]>();
   const sketches = document.sketches ?? [];
   const sketch = sketches.find((k) => k.id === chosen);
-  const [menu, setMenu] = useState<At>();
-  const closeMenu = useCallback(() => setMenu(undefined), []);
+  /** The 3D view, for the menu items that turn the camera. */
+  const viewport = useRef<Viewport>(undefined);
+  /** A feature that a menu asked to open. */
+  const [toOpen, setToOpen] = useState<{ part: string; index: number }>();
+  const [materials, setMaterials] = useState<[string, number][]>([]);
+  useEffect(() => void api.materials().then(setMaterials), []);
   const shown = useMemo(() => shownOf(document, open.parts, hidden, picked), [document, open.parts, hidden, picked]);
   const part = document.parts.find((p) => p.id === picked);
   const visible = useMemo(() => (document.sketches ?? []).filter((k) => !hidden.has(k.id) || k.id === chosen), [document.sketches, hidden, chosen]);
@@ -157,10 +175,12 @@ export function Design({ open, act, goto, onSketching, start: run, onError }: Pr
     setPicked(modify!.part);
     stop();
   };
-  /** Takes what is already picked, or the selected part. */
-  const startModify = (tool: Tool) => {
-    const faces = picks.flatMap((p) => (p.kind === "face" ? [p.ref] : []));
-    const of = modify?.part ?? edges[0]?.part ?? faces[0]?.part ?? picked ?? (document.parts.length === 1 ? document.parts[0].id : undefined);
+  /** Takes what is already picked, or the selected part. A menu gives its own picks. */
+  const startModify = (tool: Tool, given?: { edges?: EdgeAt[]; faces?: FaceRef[] }) => {
+    const faces = given ? (given.faces ?? []) : picks.flatMap((p) => (p.kind === "face" ? [p.ref] : []));
+    const held = given ? (given.edges ?? []) : edges;
+    const current = given ? undefined : modify;
+    const of = current?.part ?? held[0]?.part ?? faces[0]?.part ?? picked ?? (document.parts.length === 1 ? document.parts[0].id : undefined);
     const top = faces.find((f) => f.part === of && f.normal[2] > 0.999);
     setPlacing(false);
     setSetup(undefined);
@@ -168,8 +188,8 @@ export function Design({ open, act, goto, onSketching, start: run, onError }: Pr
     setModify({
       tool,
       part: of,
-      points: modify ? modify.points : edges.filter((e) => e.part === of).map((e) => e.at),
-      faces: modify ? modify.faces : faces.filter((f) => f.part === of).map(({ normal, offset, at }) => ({ normal, offset, at })),
+      points: current ? current.points : held.filter((e) => e.part === of).map((e) => e.at),
+      faces: current ? current.faces : faces.filter((f) => f.part === of).map(({ normal, offset, at }) => ({ normal, offset, at })),
       group: "picked",
       size: TOOLS[tool].size,
       x: tool === "hole" && top ? String(Math.round(top.at[0] * 100) / 100) : "0",
@@ -292,6 +312,137 @@ export function Design({ open, act, goto, onSketching, start: run, onError }: Pr
     }
   };
 
+  const flip = (id: string) =>
+    setHidden((all) => {
+      const next = new Set(all);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const pickPart = (id: string | undefined) => (setPicked(id), setChosen(undefined));
+  /** Hides or shows all of `ids` but `keep`. */
+  const only = (ids: string[], keep?: string) =>
+    setHidden((all) => new Set([...[...all].filter((id) => !ids.includes(id)), ...(keep ? ids.filter((id) => id !== keep) : [])]));
+  const rename = (title: string, old: string, run: (name: string) => Command) =>
+    void askText(title, old).then((name) => name !== undefined && name !== old && void act(run(name)));
+
+  const sketchItems = (k: Drawing): Item[] => [
+    { heading: k.name },
+    { label: "Edit sketch", run: () => edit(k) },
+    { label: "Extrude", key: "Shift+E", run: () => (stop(), setChosen(k.id), setPicked(undefined), setPicks([{ kind: "sketch", sketch: k.id }]), setPlacing(false), setSetup({ op: "new", all: false, depth: "10", through: false })) },
+    { label: "Rename…", run: () => rename("Sketch name", k.name, (name) => ({ do: "setSketch", sketch: { ...k, name } })) },
+    { label: "View normal to", run: () => viewport.current?.normalTo(sketchSpace(k, open.parts).n) },
+    "-",
+    { label: hidden.has(k.id) ? "Show" : "Hide", run: () => flip(k.id) },
+    { label: "Hide other sketches", run: () => only(sketches.map((s) => s.id), k.id) },
+    { label: "Show all sketches", run: () => only(sketches.map((s) => s.id)) },
+    "-",
+    { label: "Delete", danger: true, run: () => void act({ do: "removeSketch", sketch: k.id }) },
+  ];
+
+  const ownItems = (of: Part): Item[] => {
+    const ids = document.parts.map((p) => p.id);
+    const failed = !!open.parts.find((v) => v.id === of.id)?.failure;
+    const save = (format: "step" | "stl") => () => void api.export(open.id, of.id, format).then((path) => onNote(`Saved to ${path}`), (e) => onError(String(e)));
+    return [
+      { label: "Rename…", run: () => rename("Part name", of.name, (name) => ({ do: "renamePart", part: of.id, name })) },
+      { label: "Material", sub: materials.map(([m]) => ({ label: m, checked: m === of.material, run: () => void act({ do: "setMaterial", part: of.id, material: m }) })) },
+      { label: "Color", sub: PALETTE.map(([color, name]) => ({ label: name, checked: color === of.color, run: () => void act({ do: "setColor", part: of.id, color }) })) },
+      { label: "Export", disabled: failed, sub: [{ label: "STL", run: save("stl") }, { label: "STEP", run: save("step") }] },
+      { label: "Zoom to", disabled: hidden.has(of.id), run: () => viewport.current?.zoomTo(of.id) },
+      "-",
+      { label: hidden.has(of.id) ? "Show" : "Hide", run: () => flip(of.id) },
+      { label: "Hide other parts", run: () => only(ids, of.id) },
+      { label: "Show all parts", run: () => only(ids) },
+    ];
+  };
+  /** The scripts are read first, so that the menu does not grow once it is up. */
+  const partMenu = (of: Part, at: { x: number; y: number }, above: Item[] = []) => {
+    pickPart(of.id);
+    void partItems(open.id, of.id, run)
+      .catch((e) => (onError(String(e)), []))
+      .then((scripted) => {
+        const rest: Item[] = [...ownItems(of), ...(scripted.length ? (["-", ...scripted] as Item[]) : []), "-", { label: "Delete part", danger: true, run: () => void act({ do: "removePart", part: of.id }) }];
+        openMenu(at, above.length ? [...above, "-", { label: of.name, sub: rest }] : [{ heading: of.name }, ...rest]);
+      });
+  };
+
+  const featureItems = (of: Part, i: number): Item[] => {
+    const f = of.features[i];
+    const off = !!of.suppressed?.includes(i);
+    const name = of.names?.[i] ?? title(f);
+    const drawn = sketches.filter((k) => (f.kind === "sketchExtrude" && f.sketch === k.id) || (f.kind === "profileExtrude" && f.profiles.some((p) => p.kind === "sketch" && p.sketch === k.id)));
+    return [
+      { heading: `${name} of ${of.name}` },
+      { label: "Edit…", run: () => setToOpen({ part: of.id, index: i }) },
+      ...drawn.map((k): Item => ({ label: `Edit ${k.name}`, run: () => setDrawing(k) })),
+      { label: "Rename…", run: () => rename("Feature name", name, (next) => ({ do: "renameFeature", part: of.id, index: i, name: next })) },
+      { label: off ? "Unsuppress" : "Suppress", disabled: i === 0, run: () => void act({ do: "suppress", part: of.id, index: i, on: !off }) },
+      { label: "Roll back to here", run: () => void act({ do: "rollTo", part: of.id, index: i }) },
+      "-",
+      { label: "Delete", danger: true, disabled: i === 0, run: () => void act({ do: "removeFeature", part: of.id, index: i }) },
+    ];
+  };
+
+  const variableItems = (name: string, value: string): Item[] => [
+    { heading: name },
+    { label: "Rename…", run: () => rename("Variable name", name, (to) => ({ do: "renameVariable", name, to })) },
+    { label: "Copy name", run: () => void api.copyText(name) },
+    { label: "Copy value", run: () => void api.copyText(value) },
+    "-",
+    { label: "Delete", danger: true, run: () => void act({ do: "removeVariable", name }) },
+  ];
+
+  const onMenu = (hit: Hit | undefined, at: { x: number; y: number }, view: Viewport) => {
+    if (setup || modify) return;
+    const onPlane = (plane: Drawing["plane"]): Item[] => [
+      { label: "New sketch on plane", run: () => draw(blank(plane)) },
+      { label: "View normal to", run: () => view.normalTo([...PLANES[plane]]) },
+    ];
+    if (hit?.kind === "plane") return openMenu(at, [{ heading: `${hit.plane[0].toUpperCase() + hit.plane.slice(1)} plane` }, ...onPlane(hit.plane)]);
+    if (placing) return;
+    if (hit?.kind === "region") {
+      const found = regions.find((r) => r.key === hit.key)!;
+      const k = sketches.find((s) => s.id === found.sketch)!;
+      setChosen(k.id);
+      setPicked(undefined);
+      const extrudeIt = () => (setPicks([{ kind: "region", sketch: k.id, at: found.hint }]), setSetup({ op: "new", all: false, depth: "10", through: false }));
+      return openMenu(at, [{ heading: `Region of ${k.name}` }, { label: "Extrude region", run: extrudeIt }, "-", { label: k.name, sub: sketchItems(k).slice(1) }]);
+    }
+    if (hit?.kind === "face") {
+      const { part: id, normal, offset } = hit.ref;
+      const of = document.parts.find((p) => p.id === id);
+      if (!of) return;
+      return partMenu(of, at, [
+        { heading: `Face of ${of.name}` },
+        { label: "New sketch on face", run: () => draw({ ...blank("top"), on: { part: id, normal, ...faceSpace(normal, offset) } }) },
+        { label: "Extrude face", run: () => (setPicks([{ kind: "face", ref: hit.ref }]), setSetup({ op: "new", all: false, depth: "10", through: false })) },
+        { label: "View normal to", run: () => view.normalTo(normal) },
+        "-",
+        ...(["fillet", "chamfer", "shell", "hole"] as const).map((tool): Item => ({ label: TOOLS[tool].name, run: () => startModify(tool, { faces: [hit.ref] }) })),
+      ]);
+    }
+    if (hit?.kind === "edge") {
+      const of = document.parts.find((p) => p.id === hit.part);
+      if (!of) return;
+      return partMenu(of, at, [
+        { heading: `Edge of ${of.name}` },
+        ...(["fillet", "chamfer"] as const).map((tool): Item => ({ label: TOOLS[tool].name, run: () => startModify(tool, { edges: [{ part: hit.part, at: hit.at }] }) })),
+      ]);
+    }
+    if (hit?.kind === "part") {
+      const of = document.parts.find((p) => p.id === hit.part);
+      return of && partMenu(of, at);
+    }
+    openMenu(at, [
+      { label: "New sketch", key: "Shift+S", run: startSketch },
+      { label: "Extrude", key: "Shift+E", run: startExtrude },
+      "-",
+      { label: "Zoom to fit", key: "F", run: () => view.fit() },
+      { label: "View", sub: SIDES.map(([side, label], i) => ({ label, key: i ? undefined : "Shift+7", run: () => view.look(side) })) },
+      { label: "Show all", disabled: !hidden.size, run: () => setHidden(new Set()) },
+    ]);
+  };
+
   const picking: Picking = {
     planes: placing,
     regions: placing
@@ -358,13 +509,6 @@ export function Design({ open, act, goto, onSketching, start: run, onError }: Pr
     );
   }
 
-  const pickPart = (id: string | undefined) => (setPicked(id), setChosen(undefined));
-  const flip = (id: string) =>
-    setHidden((all) => {
-      const next = new Set(all);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
   const eye = (id: string, name: string) => (
     <button title={hidden.has(id) ? "Show" : "Hide"} aria-label={`${hidden.has(id) ? "Show" : "Hide"} ${name}`} onClick={() => flip(id)}>
       {hidden.has(id) ? icons.eyeOff : icons.eye}
@@ -388,7 +532,7 @@ export function Design({ open, act, goto, onSketching, start: run, onError }: Pr
       <aside className="side card">
         <h2>Sketches</h2>
         {sketches.map((k) => (
-          <div key={k.id} className={k.id === chosen ? "item on" : "item"}>
+          <div key={k.id} className={k.id === chosen ? "item on" : "item"} onContextMenu={menuFor(() => (stop(), setChosen(k.id), setPicked(undefined), setPlacing(false), sketchItems(k)))}>
             <button className="grow" onClick={(e) => (e.detail === 2 ? edit(k) : (stop(), setChosen(k.id), setPicked(undefined), setPlacing(false)))}><span className="cut">{k.name}</span></button>
             {eye(k.id, k.name)}
           </div>
@@ -403,8 +547,7 @@ export function Design({ open, act, goto, onSketching, start: run, onError }: Pr
               className={p.id === picked ? "item on" : "item"}
               onContextMenu={(e) => {
                 e.preventDefault();
-                pickPart(p.id);
-                setMenu({ x: e.clientX, y: e.clientY, part: p.id });
+                partMenu(p, { x: e.clientX, y: e.clientY });
               }}
             >
               <button className="grow" title={failed?.why} onClick={() => (pickPart(p.id), setPlacing(false))}>
@@ -417,10 +560,11 @@ export function Design({ open, act, goto, onSketching, start: run, onError }: Pr
           );
         })}
         {!count && <p className="dim">Extrude a sketch to get a part.</p>}
-        <VariableList variables={document.variables} act={act} />
+        <VariableList variables={document.variables} act={act} items={variableItems} />
       </aside>
-      {menu && <PartMenu key={`${menu.part} ${menu.x} ${menu.y}`} id={open.id} at={menu} start={run} close={closeMenu} onError={onError} />}
       <View3D
+        onMenu={onMenu}
+        control={viewport}
         shown={previewed ?? shown}
         sketches={lines}
         onPick={pickPart}
@@ -482,7 +626,7 @@ export function Design({ open, act, goto, onSketching, start: run, onError }: Pr
         ) : sketch ? (
           <SketchPanel key={sketch.id} sketch={sketch} act={act} onEdit={() => edit(sketch)} onExtrude={startExtrude} picked={picks.map(name)} />
         ) : part && view ? (
-          <Inspector key={part.id} part={part} view={view} act={act} sketches={sketches} onShapes={(index) => setShapes({ part, index })} onDraw={setDrawing} />
+          <Inspector key={part.id} part={part} view={view} act={act} sketches={sketches} menu={featureItems} wanted={toOpen?.part === part.id ? toOpen.index : undefined} onOpened={() => setToOpen(undefined)} onShapes={(index) => setShapes({ part, index })} onDraw={setDrawing} />
         ) : (
           <ProjectForm open={open} act={act} />
         )}
@@ -492,14 +636,14 @@ export function Design({ open, act, goto, onSketching, start: run, onError }: Pr
   );
 }
 
-function VariableList({ variables, act }: { variables: Record<string, string>; act: Act }) {
+function VariableList({ variables, act, items }: { variables: Record<string, string>; act: Act; items: (name: string, value: string) => Item[] }) {
   const [name, setName] = useState("");
   const [value, setValue] = useState("");
   return (
     <>
       <h2 className="next">Variables</h2>
       {Object.entries(variables).map(([n, v]) => (
-        <div className="row" key={n}>
+        <div className="row" key={n} onContextMenu={menuFor(() => items(n, v))}>
           <div className="grow"><Length label={n} value={v} onCommit={(value) => void act({ do: "setVariable", name: n, value })} /></div>
           <button title={`Delete ${n}`} aria-label={`Delete ${n}`} onClick={() => void act({ do: "removeVariable", name: n })}>{icons.close}</button>
         </div>
@@ -555,9 +699,19 @@ function SketchPanel({ sketch, act, onEdit, onExtrude, picked }: PanelProps) {
   );
 }
 
-type InspectorProps = { part: Part; view: View; act: Act; sketches: Drawing[]; onShapes: (index: number) => void; onDraw: (sketch: Drawing) => void };
+type InspectorProps = {
+  part: Part;
+  view: View;
+  act: Act;
+  sketches: Drawing[];
+  onShapes: (index: number) => void;
+  onDraw: (sketch: Drawing) => void;
+  menu: (part: Part, index: number) => Item[];
+  wanted?: number;
+  onOpened: () => void;
+};
 
-function Inspector({ part, view, act, sketches, onShapes, onDraw }: InspectorProps) {
+function Inspector({ part, view, act, sketches, onShapes, onDraw, menu, wanted, onOpened }: InspectorProps) {
   const u = useUnits();
   const [step, setStep] = useState<number>();
   const scripted = useContext(ViewsContext);
@@ -573,6 +727,17 @@ function Inspector({ part, view, act, sketches, onShapes, onDraw }: InspectorPro
     const params = found.params.map((p) => ({ ...p, start: values[p.name] ?? p.start }));
     scripted.ask({ action: { kind: "action", name: found.name, where: "part", params, enabled: true, path: [] }, run });
   };
+  const openFeature = (i: number) => {
+    const f = part.features[i];
+    if (f.kind === "extrude") onShapes(i);
+    else if (f.kind === "script") askScript(f.file, i, f.values);
+    else setStep(i);
+  };
+  useEffect(() => {
+    if (wanted === undefined) return;
+    openFeature(wanted);
+    onOpened();
+  });
   return (
     <>
       <Field wide label="Name" value={part.name} onCommit={(name) => void act({ do: "renamePart", part: id, name })} />
@@ -589,13 +754,13 @@ function Inspector({ part, view, act, sketches, onShapes, onDraw }: InspectorPro
         const failed = view.failure?.feature === i ? view.failure.why : undefined;
         const after = view.failure?.feature != null && i > view.failure.feature;
         return (
-          <div key={i}>
+          <div key={i} onContextMenu={menuFor(() => menu(part, i))}>
             <div className={step === i ? "item on" : "item"}>
-              <button className={after ? "grow off" : "grow"} onClick={() => (f.kind === "extrude" ? onShapes(i) : f.kind === "script" ? askScript(f.file, i, f.values) : setStep(step === i ? undefined : i))}>
-                <span className="grow">{title(f)}</span>
-                <span className={failed ? "bad" : "dim"}>{failed ? "Error" : after ? "Not built" : summary(f, u)}</span>
+              <button className={after || part.suppressed?.includes(i) ? "grow off" : "grow"} onClick={() => (step === i ? setStep(undefined) : openFeature(i))}>
+                <span className="grow">{part.names?.[i] ?? title(f)}</span>
+                <span className={failed ? "bad" : "dim"}>{failed ? "Error" : part.suppressed?.includes(i) ? "Suppressed" : after ? "Not built" : summary(f, u)}</span>
               </button>
-              {i > 0 && <button title="Delete" aria-label={`Delete ${title(f)}`} onClick={() => (setStep(undefined), void act({ do: "removeFeature", part: id, index: i }))}>{icons.close}</button>}
+              {i > 0 && <button title="Delete" aria-label={`Delete ${part.names?.[i] ?? title(f)}`} onClick={() => (setStep(undefined), void act({ do: "removeFeature", part: id, index: i }))}>{icons.close}</button>}
             </div>
             {failed && <p className="bad">{failed}</p>}
             {step === i && plain(f) && <FeatureForm feature={f} onChange={(feature) => void act({ do: "setFeature", part: id, index: i, feature })} />}

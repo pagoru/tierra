@@ -442,6 +442,36 @@ try {
   await until("a typed unit", () => project().parts.some((p) => p.at[0] === "20"));
   console.log("ok: lengths are typed in the chosen unit and saved in mm");
   await shot("units-inches");
+  // The app's menus: a real right click, a question, and the change it makes. Last, because
+  // WebKit's driver loses the release of the right button and holds it down from then on.
+  await click("[role=tab]", "Design");
+  const rightClick = async (css, t) => {
+    const element = await find(css, t);
+    await on("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [
+      { type: "pointerMove", duration: 0, origin: { [KEY]: element[KEY] }, x: 0, y: 0 },
+      { type: "pointerDown", button: 2 },
+      { type: "pointerUp", button: 2 },
+    ] }] });
+  };
+  await rightClick(".side .item", "Spacer 1");
+  await click(".menu.context button", "Rename");
+  await type(await find(".dialog input"), "washer\uE007");
+  await text("Rename Spacer 1 to washer");
+  same(project().parts.some((p) => p.name === "washer"), true, "a part is renamed from its menu");
+  await press("Roll back");
+  await text("Roll back: Rename Spacer 1");
+  const free = await js("const b = document.querySelector('.view .canvas').getBoundingClientRect(); return [b.x + b.width / 2, b.y + 90].map(Math.round)");
+  await on("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [
+    { type: "pointerMove", duration: 0, x: free[0], y: free[1] },
+    { type: "pointerDown", button: 2 },
+    { type: "pointerUp", button: 2 },
+  ] }] });
+  await find(".menu.context button", "Zoom to fit");
+  await shot("view-menu");
+  await keys("\uE00C");
+  await until("the menu to close", () => js("return !document.querySelector('.menu.context')"));
+  console.log("ok: the 3D view has a menu");
+
   console.log("all passed");
 } catch (e) {
   console.error(e);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Area, type Card, type Command, type ScriptAction, type Snapshot } from "./api";
 import { Assembly } from "./Assembly";
 import { Code } from "./Code";
+import { askText, askYes, ContextMenu, type Item as MenuItem } from "./ContextMenu";
 import { Design } from "./Design";
 import { VersionTree, type Tree } from "./VersionTree";
 import { Issues } from "./Issues";
@@ -181,6 +182,40 @@ export function App() {
 
   useDoubleShift(() => !preferences && setSearching(true));
 
+  /** Renaming a project that is not open goes through it all the same: one commit in its repo. */
+  const describe = (card: Card, field: "name" | "description") =>
+    void askText(field === "name" ? "Project name" : "Description", card[field]).then((value) => {
+      if (value === undefined || value === card[field] || !card.position) return;
+      const command: Command = { do: "describe", name: card.name, description: card.description, [field]: value };
+      const hash = card.position.hash;
+      const done = latest.current?.id === card.id ? act(command) : api.run(card.id, hash, command).then(() => true, (e) => (setError(String(e)), false));
+      void done.then(reload);
+    });
+  const projectMenu = (card: Card): MenuItem[] => {
+    const broken = !!card.failure;
+    const here = open?.id === card.id;
+    const failed = (e: unknown) => setError(String(e));
+    return [
+      { heading: card.name },
+      ...(here ? [] : [{ label: "Open", disabled: broken, run: () => enter(card.id) }]),
+      { label: "Rename…", disabled: broken, run: () => describe(card, "name") },
+      { label: "Edit description…", disabled: broken, run: () => describe(card, "description") },
+      "-",
+      { label: "Duplicate", disabled: broken, run: () => void api.duplicate(card.id).then(() => (setNote(`Duplicated ${card.name}`), reload()), failed) },
+      { label: "Open folder", run: () => void api.openFolder(card.id).catch(failed) },
+      { label: "Copy folder path", run: () => void api.copyText(card.path) },
+      "-",
+      {
+        label: "Delete…",
+        danger: true,
+        run: () =>
+          void askYes(`Move “${card.name}” to the trash?`, "Move to trash").then(
+            (yes) => yes && void api.delete(card.id).then(() => (here ? home(false) : reload()), failed),
+          ),
+      },
+    ];
+  };
+
   /** All that the search finds, made when it opens. */
   const items = (): Item[] => [
     ...projects.map((p) => ({ kind: "Projects", name: p.name, detail: p.description, run: () => enter(p.id) })),
@@ -218,6 +253,7 @@ export function App() {
             onHome={() => home(false)}
             onNew={() => home(true)}
             onProject={enter}
+            projectMenu={projectMenu}
             onBranch={(name) => void step((now) => api.switch(now!.id, name))}
             onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
             onSettings={() => setPreferences("appearance")}
@@ -248,6 +284,8 @@ export function App() {
               onRoll={roll}
               onChange={openChange}
               onTag={(name) => step((now) => api.tag(now!.id, now!.position.hash, name))}
+              onTagAt={(hash, name) => void step((now) => api.tagAt(now!.id, hash, name))}
+              onBranchAt={(hash, name) => void step((now) => api.branchAt(now!.id, hash, name))}
               onBranchFrom={(tag) => void step((now) => api.branchFrom(now!.id, tag))}
               tree={!!tree}
               onTree={(at) => (tree && !at ? setTree(undefined) : showTree(at))}
@@ -277,7 +315,7 @@ export function App() {
                     />
                   ) : (
                     <>
-                      {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onError={setError} />}
+                      {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onNote={setNote} onError={setError} />}
                     {tab === "Code" && (
                       <Code open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
                     )}
@@ -296,6 +334,7 @@ export function App() {
             <div className="withIssues">
             <main>
               <Welcome
+                menu={projectMenu}
                 projects={projects}
                 creating={creating}
                 onCreating={setCreating}
@@ -307,6 +346,7 @@ export function App() {
           </div>
         </>
       )}
+      <ContextMenu />
       {preferences && <Settings start={preferences} onClose={() => setPreferences(undefined)} />}
       {searching && <Search items={items()} onClose={() => setSearching(false)} />}
       {asking && (

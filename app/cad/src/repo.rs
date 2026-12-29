@@ -158,6 +158,13 @@ impl Repo {
 
     /// Names the open version.
     pub fn tag(&self, name: &str) -> Result<(), String> {
+        self.tag_at(name, "HEAD")
+    }
+
+    pub fn tag_at(&self, name: &str, hash: &str) -> Result<(), String> {
+        if hash != "HEAD" {
+            plain(hash)?;
+        }
         let name = name.trim();
         if name.starts_with('-') || self.git(&["check-ref-format", &format!("refs/tags/{name}")]).is_err() {
             return Err(format!("“{name}” cannot be a version name: use letters, numbers, dots and -"));
@@ -165,7 +172,7 @@ impl Repo {
         if self.tags()?.iter().any(|t| t.name == name) {
             return Err(format!("there is already a version “{name}”"));
         }
-        self.git(&["tag", "--no-sign", name, "HEAD"]).map(drop)
+        self.git(&["tag", "--no-sign", name, hash]).map(drop)
     }
 
     /// From the first change to the open version.

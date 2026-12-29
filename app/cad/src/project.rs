@@ -29,6 +29,7 @@ pub struct Home {
 pub struct Card {
     /// The folder's name.
     pub id: String,
+    pub path: String,
     pub name: String,
     pub description: String,
     pub position: Option<Position>,
@@ -228,16 +229,7 @@ impl Home {
         };
         document.run(Command::Describe { name: name.into(), description: description.into() })?;
         fs::create_dir_all(&self.folder).map_err(|e| format!("{} could not be made: {e}", self.folder.display()))?;
-        let base = slug(name);
-        let mut id = base.clone();
-        for n in 2.. {
-            // Not `create_dir_all`: a folder that is there already is never written to.
-            match fs::create_dir(self.folder.join(&id)) {
-                Ok(()) => break,
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => id = format!("{base}-{n}"),
-                Err(e) => return Err(format!("the project folder could not be made: {e}")),
-            }
-        }
+        let id = self.fresh(&slug(name))?;
         let dir = self.folder.join(&id);
         write(&dir, &document)?;
         fs::write(dir.join(".gitignore"), format!("/{EXPORTS}/\n")).map_err(|e| e.to_string())?;
@@ -525,6 +517,53 @@ impl Home {
         self.open(id)
     }
 
+    /// A copy of a project, with its history, under a new name.
+    pub fn duplicate(&self, id: &str) -> Result<String, String> {
+        let from = self.dir(id)?;
+        let name = format!("{} copy", read(&from)?.name);
+        let copy = self.fresh(&slug(&name))?;
+        let dir = self.folder.join(&copy);
+        let done = copy_into(&from, &dir).and_then(|()| {
+            let repo = Repo::new(&dir);
+            let before = read(&dir)?;
+            let mut after = before.clone();
+            after.name = name;
+            save(&dir, &repo, &before, &after, &Area::Design.sign("Duplicate the project"))
+        });
+        // Half a copy would show as a broken project.
+        done.inspect_err(|_| drop(fs::remove_dir_all(&dir)))?;
+        Ok(copy)
+    }
+
+    /// Moves a project to the system's trash, where it can be taken back from.
+    pub fn delete(&self, id: &str) -> Result<(), String> {
+        trash::delete(self.dir(id)?).map_err(|e| format!("the project could not be moved to the trash: {e}"))
+    }
+
+    pub fn folder_of(&self, id: &str) -> Result<PathBuf, String> {
+        self.dir(id)
+    }
+
+    /// Makes an empty folder named `base`, or `base-2` and so on.
+    fn fresh(&self, base: &str) -> Result<String, String> {
+        let mut id = base.to_string();
+        for n in 2.. {
+            // Not `create_dir_all`: a folder that is there already is never written to.
+            match fs::create_dir(self.folder.join(&id)) {
+                Ok(()) => break,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => id = format!("{base}-{n}"),
+                Err(e) => return Err(format!("the project folder could not be made: {e}")),
+            }
+        }
+        Ok(id)
+    }
+
+    /// Names a change of the history, without opening it.
+    pub fn tag_at(&self, id: &str, hash: &str, name: &str) -> Result<Snapshot, String> {
+        Repo::new(&self.dir(id)?).tag_at(name, hash)?;
+        self.open(id)
+    }
+
     /// Names the open version, so that it is easy to go back to.
     pub fn tag(&self, id: &str, seen: &str, name: &str) -> Result<Snapshot, String> {
         let repo = Repo::new(&self.dir(id)?);
@@ -593,12 +632,35 @@ impl Home {
     }
 }
 
+/// Links are copied as links, so that a copy never reaches outside its own folder.
+fn copy_into(from: &Path, to: &Path) -> Result<(), String> {
+    let failed = |e: std::io::Error| format!("the project could not be copied: {e}");
+    for entry in fs::read_dir(from).map_err(failed)? {
+        let entry = entry.map_err(failed)?;
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type().map_err(failed)?;
+        if kind.is_dir() {
+            fs::create_dir(&target).map_err(failed)?;
+            copy_into(&source, &target)?;
+        } else if kind.is_symlink() {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(fs::read_link(&source).map_err(failed)?, &target).map_err(failed)?;
+        } else {
+            fs::copy(&source, &target).map_err(failed)?;
+        }
+    }
+    Ok(())
+}
+
 fn card(id: String, dir: &Path) -> Card {
     let repo = Repo::new(dir);
     let position = repo.position();
     let when = repo.versions().ok().and_then(|v| v.iter().map(|v| v.when).max()).unwrap_or(0);
+    let path = dir.to_string_lossy().into();
     match read(dir).and_then(|d| Ok((d, position.clone()?))) {
-        Ok((d, p)) => Card { id, name: d.name, description: d.description, position: Some(p), when, failure: None },
-        Err(why) => Card { name: id.clone(), id, description: String::new(), position: position.ok(), when, failure: Some(why) },
+        Ok((d, p)) => Card { id, path, name: d.name, description: d.description, position: Some(p), when, failure: None },
+        Err(why) => {
+            Card { name: id.clone(), id, path, description: String::new(), position: position.ok(), when, failure: Some(why) }
+        }
     }
 }

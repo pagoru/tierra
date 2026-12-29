@@ -4,10 +4,11 @@ use crate::sketch::Sketch;
 use crate::solid::{Edges, FaceAt, Mesh, Solid};
 use crate::value::{Variables, eval};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-/// 2 added extrudes of picked regions and faces, 3 picked edges and faces of fillets, chamfers and shells.
-pub const FORMAT: u32 = 3;
+/// 2 added extrudes of picked regions and faces, 3 picked edges and faces of fillets, chamfers and shells,
+/// 4 suppressed features.
+pub const FORMAT: u32 = 4;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +50,12 @@ pub struct Part {
     #[serde(default = "origin")]
     pub at: [String; 3],
     pub features: Vec<Feature>,
+    /// Names that replace the kind of a feature, by its place in `features`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub names: BTreeMap<usize, String>,
+    /// Places of the features that are kept and not built.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub suppressed: BTreeSet<usize>,
 }
 
 fn origin() -> [String; 3] {
@@ -297,6 +304,7 @@ pub struct Failure {
 #[derive(Default)]
 pub struct Built {
     steps: Vec<(Feature, Solid)>,
+    suppressed: BTreeSet<usize>,
     variables: Variables,
     /// The sketches that the steps were built from.
     sketches: Vec<Sketch>,
@@ -327,11 +335,19 @@ impl Built {
             self.sketches = sketches;
             self.needed = needed;
         }
-        let same = self.steps.iter().zip(&part.features).take_while(|(step, f)| step.0 == **f).count();
+        let same = (self.steps.iter().zip(&part.features).enumerate())
+            .take_while(|(i, (step, f))| step.0 == **f && self.suppressed.contains(i) == part.suppressed.contains(i))
+            .count();
+        self.suppressed = part.suppressed.clone();
         self.steps.truncate(same);
         self.failure = None;
         for (i, feature) in part.features.iter().enumerate().skip(same) {
-            match apply(self.solid(), feature, scope, &Owner::of(part)) {
+            let built = match self.solid() {
+                // A suppressed step leaves the part as it was.
+                Some(s) if part.suppressed.contains(&i) => s.moved([0.0; 3]),
+                before => apply(before, feature, scope, &Owner::of(part)),
+            };
+            match built {
                 Ok(next) => self.steps.push((feature.clone(), next)),
                 Err(why) => {
                     self.failure = Some(Failure { feature: Some(i), why });
@@ -407,7 +423,10 @@ fn other(id: &str, scope: Scope, own: &Owner) -> Result<(Solid, [f64; 3]), Strin
     let mut inner = Owner::of(part);
     inner.waiting = own.waiting.iter().chain([&own.id]).cloned().collect();
     let mut solid: Option<Solid> = None;
-    for feature in &part.features {
+    for (i, feature) in part.features.iter().enumerate() {
+        if part.suppressed.contains(&i) {
+            continue;
+        }
         solid = Some(apply(solid.as_ref(), feature, scope, &inner)?);
     }
     let solid = solid.ok_or(format!("{} is empty", part.name))?;

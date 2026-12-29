@@ -1,6 +1,7 @@
 /** What the project's scripts add to the app: menus, and the form for an action's parameters. */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, type Entry, type Menus, type ScriptAction, type Snapshot } from "./api";
+import type { Item } from "./ContextMenu";
 import { icons } from "./icons";
 
 /** `part` is the one that was right-clicked. */
@@ -81,35 +82,21 @@ export function ScriptsMenu({ open, start, close, onNote, onError, hidden, onTog
   );
 }
 
-export type At = { x: number; y: number; part: string };
+function items(entry: Entry, run: (action: ScriptAction) => void): Item[] {
+  if (entry.kind === "separator") return ["-"];
+  if (entry.kind === "view" || entry.kind === "feature" || entry.kind === "motion") return [];
+  if (entry.kind === "menu") return [{ label: entry.name, sub: entry.items.flatMap((e) => items(e, run)) }];
+  return [{ label: entry.name + (entry.params.length ? "…" : ""), disabled: !entry.enabled, run: () => run(entry) }];
+}
 
-/** The menu of a right-clicked part. */
-export function PartMenu({ id, at, start, close, onError }: { id: string; at: At; start: Start; close: () => void; onError: (why: string) => void }) {
-  const { menus } = useMenus(id, at.part, onError);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && close();
-    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("mousedown", away);
-    window.addEventListener("keydown", key);
-    return () => {
-      window.removeEventListener("mousedown", away);
-      window.removeEventListener("keydown", key);
-    };
-  }, [close]);
-  // Kept inside the window.
-  useLayoutEffect(() => {
-    const el = box.current!;
-    el.style.left = `${Math.min(at.x, window.innerWidth - el.offsetWidth - 8)}px`;
-    el.style.top = `${Math.max(8, Math.min(at.y, window.innerHeight - el.offsetHeight - 8))}px`;
-  });
-  const none = menus && !menus.errors.length && !menus.menus.some((m) => "where" in m.entry && m.entry.where === "part");
-  return (
-    <div className="menu context" role="menu" ref={box}>
-      {menus && <List menus={menus} where="part" start={start} part={at.part} close={close} />}
-      {none && <p className="dim broken">No actions for parts. Add them with the Scripts menu.</p>}
-    </div>
-  );
+/** What the project's scripts add to the menu of a part. */
+export async function partItems(id: string, part: string, start: Start): Promise<Item[]> {
+  const menus = await api.scripts(id, part);
+  const found = menus.menus
+    .filter((m) => "where" in m.entry && m.entry.where === "part")
+    .flatMap(({ file, entry }) => items(entry, (action) => start(file, action, part)));
+  const broken: Item[] = menus.errors.map((e) => ({ label: `${e.file} has a mistake`, disabled: true }));
+  return found.length || broken.length ? [{ heading: "Scripts" }, ...found, ...broken] : [];
 }
 
 export function Params({ action, onRun, onCancel }: { action: ScriptAction; onRun: (values: Record<string, string>) => Promise<boolean>; onCancel: () => void }) {

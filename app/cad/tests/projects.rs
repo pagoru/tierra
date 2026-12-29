@@ -291,3 +291,52 @@ fn any_change_can_be_looked_at_restored_and_branched_from() {
         assert!(home.branch_at(&id, &a.position.hash, bad).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn features_are_named_and_suppressed_and_variables_renamed() {
+    let Place(home, _) = &place("menu");
+    let id = home.create("Menu", "").unwrap();
+    let a = home.open(&id).unwrap();
+    let a = run(home, &a, command(json!({ "do": "setVariable", "name": "width", "value": "40" }))).unwrap();
+    let a = run(home, &a, command(json!({ "do": "setVariable", "name": "widths", "value": "width * 2" }))).unwrap();
+    let a = run(home, &a, plate("Plate", "width")).unwrap();
+    let part = a.document.parts[0].id.clone();
+    let hole = |d: &str| {
+        command(json!({ "do": "addFeature", "part": part, "feature": { "kind": "hole", "x": "0", "y": "0", "diameter": d } }))
+    };
+    let a = run(home, &a, hole("5")).unwrap();
+    let a = run(home, &a, hole("8")).unwrap();
+    let full = a.parts[0].volume;
+
+    let a = run(home, &a, command(json!({ "do": "renameFeature", "part": part, "index": 2, "name": "Big hole" }))).unwrap();
+    let a = run(home, &a, command(json!({ "do": "suppress", "part": part, "index": 2, "on": true }))).unwrap();
+    assert!(a.parts[0].volume > full);
+    assert_eq!(a.document.format, 4);
+    // Deleting an earlier feature takes the name and the state along.
+    let a = run(home, &a, command(json!({ "do": "removeFeature", "part": part, "index": 1 }))).unwrap();
+    assert_eq!(a.document.parts[0].names.get(&1).map(String::as_str), Some("Big hole"));
+    assert!(a.document.parts[0].suppressed.contains(&1));
+    let a = run(home, &a, command(json!({ "do": "rollTo", "part": part, "index": 1 }))).unwrap();
+    assert!(a.document.parts[0].suppressed.is_empty());
+    assert!(a.parts[0].volume < full + 1000.0);
+    assert!(run(home, &a, command(json!({ "do": "suppress", "part": part, "index": 0, "on": true }))).is_err());
+
+    let a = run(home, &a, command(json!({ "do": "renameVariable", "name": "width", "to": "w" }))).unwrap();
+    assert_eq!(a.document.variables["widths"], "w * 2");
+    assert!(a.parts[0].failure.is_none());
+    assert!(run(home, &a, command(json!({ "do": "renameVariable", "name": "w", "to": "widths" }))).is_err());
+}
+
+#[test]
+fn a_project_is_duplicated_with_its_history_and_moved_to_the_trash() {
+    let Place(home, dir) = &place("copy");
+    let id = home.create("Bracket", "").unwrap();
+    let a = run(home, &home.open(&id).unwrap(), plate("Plate", "30")).unwrap();
+    let copy = home.duplicate(&id).unwrap();
+    let b = home.open(&copy).unwrap();
+    assert_eq!((copy.as_str(), b.document.name.as_str()), ("bracket-copy", "Bracket copy"));
+    assert_eq!(b.versions.len(), a.versions.len() + 1);
+    home.delete(&copy).unwrap();
+    assert!(!dir.join("bracket-copy").exists());
+    assert_eq!(home.projects().unwrap().len(), 1);
+}

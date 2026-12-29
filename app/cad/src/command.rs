@@ -5,6 +5,7 @@ use crate::sketch::Sketch;
 use crate::steps::Area;
 use crate::value::{eval, is_name};
 use serde::{Deserialize, Serialize};
+use serde_json::Value as Json;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "do")]
@@ -78,6 +79,22 @@ pub enum Command {
         material: String,
         color: String,
     },
+    /// An empty name gives the kind back.
+    RenameFeature {
+        part: String,
+        index: usize,
+        name: String,
+    },
+    Suppress {
+        part: String,
+        index: usize,
+        on: bool,
+    },
+    /// Suppresses every feature after this one, and brings back the rest.
+    RollTo {
+        part: String,
+        index: usize,
+    },
     AddSketch {
         sketch: Sketch,
     },
@@ -95,6 +112,11 @@ pub enum Command {
     RemoveVariable {
         name: String,
     },
+    /// Every formula that uses it follows.
+    RenameVariable {
+        name: String,
+        to: String,
+    },
 }
 
 impl Command {
@@ -105,6 +127,24 @@ impl Command {
             _ => Area::Design,
         }
     }
+}
+
+/// `text` with the whole word `from` replaced.
+fn renamed(text: &str, from: &str, to: &str) -> String {
+    let mut out = String::new();
+    let mut word = String::new();
+    for c in text.chars().chain(['\0']) {
+        if c.is_alphanumeric() || c == '_' {
+            word.push(c);
+            continue;
+        }
+        out.push_str(if word == from { to } else { &word });
+        word.clear();
+        if c != '\0' {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn named(name: &str) -> Result<String, String> {
@@ -128,10 +168,17 @@ impl Document {
         let message = next.change(command)?;
         // Older versions of Tierra would build these wrong, so they are told that it is newer.
         let new = |f: &Feature| matches!(f, Feature::ProfileExtrude { .. } | Feature::Join { .. });
+        // Unsuppressing everything lets older versions open it again.
+        if next.format == FORMAT {
+            next.format = 1;
+        }
         if next.sketches.iter().any(|s| s.on.is_some()) || next.parts.iter().any(|p| p.features.iter().any(new)) {
             next.format = next.format.max(2);
         }
         if next.parts.iter().any(|p| p.features.iter().any(Feature::picks)) {
+            next.format = next.format.max(3);
+        }
+        if next.parts.iter().any(|p| !p.suppressed.is_empty()) {
             next.format = FORMAT;
         }
         *self = next;
@@ -158,6 +205,8 @@ impl Document {
                     color: color(&c)?,
                     at: ["0", "0", "0"].map(String::from),
                     features: vec![feature],
+                    names: Default::default(),
+                    suppressed: Default::default(),
                 };
                 self.check(&part)?;
                 self.parts.push(part);
@@ -249,6 +298,10 @@ impl Document {
                     return Err(gone.into());
                 }
                 let label = p.features.remove(index).label().to_lowercase();
+                // The features after it move up, and take their names and state along.
+                let up = |i: usize| if i > index { i - 1 } else { i };
+                p.names = std::mem::take(&mut p.names).into_iter().filter(|n| n.0 != index).map(|(i, n)| (up(i), n)).collect();
+                p.suppressed = std::mem::take(&mut p.suppressed).into_iter().filter(|i| *i != index).map(up).collect();
                 format!("Delete the {label} of {}", p.name)
             }
             Command::Extrude { profiles, op, scope, depth, reverse, through, name, material, color: c } => {
@@ -296,6 +349,40 @@ impl Document {
                 };
                 format!("{what} {}", names.join(", "))
             }
+            Command::RenameFeature { part, index, name } => {
+                let p = self.part(&part)?;
+                let kind = p.features.get(index).ok_or(gone)?.label().to_lowercase();
+                match named(&name) {
+                    Ok(name) => p.names.insert(index, name),
+                    Err(_) => p.names.remove(&index),
+                };
+                format!("Rename the {kind} of {}", p.name)
+            }
+            Command::Suppress { part, index, on } => {
+                let p = self.part(&part)?;
+                let kind = p.features.get(index).ok_or(gone)?.label().to_lowercase();
+                if index == 0 {
+                    return Err("the first feature is the part itself: hide the part instead".into());
+                }
+                if on {
+                    p.suppressed.insert(index)
+                } else {
+                    p.suppressed.remove(&index)
+                };
+                let p = p.clone();
+                if !on {
+                    self.check(&p)?;
+                }
+                format!("{} the {kind} of {}", if on { "Suppress" } else { "Unsuppress" }, p.name)
+            }
+            Command::RollTo { part, index } => {
+                let p = self.part(&part)?;
+                if index >= p.features.len() {
+                    return Err(gone.into());
+                }
+                p.suppressed = (index + 1..p.features.len()).collect();
+                format!("Roll {} to feature {}", p.name, index + 1)
+            }
             Command::AddSketch { mut sketch } => {
                 sketch.check()?;
                 let last = self.sketches.iter().filter_map(|s| s.id.strip_prefix('s')?.parse::<u64>().ok()).max();
@@ -340,11 +427,53 @@ impl Document {
                 eval(&name, &self.variables)?;
                 format!("Set {name} to {}", value.trim())
             }
+            Command::RenameVariable { name, to } => {
+                if !is_name(&to) {
+                    return Err(format!("“{to}” cannot be a variable: use letters, numbers and _"));
+                }
+                if self.variables.contains_key(&to) {
+                    return Err(format!("there is already a variable “{to}”"));
+                }
+                if !self.variables.contains_key(&name) {
+                    return Err(format!("there is no variable “{name}”"));
+                }
+                self.rename_variable(&name, &to)?;
+                format!("Rename the variable {name} to {to}")
+            }
             Command::RemoveVariable { name } => {
                 self.variables.remove(&name).ok_or(format!("there is no variable “{name}”"))?;
                 format!("Delete the variable {name}")
             }
         })
+    }
+
+    /// Renames it where it is defined and in every typed value that uses it.
+    fn rename_variable(&mut self, from: &str, to: &str) -> Result<(), String> {
+        /// The fields that hold a number or a formula, and the lists and maps of them.
+        const TYPED: [&str; 12] = ["x", "y", "w", "h", "r", "d", "from", "depth", "diameter", "radius", "size", "thickness"];
+        fn walk(value: &mut Json, typed: bool, from: &str, to: &str) {
+            match value {
+                Json::String(text) if typed => *text = renamed(text, from, to),
+                Json::Array(list) => list.iter_mut().for_each(|v| walk(v, typed, from, to)),
+                Json::Object(map) => {
+                    for (key, v) in map.iter_mut() {
+                        let inside =
+                            typed || TYPED.contains(&key.as_str()) || ["at", "variables", "values"].contains(&key.as_str());
+                        walk(v, inside, from, to);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut json = serde_json::to_value(&*self).map_err(|e| e.to_string())?;
+        walk(&mut json, false, from, to);
+        if let Some(Json::Object(variables)) = json.get_mut("variables")
+            && let Some(value) = variables.remove(from)
+        {
+            variables.insert(to.into(), value);
+        }
+        *self = serde_json::from_value(json).map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     /// A part that others are pulled from has to stay.
