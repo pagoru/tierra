@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0025
+Next id: 0026
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -28,3 +28,4 @@ Next id: 0025
 | 0022 | feature | open | p2 | cad | select polygon to extrude |
 | 0023 | bug | open | p0 | cad | somehow after finishing a second sketch, screen is blank |
 | 0024 | bug | open | p3 | app | when closing app it says it crashed |
+| 0025 | feature | open | p1 | cad | creating new sketch, show plane selection |
