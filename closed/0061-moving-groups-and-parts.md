@@ -1,12 +1,12 @@
 ---
 id: "0061"
 type: feature
-status: open
+status: done
 priority: p2
 area: cad
 summary: moving groups and parts
 assignee: ""
-resolution: ""
+resolution: "PR #50"
 created: 2026-12-29
 ---
 

@@ -64,4 +64,4 @@ Next id: 0062
 | 0058 | bug | done | p2 | cad | selecting parts |
 | 0059 | feature | open | p2 | cad | grouping |
 | 0060 | feature | done | p2 | cad | toggle dimensions lines and radius on design button |
-| 0061 | feature | open | p2 | cad | moving groups and parts |
+| 0061 | feature | done | p2 | cad | moving groups and parts |
