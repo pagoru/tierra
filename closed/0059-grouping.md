@@ -1,12 +1,12 @@
 ---
 id: "0059"
 type: feature
-status: open
+status: done
 priority: p2
 area: cad
 summary: grouping
 assignee: ""
-resolution: ""
+resolution: "PR #49"
 created: 2026-12-29
 ---
 

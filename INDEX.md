@@ -62,6 +62,6 @@ Next id: 0062
 | 0056 | feature | done | p2 | cad | IDE improvements from brisa |
 | 0057 | bug | done | p2 | app | filament dialog small |
 | 0058 | bug | done | p2 | cad | selecting parts |
-| 0059 | feature | open | p2 | cad | grouping |
+| 0059 | feature | done | p2 | cad | grouping |
 | 0060 | feature | done | p2 | cad | toggle dimensions lines and radius on design button |
 | 0061 | feature | done | p2 | cad | moving groups and parts |
