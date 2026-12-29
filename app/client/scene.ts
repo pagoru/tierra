@@ -385,8 +385,8 @@ export class Viewport {
       line.position.set(...view.at);
       line.renderOrder = 2.1;
       this.marked.add(line);
-      // A thin dark line around it, so that it shows on a part of its own color.
-      const rim = new Line2(geometry.clone(), new LineMaterial({ color: "#101114", linewidth: linewidth + 2, depthTest: false, transparent: true }));
+      // A thin line of a darker shade around it, so that it shows on a part of its own color.
+      const rim = new Line2(geometry.clone(), new LineMaterial({ color: new THREE.Color(color).multiplyScalar(0.25), linewidth: linewidth + 2, depthTest: false, transparent: true }));
       rim.material.resolution.copy(material.resolution);
       rim.position.copy(line.position);
       rim.renderOrder = 2;
