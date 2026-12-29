@@ -224,13 +224,29 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .preview { display: flex; align-items: center; justify-content: center; aspect-ratio: 1.6; overflow: hidden; border-radius: var(--radius); background: var(--view); }
 .preview img { width: 100%; }
 
-/* History */
+/* Version tree */
+.tree { display: flex; flex: none; flex-direction: column; gap: 6px; width: 320px; min-height: 0; padding: 10px; }
+.tree header, .tree .seg { display: flex; align-items: center; gap: 2px; }
+.tree h2 { flex: 1; }
+.tree .seg .on { background: var(--pressed); }
+.tree .scroll { flex: 1; min-height: 0; overflow: auto; }
+.tree.full { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto auto minmax(0, 1fr); column-gap: 12px; }
+.tree.full header, .tree.full > .seg { grid-column: 1 / -1; }
+.tree.full .acts { align-self: start; }
 .line { position: relative; }
 .line svg { position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none; }
 .line path { fill: none; stroke-width: 2; }
 .line circle { stroke-width: 2; }
-.version { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; width: 100%; }
+.version { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; width: 100%; text-align: left; }
+.version.picked { border-color: var(--edge); background: var(--hover); }
 .version.on { border-color: var(--accent); background: var(--selection); }
+.pill { padding: 0 6px; border: 1px solid; border-radius: 8px; font-size: 11px; font-weight: 700; font-style: italic; }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px; border: 1px solid var(--edge); border-radius: var(--radius); }
+.acts p, .acts ul, .acts form { flex-basis: 100%; margin: 0; }
+.acts ul { max-height: 120px; padding: 0; overflow: auto; list-style: none; }
+.acts .gone { color: var(--bad); }
+.acts .new-there { color: var(--shape); }
+.strip .forks { gap: 2px; padding: 0 4px; background: var(--pressed); font-size: 11px; }
 
 .toast { position: fixed; bottom: 20px; left: 50%; z-index: 20; display: flex; align-items: center; gap: 12px; max-width: 70vw; padding: 8px 12px; border-radius: var(--radius); background: var(--toast); color: #fff; transform: translateX(-50%); box-shadow: 0 8px 24px #0008; }
 

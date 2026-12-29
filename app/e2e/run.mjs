@@ -183,12 +183,17 @@ try {
   same(git("rev-parse", "from-v1.0"), git("rev-parse", "v1.0"), "a branch starts from a version");
 
   await click(".titlebar .dropdown button", "from-v1.0");
-  await click(".menu button", "All changes and branches");
-  same(await bars(), [], "the whole git line has no bar");
+  await click(".menu button", "Version tree");
+  await click(".version", "Add Sketch 1");
+  await click('.acts button', "Compare");
+  await text("(only in what is open)");
+  await shot("history");
+  await click(".tree header button", "Full");
+  await shot("history-full");
   await click(".version:not(.on)", "Rename Part 1 to Z carriage");
+  await click('.acts button', "Open");
   await find(".titlebar .dropdown button", "older change");
   same(project(), before, "an older change opens");
-  await shot("history");
   await click("[role=tab]", "Design");
   await click(".item button", "Z carriage");
   await field("Name", "Wide carriage");

@@ -238,9 +238,7 @@ impl Repo {
     /// Opens an older version. The newest of a branch opens the branch.
     pub fn open_version(&self, hash: &str) -> Result<(), String> {
         self.clean()?;
-        if hash.is_empty() || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
-            return Err(format!("“{hash}” is not a version"));
-        }
+        plain(hash)?;
         let tips = self.git(&["for-each-ref", "--format=%(refname:lstrip=2)", "--points-at", hash, "refs/heads"])?;
         let here = self.position()?;
         let tip = tips.lines().find(|b| Some(*b) == here.branch.as_deref()).or(tips.lines().next());
@@ -280,6 +278,31 @@ impl Repo {
         self.git(&["checkout", "-q", "-b", &self.free(&tag.name)?, &tag.hash, "--"]).map(drop)
     }
 
+    /// Starts a branch at any change, and opens it. Without a name, it is named after that change.
+    pub fn branch_at(&self, hash: &str, name: &str) -> Result<(), String> {
+        self.clean()?;
+        plain(hash)?;
+        let name = name.trim();
+        if name.is_empty() {
+            let from = self.tags()?.into_iter().find(|t| t.hash == hash).map_or(hash.into(), |t| t.name);
+            let free = self.free(&from)?;
+            return self.git(&["checkout", "-q", "-b", &free, hash, "--"]).map(drop);
+        }
+        if name.starts_with('-') || self.git(&["check-ref-format", "--branch", name]).is_err() {
+            return Err(format!("“{name}” cannot be a branch name: use letters, numbers and -"));
+        }
+        if self.branches()?.iter().any(|b| b == name) {
+            return Err(format!("there is already a branch “{name}”"));
+        }
+        self.git(&["checkout", "-q", "-b", name, hash, "--"]).map(drop)
+    }
+
+    /// The first line of a change's message.
+    pub fn title(&self, hash: &str) -> Result<String, String> {
+        plain(hash)?;
+        self.git(&["log", "-n", "1", "--format=%s", hash, "--"])
+    }
+
     /// A branch name that is not taken.
     fn free(&self, from: &str) -> Result<String, String> {
         let taken = self.branches()?;
@@ -290,4 +313,10 @@ impl Repo {
             .unwrap_or(base);
         Ok(free)
     }
+}
+
+/// A hash and nothing else, so that it cannot be read as an option of git.
+pub fn plain(hash: &str) -> Result<(), String> {
+    let ok = !hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit());
+    if ok { Ok(()) } else { Err(format!("“{hash}” is not a version")) }
 }

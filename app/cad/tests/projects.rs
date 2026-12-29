@@ -263,3 +263,31 @@ fn one_variable_drives_two_parts_and_an_early_change_rebuilds_the_later_features
     assert!((b.parts[0].volume - 8000.0).abs() < 1e-6);
     assert!((b.parts[1].volume - drilled(20.0)).abs() < 1e-6);
 }
+
+#[test]
+fn any_change_can_be_looked_at_restored_and_branched_from() {
+    let Place(home, _) = &place("tree");
+    let id = home.create("Box", "").unwrap();
+    let a = run(home, &home.open(&id).unwrap(), plate("One", "10")).unwrap();
+    let b = run(home, &a, plate("Two", "10")).unwrap();
+
+    let (then, views) = home.look(&id, &a.position.hash).unwrap();
+    assert_eq!((&then, views.len()), (&a.document, 1));
+    assert_eq!(home.open(&id).unwrap().position.hash, b.position.hash, "looking changes nothing");
+    assert!(home.look(&id, "--help").is_err());
+
+    // Restoring is one new change, and what was there stays in the line.
+    let c = home.restore(&id, &b.position.hash, &a.position.hash).unwrap();
+    assert_eq!((&c.document, c.versions[0].message.as_str()), (&a.document, "Restore “Add One”"));
+    assert_eq!((c.versions.len(), c.position.branch.as_deref()), (4, Some("main")));
+    assert!(home.restore(&id, &c.position.hash, &a.position.hash).is_err(), "nothing to bring back");
+    assert_eq!(back(home, &c, Design).unwrap().document, b.document);
+
+    let d = home.branch_at(&id, &a.position.hash, "").unwrap();
+    assert_eq!((d.position.branch.clone(), &d.document), (Some(format!("from-{}", a.position.hash)), &a.document));
+    let e = home.branch_at(&id, &b.position.hash, "taller").unwrap();
+    assert_eq!((e.position.branch.as_deref(), &e.document), (Some("taller"), &b.document));
+    for bad in ["taller", "-x", "a b"] {
+        assert!(home.branch_at(&id, &a.position.hash, bad).is_err(), "{bad}");
+    }
+}

@@ -270,6 +270,38 @@ impl Home {
         document.parts.iter().map(&mut view).collect()
     }
 
+    /// The project as it was at a change, to look at. Nothing is opened or changed.
+    pub fn look(&self, id: &str, hash: &str) -> Result<(Document, Vec<View>), String> {
+        let document = self.then(&Repo::new(&self.dir(id)?), hash)?;
+        let views = document.parts.iter().map(|p| p.view(&document)).collect();
+        Ok((document, views))
+    }
+
+    fn then(&self, repo: &Repo, hash: &str) -> Result<Document, String> {
+        crate::repo::plain(hash)?;
+        repo.documents(&[hash])?.pop().ok_or("that version is empty".into())
+    }
+
+    /// Brings the recipe of an older change back, as a new change on the open branch.
+    pub fn restore(&self, id: &str, seen: &str, hash: &str) -> Result<Snapshot, String> {
+        let dir = self.dir(id)?;
+        let repo = Repo::new(&dir);
+        unchanged(&repo, seen)?;
+        let before = read(&dir)?;
+        let document = self.then(&repo, hash)?;
+        if document == before {
+            return Err("that change is the same as what is open".into());
+        }
+        let message = area(&before, &document).sign(&format!("Restore “{}”", repo.title(hash)?));
+        save(&dir, &repo, &before, &document, &message)?;
+        self.open(id)
+    }
+
+    pub fn branch_at(&self, id: &str, hash: &str, name: &str) -> Result<Snapshot, String> {
+        Repo::new(&self.dir(id)?).branch_at(hash, name)?;
+        self.open(id)
+    }
+
     /// Only the shapes, for the pictures on the welcome screen.
     pub fn preview(&self, id: &str) -> Result<(Document, Vec<View>), String> {
         let document = read(&self.dir(id)?)?;

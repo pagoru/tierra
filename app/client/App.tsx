@@ -3,7 +3,7 @@ import { api, type Area, type Card, type Command, type ScriptAction, type Snapsh
 import { Assembly } from "./Assembly";
 import { Code } from "./Code";
 import { Design } from "./Design";
-import { History } from "./History";
+import { VersionTree, type Tree } from "./VersionTree";
 import { Issues } from "./Issues";
 import { ViewsContext, type Ask, type ScriptViews } from "./Overlay";
 import { Print } from "./Print";
@@ -26,6 +26,8 @@ export function App() {
   const [creating, setCreating] = useState(false);
   const [tab, setTab] = useState<Tab>("Design");
   const [sketching, setSketching] = useState(false);
+  /** The version tree, when it is open. */
+  const [tree, setTree] = useState<Tree>();
   const [error, setError] = useState("");
   /** The settings page that is open, if any. */
   const [preferences, setPreferences] = useState<string>();
@@ -119,10 +121,17 @@ export function App() {
     };
   }, [openId, open?.position.hash, tab, states, hidden, step]);
 
+  /** An open sketch would be thrown away. */
+  const showTree = (at?: string) => !sketching && setTree((now) => ({ full: now?.full ?? false, at }));
+  const goTab = (next: Tab) => {
+    setTree(undefined);
+    setTab(next);
+  };
+
   const enter = (id: string) =>
     void step(() => api.open(id)).then((done) => {
       if (!done) return;
-      setTab("Design");
+      goTab("Design");
       setCreating(false);
       void reload();
     });
@@ -130,6 +139,7 @@ export function App() {
     show(undefined);
     setAsking(undefined);
     setNote("");
+    setTree(undefined);
     setCreating(create);
     setError("");
     void reload();
@@ -174,13 +184,13 @@ export function App() {
   /** All that the search finds, made when it opens. */
   const items = (): Item[] => [
     ...projects.map((p) => ({ kind: "Projects", name: p.name, detail: p.description, run: () => enter(p.id) })),
-    ...(open?.document.parts ?? []).map((p) => ({ kind: "Parts", name: p.name, detail: p.material, run: () => (setTab("Design"), setGoto({ part: p.id })) })),
+    ...(open?.document.parts ?? []).map((p) => ({ kind: "Parts", name: p.name, detail: p.material, run: () => (goTab("Design"), setGoto({ part: p.id })) })),
     { kind: "Actions", name: "New project", run: () => home(true) },
     { kind: "Actions", name: "Report a problem or an idea", run: () => setIssues(true) },
     ...(open
       ? [
           { kind: "Actions", name: "All projects", run: () => home(false) },
-          ...TABS.map((t) => ({ kind: "Actions", name: `Go to ${t}`, run: () => setTab(t) })),
+          ...TABS.map((t) => ({ kind: "Actions", name: `Go to ${t}`, run: () => goTab(t) })),
           ...(area
             ? (["back", "forward"] as const).flatMap((way) => {
                 const to = open[area][way];
@@ -203,7 +213,8 @@ export function App() {
             open={open}
             projects={projects}
             tab={tab}
-            onTab={setTab}
+            onTab={goTab}
+            onTree={() => showTree()}
             onHome={() => home(false)}
             onNew={() => home(true)}
             onProject={enter}
@@ -228,7 +239,7 @@ export function App() {
               />
             )}
           />
-          {tab !== "History" && tab !== "Code" && (
+          {tab !== "Code" && (
             <StepBar
               key={`steps of ${open.id}`}
               open={open}
@@ -238,6 +249,8 @@ export function App() {
               onChange={openChange}
               onTag={(name) => step((now) => api.tag(now!.id, now!.position.hash, name))}
               onBranchFrom={(tag) => void step((now) => api.branchFrom(now!.id, tag))}
+              tree={!!tree}
+              onTree={(at) => (tree && !at ? setTree(undefined) : showTree(at))}
             />
           )}
           {!open.position.branch && (
@@ -251,20 +264,26 @@ export function App() {
           <ViewsContext.Provider value={views}>
             <div className="withIssues">
                 <main key={open.id}>
-                  {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onError={setError} />}
-                  {tab === "Code" && (
-                    <Code open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
-                  )}
-                  {tab === "Assembly" && <Assembly open={open} act={act} onError={setError} />}
-                  {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}
-                  {tab === "History" && (
-                    <Viewing open={open}>
-                      <History
-                        open={open}
-                        onVersion={openChange}
-                        onNewBranch={(name) => void step((now) => api.branch(now!.id, name))}
-                      />
-                    </Viewing>
+                  {tree ? (
+                    <VersionTree
+                      open={open}
+                      tree={tree}
+                      onTree={setTree}
+                      onVersion={openChange}
+                      onBranch={(name) => void step((now) => api.switch(now!.id, name))}
+                      onNewBranch={(hash, name) => step((now) => api.branchAt(now!.id, hash, name))}
+                      onRestore={(hash) => void step((now) => api.restore(now!.id, now!.position.hash, hash))}
+                      onError={setError}
+                    />
+                  ) : (
+                    <>
+                      {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onError={setError} />}
+                    {tab === "Code" && (
+                      <Code open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
+                    )}
+                    {tab === "Assembly" && <Assembly open={open} act={act} onError={setError} />}
+                    {tab === "Print" && <Viewing open={open}><Print open={open} onSaved={() => void step((now) => api.open(now!.id))} onError={setError} /></Viewing>}
+                    </>
                   )}
                 </main>
               {issues && <Issues where={{ tab, project: open.document.name }} onClose={() => setIssues(false)} />}

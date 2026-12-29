@@ -39,6 +39,21 @@ fn preview(app: State<App>, id: String) -> Reply<(Document, Vec<View>)> {
 }
 
 #[tauri::command(async)]
+fn look(app: State<App>, id: String, hash: String) -> Reply<(Document, Vec<View>)> {
+    app.with(|h| h.look(&id, &hash))
+}
+
+#[tauri::command(async)]
+fn restore(app: State<App>, id: String, seen: String, hash: String) -> Reply<Snapshot> {
+    app.with(|h| h.restore(&id, &seen, &hash))
+}
+
+#[tauri::command(async)]
+fn branch_at(app: State<App>, id: String, hash: String, name: String) -> Reply<Snapshot> {
+    app.with(|h| h.branch_at(&id, &hash, &name))
+}
+
+#[tauri::command(async)]
 fn create(app: State<App>, name: String, description: String) -> Reply<String> {
     app.with(|h| h.create(&name, &description))
 }
@@ -259,6 +274,9 @@ fn main() {
             roll,
             tag,
             branch_from,
+            look,
+            restore,
+            branch_at,
             switch,
             open_version,
             branch,
