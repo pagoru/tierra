@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0060
+Next id: 0061
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -63,3 +63,4 @@ Next id: 0060
 | 0057 | bug | open | p2 | app | filament dialog small |
 | 0058 | bug | open | p2 | cad | selecting parts |
 | 0059 | feature | open | p2 | cad | grouping |
+| 0060 | feature | open | p2 | cad | toggle dimensions lines and radius on design button |
