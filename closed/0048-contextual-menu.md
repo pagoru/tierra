@@ -1,12 +1,12 @@
 ---
 id: "0048"
 type: feature
-status: open
+status: done
 priority: p2
 area: cad
 summary: contextual menu
 assignee: ""
-resolution: ""
+resolution: "PR #29"
 created: 2026-12-29
 ---
 
