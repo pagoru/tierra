@@ -1,12 +1,12 @@
 ---
 id: "0070"
 type: bug
-status: open
+status: done
 priority: p1
 area: cad
 summary: sketching windo
 assignee: ""
-resolution: ""
+resolution: "PR #59"
 created: 2026-12-29
 ---
 
