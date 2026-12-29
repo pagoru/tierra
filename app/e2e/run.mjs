@@ -333,7 +333,7 @@ try {
     console.log("STL export: events", await js("return window.seen"));
     console.log("STL export: button", await js("const b = [...document.querySelectorAll('button')].find((b) => b.innerText === 'STL'); if (!b) return null; const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return [r.x, r.y, r.width, r.height, b.disabled, at?.outerHTML.slice(0, 200)]"));
     console.log("STL export: toast", await js("return document.querySelector('.toast')?.innerText ?? null"));
-    try { console.log("STL export: exports", readdirSync(join(home, "z-axis", "exports"))); } catch { console.log("DEBUG no exports folder"); }
+    try { console.log("STL export: exports", readdirSync(join(home, "z-axis", "exports"))); } catch { console.log("STL export: no exports folder"); }
     throw e;
   });
   await find(".strip button", "Current: ");
