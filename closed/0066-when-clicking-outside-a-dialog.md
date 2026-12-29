@@ -1,12 +1,12 @@
 ---
 id: "0066"
 type: feature
-status: open
+status: done
 priority: p1
 area: app
 summary: when clicking outside a dialog
-assignee: ""
-resolution: ""
+assignee: "claude"
+resolution: "PR #57"
 created: 2026-12-29
 ---
 
@@ -36,8 +36,8 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Works as described, with tests.
-- [ ] Docs updated.
+- [x] Works as described, with tests.
+- [x] Docs updated.
 
 ## Notes
 
