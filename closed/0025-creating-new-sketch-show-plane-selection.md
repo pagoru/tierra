@@ -1,18 +1,20 @@
 ---
-id: "0022"
+id: "0025"
 type: feature
-status: open
-priority: p2
+status: done
+priority: p1
 area: cad
-summary: select polygon to extrude
+summary: creating new sketch, show plane selection
 assignee: ""
-resolution: ""
+resolution: "PR #24"
 created: 2026-12-29
 ---
 
 ## Description
 
-Instead of selecting an sketch, I want a way to select just a closed polygon to extrude or wokr with it. check onshape docs for it
+it doesnt show with the cursor the plane
+
+![](../images/0025-1.png)
 
 ## Steps to reproduce
 
@@ -20,7 +22,7 @@ n/a
 
 ## Expected
 
-check onshape docs
+I want somehow an interaction with the cursor to know which plane Im selecting, also, a way to select parts planes so I can create sketches on other parts too
 
 ## Actual
 

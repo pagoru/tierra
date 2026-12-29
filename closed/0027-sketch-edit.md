@@ -1,18 +1,18 @@
 ---
-id: "0026"
-type: bug
-status: open
-priority: p2
+id: "0027"
+type: feature
+status: done
+priority: p1
 area: cad
-summary: when creating sketch it doesnt show anything
+summary: sketch edit
 assignee: ""
-resolution: ""
+resolution: "PR #24"
 created: 2026-12-29
 ---
 
 ## Description
 
-when creating a new sketch, we need to see whats currently on the scene and when snapping, a way to snap to current objects too, so interacts with the current parts
+n/a
 
 ## Steps to reproduce
 
@@ -20,7 +20,7 @@ n/a
 
 ## Expected
 
-see other parts and sketches when sketching something new
+I want a way to edit sketches back
 
 ## Actual
 
@@ -33,7 +33,6 @@ n/a
 - Tool versions: n/a
 - Tab: Design
 - Project: test
-- Place: 3D view › div
 
 ## Acceptance criteria
 

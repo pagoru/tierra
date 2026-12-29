@@ -1,18 +1,18 @@
 ---
-id: "0027"
+id: "0022"
 type: feature
-status: open
-priority: p1
+status: done
+priority: p2
 area: cad
-summary: sketch edit
+summary: select polygon to extrude
 assignee: ""
-resolution: ""
+resolution: "PR #24"
 created: 2026-12-29
 ---
 
 ## Description
 
-n/a
+Instead of selecting an sketch, I want a way to select just a closed polygon to extrude or wokr with it. check onshape docs for it
 
 ## Steps to reproduce
 
@@ -20,7 +20,7 @@ n/a
 
 ## Expected
 
-I want a way to edit sketches back
+check onshape docs
 
 ## Actual
 

@@ -1,20 +1,18 @@
 ---
-id: "0025"
-type: feature
-status: open
-priority: p1
+id: "0026"
+type: bug
+status: done
+priority: p2
 area: cad
-summary: creating new sketch, show plane selection
+summary: when creating sketch it doesnt show anything
 assignee: ""
-resolution: ""
+resolution: "PR #24"
 created: 2026-12-29
 ---
 
 ## Description
 
-it doesnt show with the cursor the plane
-
-![](../images/0025-1.png)
+when creating a new sketch, we need to see whats currently on the scene and when snapping, a way to snap to current objects too, so interacts with the current parts
 
 ## Steps to reproduce
 
@@ -22,7 +20,7 @@ n/a
 
 ## Expected
 
-I want somehow an interaction with the cursor to know which plane Im selecting, also, a way to select parts planes so I can create sketches on other parts too
+see other parts and sketches when sketching something new
 
 ## Actual
 
@@ -35,6 +33,7 @@ n/a
 - Tool versions: n/a
 - Tab: Design
 - Project: test
+- Place: 3D view › div
 
 ## Acceptance criteria
 

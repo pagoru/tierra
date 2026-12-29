@@ -25,12 +25,12 @@ Next id: 0049
 | 0019 | feature | done | p1 | cad | Sketches |
 | 0020 | feature | done | p2 | app | images on issues |
 | 0021 | feature | done | p1 | cad | setting to define the system |
-| 0022 | feature | open | p2 | cad | select polygon to extrude |
+| 0022 | feature | done | p2 | cad | select polygon to extrude |
 | 0023 | bug | done | p0 | cad | somehow after finishing a second sketch, screen is blank |
 | 0024 | bug | done | p3 | app | when closing app it says it crashed |
-| 0025 | feature | open | p1 | cad | creating new sketch, show plane selection |
-| 0026 | bug | open | p2 | cad | when creating sketch it doesnt show anything |
-| 0027 | feature | open | p1 | cad | sketch edit |
+| 0025 | feature | done | p1 | cad | creating new sketch, show plane selection |
+| 0026 | bug | done | p2 | cad | when creating sketch it doesnt show anything |
+| 0027 | feature | done | p1 | cad | sketch edit |
 | 0028 | feature | open | p1 | cad | tools on design |
 | 0029 | feature | done | p2 | cad | bifurcations of work |
 | 0030 | feature | open | p1 | cad | better cameras + orbital controls + faces |
