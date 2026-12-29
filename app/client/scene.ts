@@ -379,12 +379,18 @@ export class Viewport {
       const edge = view?.mesh && edgesOf(view.mesh).find((e) => sameAt(e.at, at.at));
       if (!view || !edge) return;
       const geometry = new LineGeometry().setPositions(edge.points.flatMap((p) => p.toArray()));
-      const material = new LineMaterial({ color, linewidth, depthTest: false });
+      const material = new LineMaterial({ color, linewidth, depthTest: false, transparent: true });
       material.resolution.set(this.box.clientWidth, this.box.clientHeight);
       const line = new Line2(geometry, material);
       line.position.set(...view.at);
-      line.renderOrder = 2;
+      line.renderOrder = 2.1;
       this.marked.add(line);
+      // A thin line of a darker shade around it, so that it shows on a part of its own color.
+      const rim = new Line2(geometry.clone(), new LineMaterial({ color: new THREE.Color(color).multiplyScalar(0.25), linewidth: linewidth + 2, depthTest: false, transparent: true }));
+      rim.material.resolution.copy(material.resolution);
+      rim.position.copy(line.position);
+      rim.renderOrder = 2;
+      this.marked.add(rim);
     };
     for (const p of this.points) {
       const dot = new THREE.Points(
