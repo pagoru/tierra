@@ -129,7 +129,7 @@ export type ViewEvent = { file: string; path: number[]; value: string; values: R
 export type Motion = { seconds: number; frames: Record<string, [number, number, number]>[] };
 
 export type IssueFile = { path: string; text: string };
-export type Board = { repository: string; issues: IssueFile[]; waiting: IssueFile[]; offline: string | null };
+export type Board = { repository: string; issues: IssueFile[]; waiting: IssueFile[]; offline: string | null; fetched: number | null };
 export type Draft = { kind: string; priority: string; area: string; summary: string; description: string; steps: string; expected: string; actual: string; place: string; tab: string; project: string };
 export type Edit = { path: string; base: string; kind: string; status: string; priority: string; area: string; summary: string; resolution: string; description: string; steps: string; expected: string; actual: string };
 export type Filed = { path: string; id: string | null };

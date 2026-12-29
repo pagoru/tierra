@@ -41,3 +41,8 @@
 .issues .hint { min-height: 0; }
 .big { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; padding: 32px; background: rgb(0 0 0 / 0.75); cursor: zoom-out; }
 .big img { max-width: 100%; max-height: 100%; border-radius: var(--radius); }
+.issues .foot { white-space: nowrap; }
+.issues .foot .from { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.issues .refresh { justify-content: center; padding: 4px; }
+.issues .refresh.spin svg { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

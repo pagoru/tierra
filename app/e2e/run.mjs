@@ -320,6 +320,7 @@ try {
   console.log("ok: the search opens a project");
   await shot("opened-by-search");
   await click("[aria-label=Issues]");
+  await until("the time of the last fetch", () => js("return document.querySelector('.issues .foot [role=status]')?.innerText === 'Fetched just now'"));
   await click(".issues button.primary", "New Issue");
   await type(await find(".issues form input"), "Roll back skips a change");
   await click(".issues .pick");
