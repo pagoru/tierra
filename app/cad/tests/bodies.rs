@@ -130,3 +130,26 @@ fn points_make_a_surface_and_an_isocline() {
     let level = add(&mut d, body("isocline", &[&[all(&id)]], &[("angle", "80")]));
     assert!(level.length() > 1.0);
 }
+
+fn sketch(d: &mut Document, plane: &str) -> String {
+    let drawn = format!(
+        r#"{{"plane":"{plane}","points":[{{"id":1,"x":0,"y":0}},{{"id":2,"x":10,"y":0}}],"entities":[{{"t":"line","id":3,"a":1,"b":2}}]}}"#
+    );
+    d.run(Command::AddSketch { sketch: serde_json::from_str(&drawn).unwrap() }).unwrap();
+    d.sketches.last().unwrap().id.clone()
+}
+
+#[test]
+fn a_projected_curve_is_where_two_sketches_meet() {
+    let mut d = empty();
+    let (top, front) = (sketch(&mut d, "top"), sketch(&mut d, "front"));
+    let s = add(&mut d, body("projected", &[&[all(&top)], &[all(&front)]], &[]));
+    close(s.length(), 10.0, 1e-3);
+}
+
+#[test]
+fn fill_closes_an_outline() {
+    let mut d = empty();
+    let sides = ["0,0,0\n10,0,0", "10,0,0\n10,10,0", "10,10,0\n0,10,0", "0,10,0\n0,0,0"].map(|p| all(&line(&mut d, p)));
+    close(add(&mut d, body("fill", &[&sides], &[])).area(), 100.0, 1e-2);
+}
