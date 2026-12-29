@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0061
+Next id: 0062
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -64,3 +64,4 @@ Next id: 0061
 | 0058 | bug | open | p2 | cad | selecting parts |
 | 0059 | feature | open | p2 | cad | grouping |
 | 0060 | feature | open | p2 | cad | toggle dimensions lines and radius on design button |
+| 0061 | feature | open | p2 | cad | moving groups and parts |
