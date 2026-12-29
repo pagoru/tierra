@@ -1,13 +1,15 @@
 /** Draws one sketch on its plane, with typed sizes, snapping and dimensions. */
 import { keys } from "../keys";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Pointer } from "react";
+import { createPortal } from "react-dom";
 import type { ConstraintKind, Dimension, Sketch } from "../api";
+import type { Viewport } from "../scene";
 import { Field, Length } from "../ui";
 import { useUnits } from "../units";
 import { AngleMark, Canvas, Measure, path, toPlane, toScreen, type View } from "./Canvas";
 import { curves, regions } from "./cross";
 import { alignedCorners, CLICKS, commit, LENGTHS, step, tangentArc, tangentAt, typed, type Locked } from "./draw";
-import { angle, crossing, degrees, dist, onSegment, offLine, polar, pointsOf, RAD, round, through, turn, TAU, Model, arcPoints, bezierPoints, ellipsePoints, splinePoints, type P } from "./model";
+import { angle, crossing, degrees, dist, onSegment, offLine, polar, pointsOf, RAD, round, through, turn, TAU, Model, arcPoints, inPlane, inSpace, type Space, bezierPoints, ellipsePoints, splinePoints, type P } from "./model";
 import * as modify from "./modify";
 import { piece, trim } from "./trim";
 import { DEFAULT_SNAPS, free, snap, SNAPS, type SnapKind, type Snapped, type Under } from "./snap";
@@ -52,7 +54,7 @@ type Pick = { e?: number; pt?: number };
 /** Points being set to exact places: after a drag, or for a clicked vertex. */
 type Moved = { ids: number[]; at: P[]; d: P; vertex: boolean; typed: Locked; done: boolean };
 type Drag =
-  | { kind: "pan"; from: [number, number] }
+  | { kind: "pan" | "turn"; from: [number, number] }
   | { kind: "points"; ids: number[]; at: P[]; from: P; bends: { id: number; q: never }[]; single: boolean; moved: boolean; to?: number; curves: number[] }
   | { kind: "dim"; d: Dimension; from: [number, number]; moved: boolean }
   | { kind: "trim"; from: P; cut: boolean };
@@ -61,11 +63,19 @@ type Props = {
   start: Sketch;
   onDone: (sketch: Sketch) => Promise<boolean>;
   onCancel: () => void;
-  /** What to show under it. `final`: with everything made after it too. */
-  under: (final: boolean) => Under;
+  /** The parts and other sketches as they show on the plane, to snap to. */
+  under?: Under;
+  /** The 3D view that it is drawn in, and where its plane is there. */
+  viewport: Viewport;
+  space: Space;
+  /** Whether the model shows, and with what was made after the sketch. */
+  show: { model: boolean; final: boolean };
+  onShow: (show: { model: boolean; final: boolean }) => void;
+  /** Where the tool bar, the panel and the drawing go. */
+  slots: { tools: HTMLElement; panel: HTMLElement; board: HTMLElement };
 };
 
-export function Sketcher({ start, onDone, onCancel, under }: Props) {
+export function Sketcher({ start, onDone, onCancel, under: below, viewport, space, show, onShow, slots }: Props) {
   const u = useUnits();
   /** What was typed, with the lengths in mm. */
   const inMm = (set: Locked): Locked => Object.fromEntries(Object.entries(set).map(([k, v]) => [k, LENGTHS.has(k) ? u.read(v) : v]));
@@ -90,15 +100,31 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
     ctrl: false,
     over: false,
     undo: [] as ReturnType<Model["data"]>[],
-    view: { x: 0, y: 0, z: 4, w: 800, h: 600 } as View,
+    view: { z: 4, w: 800, h: 600 } as View,
     note: "",
   });
   const s = state.current;
-  const [showModel, setShowModel] = useState(true);
-  const [final, setFinal] = useState(false);
-  const below = showModel ? under(final) : undefined;
   const { model, view } = s;
+  Object.assign(view, {
+    z: viewport.scale,
+    to: (p: P) => viewport.project(inSpace(space, p)) ?? [-1e5, -1e5],
+    from: (px: P) => {
+      const hit = viewport.onPlane(px, space.o, space.n);
+      return hit ? (inPlane(space, hit).slice(0, 2) as P) : [0, 0];
+    },
+  });
   const svg = useRef<SVGSVGElement>(null);
+
+  /** Square on the plane, with what is drawn (or the face under it) in the middle. */
+  const look = () => {
+    const own = [...s.model.points.keys()].map((id) => s.model.at(id));
+    const around = own.length ? own : start.on ? (below?.lines ?? []).filter((l) => !l.off).flatMap((l) => [l.a, l.b]) : [];
+    const xs = around.map((p) => p[0]), ys = around.map((p) => p[1]);
+    const mid: P = around.length ? [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] : [0, 0];
+    const half = around.length ? Math.max(20, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 1.2 : 0;
+    // With nothing to frame, 4 pixels to the mm.
+    viewport.face(space.x, space.y, space.n, inSpace(space, mid), half || svg.current!.parentElement!.clientHeight / 8);
+  };
 
   useLayoutEffect(() => {
     const box = svg.current!.parentElement!;
@@ -107,30 +133,25 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
       redraw();
     });
     resize.observe(box);
-    // Fits what is there. A new sketch on a face starts over the face.
-    const all = [...s.model.points.values()];
-    const around = !all.length && start.on ? under(false).lines.filter((l) => !l.off).flatMap((l) => [l.a, l.b]) : [];
-    if (around.length) {
-      const xs = around.map((p) => p[0]), ys = around.map((p) => p[1]);
-      s.view.x = (Math.min(...xs) + Math.max(...xs)) / 2;
-      s.view.y = (Math.min(...ys) + Math.max(...ys)) / 2;
-    }
-    if (all.length) {
-      const far = Math.max(20, ...all.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y))));
-      s.view.z = Math.min(20, Math.min(box.clientWidth, box.clientHeight) / (far * 2.6));
-    }
+    const back = viewport.remember();
+    const drawn = viewport.drawn(redraw);
+    viewport.grid(false);
+    look();
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      s.view.z = Math.max(0.3, Math.min(60, s.view.z * (e.deltaY > 0 ? 1 / 1.15 : 1.15)));
-      redraw();
+      const r = svg.current!.getBoundingClientRect();
+      viewport.wheel(e.deltaY, e.clientX - r.left, e.clientY - r.top);
     };
     const el = svg.current!;
     el.addEventListener("wheel", wheel, { passive: false });
     return () => {
       resize.disconnect();
+      drawn();
       el.removeEventListener("wheel", wheel);
+      viewport.grid(true);
+      back();
     };
-  }, [s]);
+  }, []);
 
   const say = (note: string) => {
     s.note = note;
@@ -328,7 +349,8 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
     s.mouse = toPlane(view, local(e));
     const capture = () => svg.current!.setPointerCapture(e.pointerId);
     if (e.button) {
-      s.drag = { kind: "pan", from: [e.clientX, e.clientY] };
+      // As in the 3D view: the right button turns, the middle one (or Ctrl and right) moves.
+      s.drag = { kind: e.button === 2 && !e.ctrlKey ? "turn" : "pan", from: [e.clientX, e.clientY] };
       return capture();
     }
     s.moved = undefined;
@@ -454,9 +476,10 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
     s.ctrl = e.ctrlKey || e.metaKey;
     s.over = true;
     const drag = s.drag;
-    if (drag?.kind === "pan") {
-      view.x -= (e.clientX - drag.from[0]) / view.z;
-      view.y += (e.clientY - drag.from[1]) / view.z;
+    if (drag?.kind === "pan" || drag?.kind === "turn") {
+      const [x, y] = [e.clientX - drag.from[0], e.clientY - drag.from[1]];
+      if (drag.kind === "pan") viewport.pan(x, y);
+      else viewport.rotate(x * 0.008, y * 0.008);
       drag.from = [e.clientX, e.clientY];
     } else if (drag?.kind === "dim") {
       if (Math.hypot(e.clientX - drag.from[0], e.clientY - drag.from[1]) > 3) drag.moved = true;
@@ -627,10 +650,10 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
   const editing = model.dimensions.find((d) => d.id === s.editing);
 
   return (
-    <div className="sketcher">
-      <Toolbar tool={s.tool} cons={s.cons} onPick={pick} />
-      <div className="sketching">
-        <div className="view card">
+    <>
+      {createPortal(<Toolbar tool={s.tool} cons={s.cons} onPick={pick} />, slots.tools)}
+      {createPortal(
+        <>
           <svg
             ref={svg}
             className="board"
@@ -651,9 +674,7 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
             <Canvas
               view={view}
               model={model}
-              mouse={s.mouse}
               selected={s.selected}
-              under={below?.lines.map((l, i) => <path key={i} className={l.off ? "under off" : "under"} d={path(view, [l.a, l.b])} />)}
             >
               {current && <Ghost view={view} model={model} tool={s.tool} clicks={s.clicks} point={current.point} sides={current.fields.find((f) => f.k === "n")?.v} sweep={current.fields.find((f) => f.k === "s")?.v} radius={current.fields.find((f) => f.k === "r")?.v} />}
               {s.tool === "trim" && s.over && !s.drag && <TrimPreview view={view} points={piece(model, s.mouse, 9 / view.z)?.points} />}
@@ -661,16 +682,16 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
               {showSnap && at.kind !== "grid" && at.kind !== "free" && <SnapMark view={view} at={at} />}
             </Canvas>
           </svg>
-          <div className="over top">
-            <label className="check"><input type="checkbox" checked={showModel} onChange={(e) => setShowModel(e.target.checked)} />Show model</label>
-            {start.id && <label className="check"><input type="checkbox" checked={final} onChange={(e) => setFinal(e.target.checked)} />Final</label>}
+          <div className="over snaps">
+            <label className="check"><input type="checkbox" checked={show.model} onChange={(e) => onShow({ ...show, model: e.target.checked })} />Show model</label>
+            {start.id && <label className="check"><input type="checkbox" checked={show.final} onChange={(e) => onShow({ ...show, final: e.target.checked })} />Final</label>}
             <span className="dim label">Snap</span>
             {SNAPS.map(([id, name]) => (
               <button key={id} title={name} aria-label={name} aria-pressed={s.snaps[id as SnapKind]} onClick={() => ((s.snaps[id] = !s.snaps[id]), redraw())}>
                 {icon(id === "mid" ? "midpoint" : id)}
               </button>
             ))}
-            <button onClick={() => (Object.assign(view, { x: 0, y: 0, z: 4 }), redraw())}>Fit</button>
+            <button title="Square on the sketch plane" onClick={look}>Look at</button>
           </div>
           <div className="over bottom" role="status">{s.note || HINTS[s.tool]}</div>
           {current && (s.over || s.clicks.length > 0 || set) && (
@@ -716,8 +737,11 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
               }}
             />
           )}
-        </div>
-        <aside className="side right card">
+        </>,
+        slots.board,
+      )}
+      {createPortal(
+        <>
           <h2>{start.name || "New sketch"}</h2>
           <div className="fact"><span>Plane</span><span className="dim">{start.on ? "Face of a part" : start.plane[0].toUpperCase() + start.plane.slice(1)}</span></div>
           <h2 className="next">Dimensions</h2>
@@ -739,9 +763,10 @@ export function Sketcher({ start, onDone, onCancel, under }: Props) {
             <button className="primary" onClick={finish}>Finish sketch</button>
             <button onClick={onCancel}>Cancel</button>
           </div>
-        </aside>
-      </div>
-    </div>
+        </>,
+        slots.panel,
+      )}
+    </>
   );
 }
 

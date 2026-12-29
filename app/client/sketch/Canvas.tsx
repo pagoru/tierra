@@ -5,15 +5,15 @@ import { useUnits } from "../units";
 import { angle, dist, polar, type Model, type P } from "./model";
 import { regions } from "./cross";
 
-export type View = { x: number; y: number; z: number; w: number; h: number };
-export const toScreen = (v: View, [x, y]: P): P => [v.w / 2 + (x - v.x) * v.z, v.h / 2 - (y - v.y) * v.z];
-export const toPlane = (v: View, [x, y]: P): P => [(x - v.w / 2) / v.z + v.x, -(y - v.h / 2) / v.z + v.y];
+/** How the plane of the sketch shows in the 3D view. `z` is pixels per mm. */
+export type View = { z: number; w: number; h: number; to: (p: P) => P; from: (px: P) => P };
+export const toScreen = (v: View, p: P): P => v.to(p);
+export const toPlane = (v: View, px: P): P => v.from(px);
 
 export const path = (v: View, points: P[], close = false) =>
   points.map((p, i) => `${i ? "L" : "M"}${toScreen(v, p).map((n) => n.toFixed(1)).join(" ")}`).join("") + (close ? "Z" : "");
 
 const MARKS = { horiz: "H", vert: "V", par: "∥", perp: "⊥", equal: "=" };
-const RULER = 20;
 
 /** A size beside the line from a to b, `off` pixels away. */
 export function Measure({ view, a, b, text, off = 22, id }: { view: View; a: P; b: P; text: string; off?: number; id?: number }) {
@@ -31,12 +31,15 @@ export function Measure({ view, a, b, text, off = 22, id }: { view: View; a: P; 
 }
 
 export function AngleMark({ view, at, degrees }: { view: View; at: P; degrees: number }) {
-  const [x, y] = toScreen(view, at), r = 34, t = (degrees * Math.PI) / 180;
+  // Measured on the plane, so that it stays true when the view is turned.
+  const r = 34 / view.z, t = (degrees * Math.PI) / 180;
+  const [x, y] = toScreen(view, at);
+  const [lx, ly] = toScreen(view, polar(at, r * 1.5, t / 2));
   return (
     <>
-      <path d={`M${x} ${y}h50`} strokeDasharray="3 3" />
-      <path d={`M${x + r} ${y}A${r} ${r} 0 ${degrees > 180 ? 1 : 0} 0 ${x + r * Math.cos(t)} ${y - r * Math.sin(t)}`} />
-      <text x={x + (r + 18) * Math.cos(t / 2)} y={y - (r + 18) * Math.sin(t / 2)}>{Math.round(degrees * 100) / 100}°</text>
+      <path d={`M${x} ${y}L${toScreen(view, polar(at, r * 1.5, 0))}`} strokeDasharray="3 3" />
+      <path d={path(view, Array.from({ length: 25 }, (_, i) => polar(at, r, (t * i) / 24)))} />
+      <text x={lx} y={ly}>{Math.round(degrees * 100) / 100}°</text>
     </>
   );
 }
@@ -71,46 +74,23 @@ function DimensionMark({ view, model, d }: { view: View; model: Model; d: Dimens
   return <Measure view={view} a={a} b={b} off={-off} text={u.show(String(d.v))} id={d.id} />;
 }
 
-function Rulers({ view, mouse }: { view: View; mouse: P }) {
-  const u = useUnits();
-  // Ticks are round numbers of the chosen unit.
-  const major = ([0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((s) => s * u.factor * view.z >= 48) ?? 1000) * u.factor, minor = major / 5;
-  const m = toScreen(view, mouse);
-  let ticks = "";
-  const labels: ReactNode[] = [];
-  const from = toPlane(view, [0, view.h]), to = toPlane(view, [view.w, 0]);
-  for (let i = Math.ceil(from[0] / minor); i * minor < to[0]; i++) {
-    const x = toScreen(view, [i * minor, 0])[0], big = i % 5 === 0;
-    ticks += `M${x} ${RULER}v${big ? -9 : -4}`;
-    if (big && x > RULER + 8) labels.push(<text key={`x${i}`} x={x + 2} y={9}>{u.show(String(i * minor))}</text>);
-  }
-  for (let i = Math.ceil(from[1] / minor); i * minor < to[1]; i++) {
-    const y = toScreen(view, [0, i * minor])[1], big = i % 5 === 0;
-    ticks += `M${RULER} ${y}h${big ? -9 : -4}`;
-    if (big && y > RULER + 8) labels.push(<text key={`y${i}`} transform={`translate(9 ${y - 2}) rotate(-90)`}>{u.show(String(i * minor))}</text>);
-  }
-  return (
-    <g className="ruler">
-      <rect width={view.w} height={RULER} />
-      <rect width={RULER} height={view.h} />
-      <path d={ticks} />
-      {labels}
-      <path className="at" d={`M${m[0]} 0v${RULER}M0 ${m[1]}h${RULER}`} />
-      <text x={3} y={13}>{u.unit}</text>
-    </g>
-  );
-}
+type Props = { view: View; model: Model; selected: { e?: number; pt?: number }[]; children?: ReactNode };
 
-type Props = { view: View; model: Model; mouse: P; selected: { e?: number; pt?: number }[]; children?: ReactNode; under?: ReactNode };
-
-export function Canvas({ view, model, mouse, selected, children, under }: Props) {
+export function Canvas({ view, model, selected, children }: Props) {
   const u = useUnits();
-  let step = u.grid(0) * view.z;
-  while (step < 12) step *= 5;
-  const [ox, oy] = toScreen(view, [0, 0]);
+  let step = u.grid(0);
+  // The part of the plane that is in view, not without end when it is seen nearly edge on.
+  const corners = [[0, 0], [view.w, 0], [0, view.h], [view.w, view.h]].map((c) => toPlane(view, c as P));
+  const middle = toPlane(view, [view.w / 2, view.h / 2]);
+  const reach = (2 * Math.hypot(view.w, view.h)) / view.z;
+  const range = (i: 0 | 1) => [Math.max(middle[i] - reach, Math.min(...corners.map((c) => c[i]))), Math.min(middle[i] + reach, Math.max(...corners.map((c) => c[i])))];
+  const [x0, x1] = range(0), [y0, y1] = range(1);
+  while (step * view.z < 12 || (x1 - x0 + y1 - y0) / step > 600) step *= 5;
+  const line = (a: P, b: P) => path(view, [a, b]);
   let grid = "";
-  for (let x = ((ox % step) + step) % step; x < view.w; x += step) grid += `M${x} 0V${view.h}`;
-  for (let y = ((oy % step) + step) % step; y < view.h; y += step) grid += `M0 ${y}H${view.w}`;
+  for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) grid += line([x, y0], [x, y1]);
+  for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) grid += line([x0, y], [x1, y]);
+  const [ox, oy] = toScreen(view, [0, 0]);
   const marks = new Map<number, Set<string>>();
   for (const c of model.constraints) {
     for (const id of [c.e, c.f]) if (id !== undefined && model.line(id)) marks.set(id, (marks.get(id) ?? new Set()).add(MARKS[c.t]));
@@ -121,9 +101,8 @@ export function Canvas({ view, model, mouse, selected, children, under }: Props)
         <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 1L7 4L0 7Z" fill="currentColor" /></marker>
       </defs>
       <path className="grid" d={grid} />
-      <path className="axis" d={`M0 ${oy}H${view.w}M${ox} 0V${view.h}`} />
+      <path className="axis" d={line([x0, 0], [x1, 0]) + line([0, y0], [0, y1])} />
       <circle className="origin" cx={ox} cy={oy} r={3} />
-      {under}
       {regions(model).map((r, i) => <path key={i} className="fill" fillRule="evenodd" d={[r.outer, ...r.holes].map((l) => path(view, l, true)).join("")} />)}
       {model.entities.map((e) =>
         e.t === "point" ? null : <path key={e.id} className={`l${e.cons ? " cons" : ""}${selected.some((s) => s.e === e.id) ? " sel" : ""}`} d={path(view, model.samples(e))} />,
@@ -139,7 +118,6 @@ export function Canvas({ view, model, mouse, selected, children, under }: Props)
       })}
       <g className="dim">{model.dimensions.map((d) => <DimensionMark key={d.id} view={view} model={model} d={d} />)}</g>
       {children}
-      <Rulers view={view} mouse={mouse} />
     </>
   );
 }
