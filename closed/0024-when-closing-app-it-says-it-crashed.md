@@ -1,12 +1,12 @@
 ---
 id: "0024"
 type: bug
-status: open
+status: done
 priority: p3
 area: app
 summary: when closing app it says it crashed
 assignee: ""
-resolution: ""
+resolution: "PR #22"
 created: 2026-12-29
 ---
 
@@ -42,3 +42,5 @@ n/a
 ## Notes
 
 n/a
+
+Cause not reproduced (PR #22 is the likely fix). Reopen if it still says it crashed; `coredumpctl info` then shows which process.
