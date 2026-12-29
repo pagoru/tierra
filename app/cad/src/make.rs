@@ -485,6 +485,7 @@ impl Maker<'_> {
             bodies: self.scope.bodies.to_vec(),
             copies: Vec::new(),
             composites: Vec::new(),
+            outline: Vec::new(),
             references: Vec::new(),
         };
         let found = body::build(&document).into_iter().find(|b| b.0 == id).ok_or("that surface is no longer in the project")?;

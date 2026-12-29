@@ -43,9 +43,44 @@ pub struct Document {
     pub references: Vec<Reference>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub composites: Vec<Composite>,
+    /// The parts list: folders, and the order. Parts that it leaves out come last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outline: Vec<Node>,
     /// More of a part in the assembly. They follow the part's shape.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copies: Vec<Copied>,
+}
+
+/// A line of the parts list: a part by its id, or a folder of lines.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Node {
+    Part(String),
+    Folder {
+        #[serde(default)]
+        id: String,
+        name: String,
+        items: Vec<Node>,
+    },
+}
+
+impl Node {
+    /// The ids of the parts on this line and inside it.
+    pub fn parts<'a>(&'a self, out: &mut Vec<&'a str>) {
+        match self {
+            Node::Part(id) => out.push(id),
+            Node::Folder { items, .. } => items.iter().for_each(|n| n.parts(out)),
+        }
+    }
+
+    /// The name and the items of the folder `id`, here or inside.
+    pub fn folder<'a>(&'a self, id: &str) -> Option<(&'a str, &'a [Node])> {
+        match self {
+            Node::Part(_) => None,
+            Node::Folder { id: own, name, items } if own == id => Some((name, items)),
+            Node::Folder { items, .. } => items.iter().find_map(|n| n.folder(id)),
+        }
+    }
 }
 
 /// Several parts handled as one.

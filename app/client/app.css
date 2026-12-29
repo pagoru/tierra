@@ -16,6 +16,10 @@ body {
 h2, p, fieldset { margin: 0; }
 h2 { font-size: 13px; font-weight: 600; }
 h2.next { margin-top: 12px; }
+.parts { display: flex; flex-direction: column; gap: 6px; border: 1px solid transparent; border-radius: var(--radius); }
+.parts > .row { margin-top: 12px; }
+.parts.drop, .item.drop { border: 1px dashed var(--accent); }
+.item .twist { flex: none; width: 20px; padding: 0; justify-content: center; }
 
 button {
   display: flex;

@@ -1,8 +1,10 @@
 /** Parts, their features, and everything that can be changed about them. */
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Act } from "./App";
-import { api, type Body, type Command, type Document, type Edges, type Extrude as Shaped, type FaceRef, type Feature, type Op, type Part, type Preview, type Reference, type Sketch as Drawing, type Snapshot, type Source, type View } from "./api";
-import { askText, menuFor, openMenu, type Item } from "./ContextMenu";
+import { api, type Body, type Command, type Document, type Edges, type Extrude as Shaped, type FaceRef, type Feature, type Node, type Op, type Part, type Preview, type Reference, type Sketch as Drawing, type Snapshot, type Source, type View } from "./api";
+import { askText, askYes, menuFor, openMenu, type Item } from "./ContextMenu";
+import { PartList } from "./design/PartList";
+import { chosenParts, filed, find, freeId, freeName, movedOut, outlineOf, renamed, unpacked } from "./design/outline";
 import { Construct } from "./design/Construct";
 import { blankBody, complete, FABRICATION, fabrication, picking as withPick, TOOLS as BODY_TOOLS } from "./design/construct";
 import { DepthArrow } from "./design/DepthArrow";
@@ -127,9 +129,12 @@ type Props = {
 export function Design({ open, act, goto, onSketching, start: run, onNote, onError }: Props) {
   const { document } = open;
   const u = useUnits();
-  const [picked, setPicked] = useState<string>();
+  const [picked, setOne] = useState<string>();
+  /** Folders, or several parts, picked in the list. Then no single part is. */
+  const [group, setGroup] = useState<string[]>([]);
+  const setPicked = useCallback((id: string | undefined) => (setOne(id), setGroup([])), []);
   // Chosen in the search.
-  useEffect(() => void (goto && setPicked(goto.part)), [goto]);
+  useEffect(() => void (goto && setPicked(goto.part)), [goto, setPicked]);
   const [hidden, setHidden] = useState(new Set<string>());
   const [shapes, setShapes] = useState<Shapes>();
   /** The sketch being drawn. */
@@ -159,7 +164,9 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const [toOpen, setToOpen] = useState<{ part: string; index: number }>();
   const [materials, setMaterials] = useState<[string, number][]>([]);
   useEffect(() => void api.materials().then(setMaterials), []);
-  const shown = useMemo(() => shownOf(document, open.parts, hidden, picked), [document, open.parts, hidden, picked]);
+  const listed = useMemo(() => outlineOf(document), [document]);
+  const grouped = useMemo(() => chosenParts(listed, group), [listed, group]);
+  const shown = useMemo(() => shownOf(document, open.parts, hidden, group.length ? grouped : picked), [document, open.parts, hidden, picked, group, grouped]);
   const part = document.parts.find((p) => p.id === picked);
   const visible = useMemo(() => (document.sketches ?? []).filter((k) => !hidden.has(k.id) || k.id === chosen), [document.sketches, hidden, chosen]);
   /** The picked plane or mate connector. */
@@ -582,6 +589,65 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     { label: "Delete", danger: true, run: () => void act({ do: "removeSketch", sketch: k.id }) },
   ];
 
+  const showParts = (ids: string[], on: boolean) => setHidden((all) => new Set(on ? [...all].filter((id) => !ids.includes(id)) : [...all, ...ids]));
+  const arrange = (next: Node[]) => act({ do: "arrange", outline: next });
+  const pickLines = (ids: string[]) => {
+    setChosen(undefined);
+    setPlacing(false);
+    if (ids.length === 1 && document.parts.some((p) => p.id === ids[0])) return setPicked(ids[0]);
+    setOne(undefined);
+    setGroup(ids);
+  };
+  const newFolder = (ids: string[]) =>
+    void askText("Folder name", freeName(listed)).then(async (name) => {
+      if (!name?.trim()) return;
+      const id = freeId(listed);
+      if ((await arrange(filed(listed, ids, name))) && ids.length) pickLines([id]);
+    });
+  /** For folders and several parts: what makes sense for all of them at once. */
+  const groupMenu = (ids: string[]): Item[] => {
+    const held = chosenParts(listed, ids);
+    const parts = document.parts.filter((p) => held.includes(p.id));
+    const one = ids.length === 1 ? find(listed, ids[0]) : undefined;
+    const folder = one && typeof one.node !== "string" ? one.node : undefined;
+    const title = folder?.name ?? `${held.length} parts`;
+    const none = !held.length;
+    const off = !none && held.every((id) => hidden.has(id));
+    const saved = (what: Promise<string>) => void what.then((path) => onNote(`Saved to ${path}`), (e) => onError(String(e)));
+    const stl = async () => {
+      try {
+        let last = "";
+        for (const p of parts) last = await api.export(open.id, p.id, "stl");
+        onNote(`Saved ${parts.length} STL files, the last to ${last}`);
+      } catch (e) {
+        onError(String(e));
+      }
+    };
+    return [
+      { heading: title },
+      ...(folder ? [{ label: "Rename…", run: () => rename("Folder name", folder.name, (name) => ({ do: "arrange", outline: renamed(listed, folder.id, name) })) }] : []),
+      { label: "Material", disabled: none, sub: materials.map(([m]) => ({ label: m, checked: parts.every((p) => p.material === m), run: () => void act({ do: "setParts", parts: held, material: m }) })) },
+      { label: "Color", disabled: none, sub: PALETTE.map(([color, name]) => ({ label: name, checked: parts.every((p) => p.color === color), run: () => void act({ do: "setParts", parts: held, color }) })) },
+      { label: "Export", disabled: none, sub: [{ label: "STL, one file per part", run: () => void stl() }, { label: "STEP, one file", run: () => saved(api.export(open.id, folder ? folder.id : held.join(","), "step")) }] },
+      { label: "Zoom to", disabled: none || off, run: () => viewport.current?.zoomTo(held) },
+      "-",
+      { label: off ? "Show" : "Hide", disabled: none, run: () => showParts(held, off) },
+      { label: "Hide other parts", disabled: none, run: () => setHidden((all) => new Set([...[...all].filter((id) => !held.includes(id)), ...document.parts.map((p) => p.id).filter((id) => !held.includes(id))])) },
+      { label: "Show all parts", run: () => showParts(document.parts.map((p) => p.id), true) },
+      "-",
+      { label: "Add selection to folder…", run: () => newFolder(ids) },
+      ...(folder ? [{ label: "Unpack folder", run: () => void arrange(unpacked(listed, folder.id)) }] : []),
+      ...(one?.parent ? [{ label: "Move out of folder", run: () => void arrange(movedOut(listed, ids[0])) }] : []),
+      "-",
+      {
+        label: `Delete ${held.length} ${held.length === 1 ? "part" : "parts"}`,
+        danger: true,
+        disabled: none,
+        run: () => void askYes(`Delete ${held.length} ${held.length === 1 ? "part" : "parts"}?`, "Delete").then((yes) => yes && act({ do: "removeParts", parts: held })),
+      },
+    ];
+  };
+
   const ownItems = (of: Part): Item[] => {
     const ids = document.parts.map((p) => p.id);
     const failed = !!open.parts.find((v) => v.id === of.id)?.failure;
@@ -596,6 +662,9 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       { label: hidden.has(of.id) ? "Show" : "Hide", run: () => flip(of.id) },
       { label: "Hide other parts", run: () => only(ids, of.id) },
       { label: "Show all parts", run: () => only(ids) },
+      "-",
+      { label: "Add selection to folder…", run: () => newFolder([of.id]) },
+      ...(find(listed, of.id)?.parent ? [{ label: "Move out of folder", run: () => void arrange(movedOut(listed, of.id)) }] : []),
     ];
   };
   /** The scripts are read first, so that the menu does not grow once it is up. */
@@ -817,28 +886,19 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
           </div>
         ))}
         {document.references?.filter((r) => r.id === marked).map((r) => <ReferenceForm key={r.id} reference={r} act={act} />)}
-        <h2 className="next">Parts</h2>
-        {document.parts.filter((p) => !document.composites?.some((c) => c.closed && c.parts.includes(p.id))).map((p) => {
-          const failed = open.parts.find((v) => v.id === p.id)?.failure;
-          return (
-            <div
-              key={p.id}
-              className={p.id === picked ? "item on" : "item"}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                partMenu(p, { x: e.clientX, y: e.clientY });
-              }}
-            >
-              <button className="grow" title={failed?.why} onClick={() => (body ? feed(p.id) : (pickPart(p.id), setPlacing(false)))}>
-                <span className="swatch" style={{ background: p.color }} />
-                <span className="cut">{p.name}</span>
-                {failed && <span className="bad">Error</span>}
-              </button>
-              {eye(p.id, p.name)}
-            </div>
-          );
-        })}
-        {!count && <p className="dim">Extrude a sketch to get a part.</p>}
+        <PartList
+          document={document}
+          views={open.parts}
+          picked={picked ? [picked] : group}
+          pick={pickLines}
+          hidden={hidden}
+          show={showParts}
+          arrange={(next) => void arrange(next)}
+          newFolder={() => newFolder(picked && document.parts.some((p) => p.id === picked) ? [picked] : group)}
+          take={body ? (id) => feed(id) : undefined}
+          partMenu={partMenu}
+          groupMenu={groupMenu}
+        />
         {!!document.composites?.length && <h2 className="next">Composite parts</h2>}
         {document.composites?.map((c) => {
           const off = c.parts.every((id) => hidden.has(id));
@@ -970,6 +1030,8 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
             {(document.references ?? []).map((r) => <button key={r.id} onClick={() => draw({ ...blank("top"), on: r.frame, reference: r.id })}>{r.name}</button>)}
             <button onClick={() => setPlacing(false)}>Cancel</button>
           </>
+        ) : group.length ? (
+          <GroupPanel outline={listed} ids={group} parts={document.parts.filter((p) => grouped.includes(p.id))} />
         ) : sketch ? (
           <SketchPanel key={sketch.id} sketch={sketch} act={act} onEdit={() => edit(sketch)} onExtrude={() => startMake("extrude")} picked={picks.map(name)} />
         ) : part && view ? (
@@ -980,6 +1042,23 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       </aside>
       </div>
     </div>
+  );
+}
+
+/** What is picked when it is a folder or several parts. */
+function GroupPanel({ outline, ids, parts }: { outline: Node[]; ids: string[]; parts: Part[] }) {
+  const one = ids.length === 1 ? find(outline, ids[0])?.node : undefined;
+  const folder = typeof one === "object" ? one : undefined;
+  const material = parts.every((p) => p.material === parts[0]?.material) ? (parts[0]?.material ?? "None") : "Mixed";
+  return (
+    <>
+      <h2>{folder?.name ?? `${parts.length} parts`}</h2>
+      {folder && <p className="dim">Folder</p>}
+      <Fact name="Parts" value={String(parts.length)} />
+      <Fact name="Material" value={material} />
+      <p className="dim">{parts.map((p) => p.name).join(", ")}</p>
+      <p className="dim">Right-click it in the list to change them all.</p>
+    </>
   );
 }
 

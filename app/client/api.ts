@@ -86,6 +86,8 @@ export type Layout =
   | { kind: "mirror"; plane: PlaneRef };
 export type Combine = "union" | "subtract" | "intersect";
 
+/** A line of the parts list: a part by its id, or a folder. */
+export type Node = string | { id: string; name: string; items: Node[] };
 export type Composite = { id: string; name: string; parts: string[]; closed: boolean };
 /** A part of another project as it was when brought in. The core reads the rest. */
 export type Derived = { project: string; part: string; parts: Part[]; sketches?: Sketch[]; variables?: Variables };
@@ -137,7 +139,7 @@ export type Variables = Record<string, Value>;
 export type Source = { of: string; at?: Point; face?: boolean };
 /** A curve or a surface. */
 export type Body = { id: string; name: string; tool: string; picks: Source[][]; values: Record<string, string> };
-export type Document = { name: string; description: string; materials?: string[]; variables: Variables; parts: Part[]; sketches?: Sketch[]; bodies?: Body[]; references?: Reference[]; composites?: Composite[]; copies?: { id: string; of: string; at: Triple }[] };
+export type Document = { name: string; description: string; materials?: string[]; variables: Variables; parts: Part[]; sketches?: Sketch[]; bodies?: Body[]; references?: Reference[]; composites?: Composite[]; outline?: Node[]; copies?: { id: string; of: string; at: Triple }[] };
 
 export type Face = { first: number; count: number; flat: boolean; normal: Point; offset: number };
 /** `kind`: 0 a straight edge, 1 a circle, 2 another curve. */
@@ -220,6 +222,9 @@ export type Command =
   | { do: "describe"; name: string; description: string }
   | { do: "addPart"; name: string; material: string; color: string; feature: Feature }
   | { do: "removePart"; part: string }
+  | { do: "removeParts"; parts: string[] }
+  | { do: "setParts"; parts: string[]; material?: string; color?: string }
+  | { do: "arrange"; outline: Node[] }
   | { do: "renamePart"; part: string; name: string }
   | { do: "setMaterial"; part: string; material: string }
   | { do: "setColor"; part: string; color: string }
