@@ -11,11 +11,21 @@ Open them with the gear, Ctrl+, or the search. Changes apply at once, and each c
 | `appearance.theme` | `darcula`, `dark`, `light` |
 | `appearance.cornerRadius` | `8` (0 to 14) |
 | `appearance.glow` | `true` |
+| `units.length` | `mm`, `cm`, `m`, `in`, `ft` |
+| `units.angle` | `degrees`, `radians` (no tool takes an angle yet) |
+| `units.circles` | `diameter`, `radius` |
+| `units.mass` | `g`, `oz` |
+| `units.temperature` | `celsius`, `fahrenheit` (nothing shows one yet) |
+| `units.decimals` | `3` (`0` to `3`) |
 | `parts.material` | `PLA`, or another material |
 | `update.auto` | `true` |
 | `update.channel` | `stable`, `canary` |
 
 Add one in `app/client/settings/schema.ts`: the dialog and both searches follow.
+
+## Units
+
+Projects always save mm and grams; units only change what is shown and typed (`app/client/units.ts`). A length takes a unit, such as `1/2 in`. In a formula that uses variables, numbers are mm. Scripts work in mm.
 
 ## Themes
 
