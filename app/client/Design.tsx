@@ -443,7 +443,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
 
     useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLInputElement && e.target.type !== "checkbox";
+      const typing = e.target instanceof Element && !!e.target.closest("input:not([type=checkbox]), textarea, select, [contenteditable]");
       if (busy || typing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.shiftKey && e.key.toLowerCase() === "e") startMake("extrude");
       else if (e.shiftKey && e.key.toLowerCase() === "w") startMake("revolve");
@@ -453,7 +453,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
       else if (e.key === "Enter" && modify && !(e.target instanceof HTMLButtonElement)) void acceptModify();
       else if (e.key === "Escape") (stop(), setPlacing(false));
       else if (e.key === "Enter" && shape && !(e.target instanceof HTMLButtonElement)) void acceptShape();
-      else if (e.key === "Enter" && body && !(e.target instanceof HTMLButtonElement) && !(e.target instanceof HTMLTextAreaElement)) void acceptBody();
+      else if (e.key === "Enter" && body && !(e.target instanceof HTMLButtonElement)) void acceptBody();
       else if (e.key === "Enter" && setup && !(e.target instanceof HTMLButtonElement)) void accept();
       else return;
       e.preventDefault();
