@@ -1,12 +1,12 @@
 ---
 id: "0030"
 type: feature
-status: open
+status: done
 priority: p1
 area: cad
 summary: better cameras + orbital controls + faces
 assignee: ""
-resolution: ""
+resolution: PR #23, #28
 created: 2026-12-29
 ---
 
@@ -37,8 +37,8 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Works as described, with tests.
-- [ ] Docs updated.
+- [x] Works as described, with tests.
+- [x] Docs updated.
 
 ## Notes
 

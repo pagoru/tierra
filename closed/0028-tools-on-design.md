@@ -1,12 +1,12 @@
 ---
 id: "0028"
 type: feature
-status: open
+status: done
 priority: p1
 area: cad
 summary: tools on design
 assignee: ""
-resolution: ""
+resolution: PR #28
 created: 2026-12-29
 ---
 
@@ -36,8 +36,8 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Works as described, with tests.
-- [ ] Docs updated.
+- [x] Works as described, with tests.
+- [x] Docs updated.
 
 ## Notes
 

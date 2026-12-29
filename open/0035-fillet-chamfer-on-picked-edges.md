@@ -43,3 +43,5 @@ Not built, or only a simpler version on a part.
 ## Notes
 
 Onshape: https://cad.onshape.com/help/Content/PartStudio/feature_tools.htm. Related: 0028.
+
+PR #28: fillet and chamfer on picked edges and faces are on the tool bar. Left: face blend and the other Onshape options.
