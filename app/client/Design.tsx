@@ -178,6 +178,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   const part = document.parts.find((p) => p.id === picked);
   const visible = useMemo(() => (document.sketches ?? []).filter((k) => !hidden.has(k.id) || k.id === chosen), [document.sketches, hidden, chosen]);
   const dimensioned = useMemo(() => visible.filter((k) => !hidden.has(k.id)).map((k) => ({ sketch: k, space: sketchSpace(k, open.parts) })), [visible, hidden, open.parts]);
+  useEffect(() => setShow({ model: true, final: false }), [drawing?.id]);
   /** The model around the sketch being drawn: as it was before it, unless Final. */
   const around = useMemo(() => {
     if (!drawing) return undefined;

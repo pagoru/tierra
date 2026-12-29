@@ -154,6 +154,9 @@ try {
   await click('[aria-label="Design tools"] button', "Sketch");
   await click(".side.right button", "Top plane");
   await click('[aria-label="Corner rectangle"]');
+  same(await js("return !!document.querySelector('.view3d .canvas') && !!document.querySelector('.view3d .board')"), true, "a sketch is drawn inside the 3D view");
+  // The camera takes a moment to turn to the plane.
+  await pause(600);
   const middle = await js("const b = document.querySelector('.board').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map(Math.round)");
   // Both corners by typing: X and Y, then width and height.
   await hover(middle);

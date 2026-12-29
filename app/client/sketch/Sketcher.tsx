@@ -121,8 +121,9 @@ export function Sketcher({ start, onDone, onCancel, under: below, viewport, spac
     const around = own.length ? own : start.on ? (below?.lines ?? []).filter((l) => !l.off).flatMap((l) => [l.a, l.b]) : [];
     const xs = around.map((p) => p[0]), ys = around.map((p) => p[1]);
     const mid: P = around.length ? [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] : [0, 0];
-    const half = around.length ? Math.max(20, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) : 60;
-    viewport.face(space.x, space.y, space.n, inSpace(space, mid), half * 1.2);
+    const half = around.length ? Math.max(20, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 1.2 : 0;
+    // With nothing to frame, 4 pixels to the mm.
+    viewport.face(space.x, space.y, space.n, inSpace(space, mid), half || svg.current!.parentElement!.clientHeight / 8);
   };
 
   useLayoutEffect(() => {
