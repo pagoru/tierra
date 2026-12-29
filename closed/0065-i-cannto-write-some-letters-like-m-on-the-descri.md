@@ -1,12 +1,12 @@
 ---
 id: "0065"
 type: bug
-status: open
+status: done
 priority: p0
 area: cad
 summary: I cannto write some letters like "m" on the description
-assignee: ""
-resolution: ""
+assignee: "claude"
+resolution: "PR #54"
 created: 2026-12-29
 ---
 

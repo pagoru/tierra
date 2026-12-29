@@ -66,9 +66,9 @@ Next id: 0069
 | 0060 | feature | done | p2 | cad | toggle dimensions lines and radius on design button |
 | 0061 | feature | done | p2 | cad | moving groups and parts |
 | 0062 | feature | done | p2 | app | full-width 3D view with glass panels |
-| 0063 | bug | open | p1 | app | the header glows |
-| 0064 | bug | open | p1 | cad | the inferior menu on the 3d view has text problems readability |
-| 0065 | bug | open | p0 | cad | I cannto write some letters like "m" on the description |
+| 0063 | bug | done | p1 | app | the header glows |
+| 0064 | bug | done | p1 | cad | the inferior menu on the 3d view has text problems readability |
+| 0065 | bug | done | p0 | cad | I cannto write some letters like "m" on the description |
 | 0066 | feature | open | p1 | app | when clicking outside a dialog |
 | 0067 | feature | open | p1 | app | show settings as other options |
 | 0068 | bug | open | p2 | cad | red not visible when transforming moving |

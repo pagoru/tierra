@@ -1,12 +1,12 @@
 ---
 id: "0063"
 type: bug
-status: open
+status: done
 priority: p1
 area: app
 summary: the header glows
-assignee: ""
-resolution: ""
+assignee: "claude"
+resolution: "PR #54"
 created: 2026-12-29
 ---
 

@@ -1,12 +1,12 @@
 ---
 id: "0064"
 type: bug
-status: open
+status: done
 priority: p1
 area: cad
 summary: the inferior menu on the 3d view has text problems readability
-assignee: ""
-resolution: ""
+assignee: "claude"
+resolution: "PR #54"
 created: 2026-12-29
 ---
 
