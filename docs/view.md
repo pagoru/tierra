@@ -23,7 +23,7 @@ The view fills the window, and the bars and panels float over it on glass. The t
 
 ## Tools
 
-Handles and picked faces and edges have a thin dark rim, so that they show on a part of their own color.
+Handles have a soft shadow, and the red ones are a deep red, so that they show on the part under them.
 
 The [feature tools](features.md) are on the tool bar. Pick edges or faces and then the tool, or the tool first. The model shows the result before Accept. Fillet is also Shift+F.
 

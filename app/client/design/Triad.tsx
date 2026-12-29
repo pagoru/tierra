@@ -23,6 +23,8 @@ type Props = {
 const AXES = ["x", "y", "z"] as const;
 const TURNS = ["rx", "ry", "rz"] as const;
 const COLORS = ["#e5786f", "#3a9d5d", "#6ea0ff"];
+/** The handles' red is deeper than the labels', to stand out on a red part. */
+const HANDLES = ["#c1121f", COLORS[1], COLORS[2]];
 /** The length of an arrow, in pixels. */
 const ARM = 84;
 const UNIT: Point[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
@@ -153,7 +155,7 @@ export function Triad({ viewport, at, snaps, value, onChange, onPivot, onAccept,
     <>
       <svg className="triad">
         {AXES.map((axis, i) => (
-          <g key={axis} style={{ color: COLORS[i] }}>
+          <g key={axis} style={{ color: HANDLES[i] }}>
             <polygon className="square" points={[on(i, 0.18, 0.18), on(i, 0.42, 0.18), on(i, 0.42, 0.42), on(i, 0.18, 0.42)].join(" ")} {...handle({ kind: "plane", axis: i }, `Move across ${axis.toUpperCase()}`)} />
             <polyline className="ring" points={ring(i)} />
             <polyline className="grab" points={ring(i)} {...handle({ kind: "turn", axis: i }, `Rotate about ${axis.toUpperCase()}`)} />
