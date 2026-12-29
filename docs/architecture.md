@@ -6,6 +6,8 @@ The window never builds solids. It sends a command and shows the snapshot that c
 app/client (React, three.js) -> app/core (Tauri) -> app/cad (Rust) -> OpenCascade, git
 ```
 
+On close, the window kills WebKit's web process: left to exit by itself, it can crash inside the NVIDIA driver.
+
 ## The core, `app/cad`
 
 | File | What it does |

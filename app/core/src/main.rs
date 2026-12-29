@@ -6,7 +6,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{Manager, State, WebviewWindow, WindowEvent};
 use tierra_cad::command::Command;
 use tierra_cad::issues::{Board, Draft, Edit, Filed, Issues};
 use tierra_cad::model::{Document, MATERIALS, View};
@@ -243,8 +243,23 @@ fn update_start(updates: State<Updates>, channel: String) -> Reply<()> {
 #[tauri::command]
 fn update_restart(app: tauri::AppHandle, updates: State<Updates>) -> Reply<()> {
     updates.reopen()?;
+    for window in app.webview_windows().values() {
+        end_web_process(window);
+    }
     app.exit(0);
     Ok(())
+}
+
+/// Kills the page's process before the window goes. Left to exit by itself, it can crash inside
+/// the NVIDIA driver, which the desktop reports as a crash. It holds nothing to save: every change
+/// is written by this process.
+fn end_web_process(window: &WebviewWindow) {
+    #[cfg(target_os = "linux")]
+    {
+        use webkit2gtk::WebViewExt;
+        // If this fails the window still closes, as it did before.
+        let _ = window.with_webview(|w| w.inner().terminate_web_process());
+    }
 }
 
 /// The numbers behind typed values, for the sketch on screen.
@@ -266,6 +281,13 @@ fn main() {
         .manage(Mutex::new(preferences))
         .manage(Updates::find())
         .manage(Mutex::new(Issues::find().expect("Tierra needs a home folder")))
+        .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::CloseRequested { .. })
+                && let Some(window) = window.get_webview_window(window.label())
+            {
+                end_web_process(&window);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             projects,
             preview,
