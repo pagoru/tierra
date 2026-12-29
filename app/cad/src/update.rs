@@ -121,6 +121,30 @@ impl Updates {
         Err(format!("The update failed. {}", String::from_utf8_lossy(&said).trim()))
     }
 
+    /// Writes down what the running package is, and adds the `tierra` command: what install.sh does.
+    pub fn register(&self, package: &std::path::Path) -> std::io::Result<()> {
+        fs::create_dir_all(&self.share)?;
+        if let Some(bin) = self.launcher.parent() {
+            fs::create_dir_all(bin)?;
+        }
+        // In one step, because the old command may be running.
+        let new = self.launcher.with_extension("new");
+        fs::copy(package.join("tierra"), &new)?;
+        fs::rename(new, &self.launcher)?;
+        fs::copy(package.join("repository"), self.share.join("repository"))?;
+        fs::copy(package.join("version"), self.share.join("version")).map(drop)
+    }
+
+    /// Gets a newer version for the next start, unless automatic updates are off.
+    pub fn in_background(&self) {
+        let mut command = spawn::command(&self.launcher);
+        command.arg("--auto-update").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        // If this fails Tierra stays as it is.
+        if let Ok(mut child) = command.spawn() {
+            std::thread::spawn(move || child.wait());
+        }
+    }
+
     /// Starts the installed Tierra, to take this one's place.
     pub fn reopen(&self) -> Result<(), String> {
         let mut command = spawn::command(&self.launcher);

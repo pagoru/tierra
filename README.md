@@ -4,7 +4,11 @@ A desktop CAD program: model pieces with many parts, assemble them and print the
 
 **Status:** first version. You can model parts, keep every version, and export STL and STEP. Assemblies, slicing and printing are not built yet: see [docs/plan/features.md](docs/plan/features.md).
 
-## Install (Linux, 64-bit)
+## Install on macOS (Apple Silicon)
+
+Download `tierra-macos.dmg` or `tierra-macos.tar.gz` from the [newest release](../../releases/latest): see [docs/macos.md](docs/macos.md).
+
+## Install on Linux (64-bit)
 
 Download `tierra-linux-x64.tar.gz` from the [newest release](../../releases/latest) and unpack it in an empty folder. Then, in that folder:
 

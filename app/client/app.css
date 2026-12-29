@@ -114,6 +114,8 @@ main { display: flex; flex: 1; gap: 6px; min-height: 0; }
 
 /* Header */
 .titlebar { display: flex; flex: none; align-items: center; gap: 4px; height: 34px; padding: 0 2px 2px; color: var(--strong); white-space: nowrap; }
+/* Room for the three window buttons of macOS. */
+html.mac .titlebar { padding-left: 76px; }
 .titlebar .logo { flex: none; margin: 0 4px 0 6px; color: var(--logo); }
 .titlebar .label { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 .titlebar .open, .titlebar [aria-selected="true"] { background: var(--pressed); }

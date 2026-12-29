@@ -1,4 +1,5 @@
 /** The project's scripts, edited here. Saving makes a commit. */
+import { keys } from "./keys";
 import { EditorView } from "@codemirror/view";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Snapshot, type Sources } from "./api";
@@ -121,7 +122,7 @@ export function Code({ open, onSave, onError }: Props) {
           <>
             <div className="row bar">
               <span className="grow cut">{file.name}{changed && " •"}</span>
-              <button className="primary" title="Ctrl+S" disabled={!changed} onClick={() => void save()}>Save</button>
+              <button className="primary" title={keys("Ctrl+S")} disabled={!changed} onClick={() => void save()}>Save</button>
               <button disabled={!changed} onClick={() => (drafts.delete(key(file.name)), setReset((n) => n + 1))}>Discard</button>
             </div>
             <Editor

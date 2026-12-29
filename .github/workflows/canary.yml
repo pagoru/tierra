@@ -1,4 +1,4 @@
-# Builds every master commit for Linux and publishes it as the "canary" prerelease. See docs/releases.md.
+# Builds every master commit for Linux and macOS and publishes it as the "canary" prerelease. See docs/releases.md.
 name: Canary
 
 on:
@@ -22,18 +22,37 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            runner: ubuntu-24.04
+            package: tierra-linux-x64.tar.gz
+          # Apple Silicon only. Homebrew's libraries need the macOS they were built for, so not the newest.
+          - os: macos
+            runner: macos-15
+            package: tierra-macos.tar.gz
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: Build
-        run: sh app/release/package.sh local "$GITHUB_SHA" dist-release/tierra-linux-x64.tar.gz
+        run: sh app/release/package.sh local "$GITHUB_SHA" dist-release/${{ matrix.package }}
       - name: Install it and use it
-        run: sh app/release/test.sh dist-release/tierra-linux-x64.tar.gz
+        run: sh app/release/test.sh "dist-release/${{ matrix.package }}"
+        env:
+          TIERRA_SHOT: ${{ runner.temp }}/window.png
+      - uses: actions/upload-artifact@v7
+        if: matrix.os == 'macos'
+        with:
+          name: window-macos
+          path: ${{ runner.temp }}/window.png
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
-          name: canary-linux
+          name: canary-${{ matrix.os }}
           path: dist-release/
           retention-days: 1
           if-no-files-found: error

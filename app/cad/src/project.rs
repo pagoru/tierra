@@ -745,7 +745,7 @@ impl Home {
 
     /// Moves a project to the system's trash, where it can be taken back from.
     pub fn delete(&self, id: &str) -> Result<(), String> {
-        trash::delete(self.dir(id)?).map_err(|e| format!("the project could not be moved to the trash: {e}"))
+        to_trash(&self.dir(id)?).map_err(|e| format!("the project could not be moved to the trash: {e}"))
     }
 
     pub fn folder_of(&self, id: &str) -> Result<PathBuf, String> {
@@ -870,6 +870,20 @@ impl Home {
             }
         }
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn to_trash(folder: &Path) -> Result<(), trash::Error> {
+    trash::delete(folder)
+}
+
+/// Without asking Finder, which would want the permission to control it.
+#[cfg(target_os = "macos")]
+fn to_trash(folder: &Path) -> Result<(), trash::Error> {
+    use trash::macos::{DeleteMethod, TrashContextExtMacos};
+    let mut context = trash::TrashContext::default();
+    context.set_delete_method(DeleteMethod::NsFileManager);
+    context.delete(folder)
 }
 
 /// Links are copied as links, so that a copy never reaches outside its own folder.

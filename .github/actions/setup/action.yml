@@ -9,13 +9,21 @@ runs:
         cache: npm
     # Downloading these from the mirror has taken up to 2 minutes.
     - uses: actions/cache@v4
+      if: runner.os == 'Linux'
       with:
         path: ~/apt-cache
         key: apt-${{ runner.os }}-${{ github.workflow }}-${{ hashFiles('app/apt.txt', '.github/actions/setup/action.yml', '.github/actions/setup/apt.sh') }}
     # Installs while the Rust cache and npm are fetched. The last step waits for it.
     - name: Start installing system libraries
+      if: runner.os == 'Linux'
       shell: bash
       run: nohup bash .github/actions/setup/apt.sh >"$RUNNER_TEMP/apt.log" 2>&1 </dev/null &
+    - name: Libraries from Homebrew
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        brew install --quiet opencascade
+        echo "OCCT_ROOT=$(brew --prefix opencascade)" >>"$GITHUB_ENV"
     # The runner already has a stable Rust. Installing a newer one takes longer.
     - name: Rust
       shell: bash
@@ -32,6 +40,7 @@ runs:
     - shell: bash
       run: npm ci
     - name: System libraries
+      if: runner.os == 'Linux'
       shell: bash
       run: |
         timeout 600 bash -c 'until [ -f "$RUNNER_TEMP/apt.done" ]; do sleep 1; done' || true

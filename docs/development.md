@@ -6,6 +6,7 @@ Needs Node 22, a current stable Rust, git, a C++17 compiler, and WebKitGTK 4.1 a
 | --- | --- |
 | Debian, Ubuntu | `sudo apt install $(sed 's/#.*//' app/apt.txt)` |
 | Fedora (untested) | `sudo dnf install gcc-c++ webkit2gtk4.1-devel librsvg2-devel opencascade-devel` |
+| macOS | `brew install opencascade`, and `export OCCT_ROOT=$(brew --prefix opencascade)` |
 | Arch (untested) | `sudo pacman -S --needed base-devel webkit2gtk-4.1 librsvg opencascade` |
 
 OpenCascade in another place: set `OCCT_ROOT` to the folder that has `include/opencascade` and `lib`.
@@ -16,7 +17,7 @@ OpenCascade in another place: set `OCCT_ROOT` to the folder that has `include/op
 | --- | --- |
 | `npm ci` | Gets the client's packages |
 | `npm run app` | Runs the app and reloads it on changes |
-| `npm run install-app` | Builds and installs it for this user (Linux) |
+| `npm run install-app` | Builds and installs it for this user |
 | `npm test` | Tests the CAD core, without a window |
 | `npm run test:window` | Uses the built app like a person would |
 
@@ -42,7 +43,7 @@ CI (`.github/workflows/check.yml`) runs the same ones:
 | `app/client/` | React. Draws what the core sends |
 | `app/slicer/` | [Slicing](slicing.md): libslic3r behind a small program |
 | `app/e2e/` | The window test |
-| `app/release/` | Packs, installs and updates the Linux app |
+| `app/release/` | Packs, installs and updates the app |
 | `docs/` | Docs |
 
 Keep this table current as the code grows.

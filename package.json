@@ -10,7 +10,7 @@
     "app": "tauri dev",
     "test": "cargo test --manifest-path app/Cargo.toml -p tierra-cad",
     "test:window": "xvfb-run -a -s \"-screen 0 1400x900x24\" dbus-run-session node app/e2e/run.mjs",
-    "install-app": "sh app/install-linux.sh"
+    "install-app": "sh app/install-local.sh"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

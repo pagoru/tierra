@@ -1,4 +1,5 @@
 /** Where the pointer lands: on geometry that is there, or on the grid. */
+import { keys } from "../keys";
 import { crossing, dist, onSegment, round, type Model, type P } from "./model";
 
 export const SNAPS = [
@@ -9,7 +10,7 @@ export const SNAPS = [
   ["curve", "On curve"],
   ["grid", "Grid"],
   ["hv", "Auto horizontal / vertical"],
-  ["move", "Always snap while moving (or hold Ctrl)"],
+  ["move", keys("Always snap while moving (or hold Ctrl)")],
 ] as const;
 export type SnapKind = (typeof SNAPS)[number][0];
 export type Snaps = Record<SnapKind, boolean>;
