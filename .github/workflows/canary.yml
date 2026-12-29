@@ -31,7 +31,7 @@ jobs:
             package: tierra-linux-x64.tar.gz
           # Apple Silicon only. Homebrew's libraries need the macOS they were built for, so it says which Mac the app needs.
           - os: macos
-            runner: macos-26
+            runner: macos-15
             package: tierra-macos.tar.gz
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40

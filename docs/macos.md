@@ -1,6 +1,6 @@
 # macOS
 
-Apple Silicon, macOS 26 or newer. Built and updated as in [Brisa](https://github.com/pagoru/brisa).
+Apple Silicon, macOS 15 or newer. Built and updated as in [Brisa](https://github.com/pagoru/brisa).
 
 ## Install
 
