@@ -56,5 +56,5 @@ Next id: 0055
 | 0050 | feature | open | p2 | app | A way to control the printer from the start |
 | 0051 | bug | open | p2 | app | incorrect radius on preview card of project |
 | 0052 | feature | open | p2 | app | modify project properties |
-| 0053 | bug | open | p2 | app | crash on closing app |
+| 0053 | bug | done | p2 | app | crash on closing app |
 | 0054 | feature | open | p2 | app | materials |
