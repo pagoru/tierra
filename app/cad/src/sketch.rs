@@ -1,4 +1,4 @@
-//! Sketches: curves drawn on a plane, and the closed outlines that can be extruded.
+//! Sketches: curves drawn on a plane, and the regions they close that can be extruded.
 //! The window keeps the constraints true while drawing. The core stores them, and works from the points.
 
 use crate::solid::Solid;
@@ -175,56 +175,6 @@ fn near(a: P, b: P) -> bool {
 }
 
 impl Curve {
-    /// Where an open curve starts and ends.
-    fn ends(&self) -> Option<(P, P)> {
-        match self {
-            Self::Line(a, b) | Self::Arc(a, _, b) => Some((*a, *b)),
-            Self::Bezier(p) => Some((p[0], p[p.len() - 1])),
-            Self::Circle(..) | Self::Ellipse(..) => None,
-        }
-    }
-
-    fn reversed(mut self) -> Self {
-        match &mut self {
-            Self::Line(a, b) | Self::Arc(a, _, b) => std::mem::swap(a, b),
-            Self::Bezier(p) => p.reverse(),
-            _ => {}
-        }
-        self
-    }
-
-    /// Moves the start exactly onto `to`, which it already touches.
-    fn start_at(&mut self, to: P) {
-        match self {
-            Self::Line(a, _) | Self::Arc(a, _, _) => *a = to,
-            Self::Bezier(p) => p[0] = to,
-            _ => {}
-        }
-    }
-
-    /// For telling which outline is inside which.
-    fn sample(&self, out: &mut Vec<P>) {
-        const N: usize = 48;
-        match self {
-            Self::Line(a, _) => out.push(*a),
-            Self::Arc(a, m, b) => out.extend([*a, *m, *b]),
-            Self::Circle(c, r) => Self::Ellipse(*c, *r, *r, 0.0).sample(out),
-            Self::Ellipse(c, rx, ry, rot) => out.extend((0..N).map(|i| {
-                let t = i as f64 / N as f64 * TAU;
-                let (u, v) = (rx * t.cos(), ry * t.sin());
-                [c[0] + u * rot.cos() - v * rot.sin(), c[1] + u * rot.sin() + v * rot.cos()]
-            })),
-            Self::Bezier(poles) => out.extend((0..N).map(|i| {
-                let t = i as f64 / N as f64;
-                let mut p = poles.clone();
-                while p.len() > 1 {
-                    p = p.windows(2).map(|w| [w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t]).collect();
-                }
-                p[0]
-            })),
-        }
-    }
-
     /// As occ.cpp reads it: the kind, how many numbers follow, and the numbers.
     fn encode(&self, out: &mut Vec<f64>) {
         let (kind, numbers): (f64, Vec<f64>) = match self {
@@ -237,35 +187,6 @@ impl Curve {
         out.extend([kind, numbers.len() as f64]);
         out.extend(numbers);
     }
-}
-
-struct Outline {
-    curves: Vec<Curve>,
-    polygon: Vec<P>,
-}
-
-fn area(polygon: &[P]) -> f64 {
-    let next = polygon.iter().cycle().skip(1);
-    polygon.iter().zip(next).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum::<f64>().abs() / 2.0
-}
-
-fn outline(curves: Vec<Curve>) -> Outline {
-    let mut polygon = Vec::new();
-    for c in &curves {
-        c.sample(&mut polygon);
-    }
-    Outline { curves, polygon }
-}
-
-fn inside(p: P, polygon: &[P]) -> bool {
-    let mut inside = false;
-    for (i, a) in polygon.iter().enumerate() {
-        let b = polygon[(i + 1) % polygon.len()];
-        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]) {
-            inside = !inside;
-        }
-    }
-    inside
 }
 
 impl Sketch {
@@ -342,39 +263,6 @@ impl Sketch {
         Ok(curves)
     }
 
-    /// The closed outlines. Curves that do not close are left out.
-    fn outlines(&self) -> Result<Vec<Outline>, String> {
-        let (mut open, closed): (Vec<Curve>, Vec<Curve>) = self.curves()?.into_iter().partition(|c| c.ends().is_some());
-        let mut found: Vec<Outline> = closed.into_iter().map(|c| outline(vec![c])).collect();
-        let ends: Vec<P> = open.iter().filter_map(Curve::ends).flat_map(|(a, b)| [a, b]).collect();
-        if ends.iter().any(|p| ends.iter().filter(|q| near(*p, **q)).count() > 2) {
-            return Err("3 or more curves meet at one point: trim the sketch so that each outline is a simple loop".into());
-        }
-        while let Some(first) = open.pop() {
-            let Some((start, mut end)) = first.ends() else { continue };
-            let mut chain = vec![first];
-            while !near(start, end) {
-                let touches = |c: &Curve| c.ends().is_some_and(|(a, b)| near(a, end) || near(b, end));
-                let Some(i) = open.iter().position(touches) else { break };
-                let mut next = open.remove(i);
-                if next.ends().is_some_and(|(a, _)| !near(a, end)) {
-                    next = next.reversed();
-                }
-                next.start_at(end);
-                end = next.ends().unwrap_or((end, end)).1;
-                chain.push(next);
-            }
-            if near(start, end) {
-                // The last curve ends exactly where the first one starts.
-                let mut last = chain.pop().ok_or("the sketch is broken")?.reversed();
-                last.start_at(start);
-                chain.push(last.reversed());
-                found.push(outline(chain));
-            }
-        }
-        Ok(found)
-    }
-
     pub fn frame(&self) -> Frame {
         let (x, normal) = match self.plane {
             Plane::Top => ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
@@ -385,76 +273,33 @@ impl Sketch {
         self.on.clone().unwrap_or(Frame { part: String::new(), origin: [0.0; 3], x, normal })
     }
 
-    fn found(&self) -> Result<Vec<Outline>, String> {
-        let found = self.outlines()?;
-        if found.is_empty() {
-            return Err(format!("{} has no closed outline to extrude", self.name));
-        }
-        Ok(found)
-    }
-
-    fn prism(&self, o: &Outline, from: f64, depth: f64) -> Result<Solid, String> {
+    fn prisms(&self, at: &[[f64; 2]], from: f64, depth: f64) -> Result<Solid, String> {
         let mut data = Vec::new();
-        for c in &o.curves {
+        for c in self.curves()? {
             c.encode(&mut data);
         }
-        Solid::profile(&data, &self.frame().numbers(), from, depth)
+        Solid::regions(&data, &self.frame().numbers(), from, depth, at).map_err(|why| {
+            if why.contains("no closed outline") {
+                format!("{} has no closed outline to extrude", self.name)
+            } else if why.contains("picked region") {
+                format!("a picked region of {} is no longer there", self.name)
+            } else {
+                why
+            }
+        })
     }
 
-    /// Pulls the outlines up from `from` along the plane. An outline inside another is a hole, and so on.
+    /// Pulls every region up from `from` along the plane. An outline inside another is a hole, and so on.
+    /// Curves that cross split the drawing into regions; loose ends are left out.
     pub fn extrude(&self, from: f64, depth: f64) -> Result<Solid, String> {
-        let found = self.found()?;
-        let mut layered: Vec<(usize, &Outline)> = found
-            .iter()
-            .enumerate()
-            .map(|(i, o)| {
-                let around =
-                    found.iter().enumerate().filter(|(k, other)| *k != i && inside(o.polygon[0], &other.polygon)).count();
-                (around, o)
-            })
-            .collect();
-        layered.sort_by_key(|l| l.0);
-        let mut solid: Option<Solid> = None;
-        for (around, o) in layered {
-            let next = self.prism(o, from, depth)?;
-            solid = Some(match solid {
-                None => next,
-                Some(s) if around % 2 == 0 => s.join(&next)?,
-                Some(s) => s.cut(&next)?,
-            });
-        }
-        solid.ok_or("the sketch has no closed outline".into())
+        self.prisms(&[], from, depth)
     }
 
-    /// Only the regions that hold these points. A region is an outline without the outlines right inside it.
+    /// Only the regions that hold these points.
     pub fn extrude_regions(&self, at: &[[f64; 2]], from: f64, depth: f64) -> Result<Solid, String> {
-        let found = self.found()?;
-        let sizes: Vec<f64> = found.iter().map(|o| area(&o.polygon)).collect();
-        let smallest = |p: P, but: Option<usize>| {
-            (0..found.len())
-                .filter(|i| but.is_none_or(|b| *i != b && sizes[*i] > sizes[b]) && inside(p, &found[*i].polygon))
-                .min_by(|a, b| sizes[*a].total_cmp(&sizes[*b]))
-        };
-        let mut picked = Vec::new();
-        for p in at {
-            let i = smallest(*p, None).ok_or(format!("a picked region of {} is no longer there", self.name))?;
-            if !picked.contains(&i) {
-                picked.push(i);
-            }
+        if at.is_empty() {
+            return Err("pick a region".into());
         }
-        let mut solid: Option<Solid> = None;
-        for i in picked {
-            let mut region = self.prism(&found[i], from, depth)?;
-            for (k, hole) in found.iter().enumerate() {
-                if smallest(hole.polygon[0], Some(k)) == Some(i) {
-                    region = region.cut(&self.prism(hole, from, depth)?)?;
-                }
-            }
-            solid = Some(match solid {
-                Some(s) => s.join(&region)?,
-                None => region,
-            });
-        }
-        solid.ok_or("pick a region".into())
+        self.prisms(at, from, depth)
     }
 }
