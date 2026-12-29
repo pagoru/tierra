@@ -18,6 +18,7 @@ use tierra_cad::repo::Tag;
 use tierra_cad::script::{Call, Event, Menus, Motion, Sources, Views};
 use tierra_cad::settings::{Settings, Stored};
 use tierra_cad::steps::Area;
+use tierra_cad::sync::{Note, State as SyncState, Sync};
 use tierra_cad::update::{Latest, Updates};
 use tierra_cad::value::{Variables, eval};
 
@@ -74,7 +75,11 @@ fn repos() -> Reply<Account> {
 }
 
 #[tauri::command(async)]
-fn open(app: State<App>, id: String) -> Reply<Snapshot> {
+fn open(app: State<App>, sync: State<Syncing>, id: String) -> Reply<Snapshot> {
+    // Not waited for while a sync runs: the project is added at the next one.
+    if let (Some(origin), Ok(sync)) = (app.with(|h| h.repo_of(&id))?.origin(), sync.0.try_lock()) {
+        sync.opened(&origin)?;
+    }
     app.with(|h| h.open(&id))
 }
 
@@ -259,6 +264,129 @@ fn use_filament(settings: State<Mutex<Settings>>, spool: String, what: String, g
     tierra_cad::filament::take(settings.lock().unwrap_or_else(|e| e.into_inner()).folder(), &spool, &what, grams)
 }
 
+/// `value` left out goes back to the value that all computers share.
+#[tauri::command(async)]
+fn set_local_setting(settings: State<Mutex<Settings>>, key: String, value: Option<serde_json::Value>) -> Reply<Stored> {
+    settings.lock().unwrap_or_else(|e| e.into_inner()).set_local(&key, value)
+}
+
+/// One sync at a time.
+struct Syncing(Mutex<Sync>);
+
+#[derive(serde::Serialize)]
+struct Synced {
+    /// Projects that got changes from another computer.
+    updated: Vec<String>,
+    /// Why it did not end well.
+    problem: Option<String>,
+    state: SyncState,
+}
+
+#[tauri::command(async)]
+fn sync_state(app: State<App>, sync: State<Syncing>) -> Reply<SyncState> {
+    let local = app.with(|h| h.with_repos())?;
+    Ok(sync.0.lock().unwrap_or_else(|e| e.into_inner()).state(&local))
+}
+
+/// The network is waited for without holding the projects or the settings.
+#[tauri::command(async)]
+fn sync_now(app: State<App>, settings: State<Mutex<Settings>>, sync: State<Syncing>) -> Reply<Synced> {
+    let sync = sync.0.lock().unwrap_or_else(|e| e.into_inner());
+    let mut updated = Vec::new();
+    let mut problems = Vec::new();
+    if sync.config().enabled {
+        let local = app.with(|h| h.with_repos())?;
+        let done = sync.fetch().and_then(|()| {
+            let ready = {
+                let _held = settings.lock().unwrap_or_else(|e| e.into_inner());
+                sync.merge(&local)?
+            };
+            sync.send(ready)
+        });
+        problems.extend(done.err());
+        let computer = computer();
+        for project in &local {
+            let fetched = app.with(|h| h.repo_of(&project.id)).and_then(|repo| repo.fetch());
+            let taken = fetched.and_then(|()| {
+                app.with(|h| {
+                    let repo = h.repo_of(&project.id)?;
+                    let before = repo.position()?.hash;
+                    let kept = repo.take(&computer)?;
+                    if repo.position()?.hash != before {
+                        updated.push(project.id.clone());
+                    }
+                    Ok(kept)
+                })
+            });
+            match taken {
+                Ok(kept) => sync.note(
+                    kept.into_iter()
+                        .map(|branch| Note {
+                            key: format!("branch:{}:{branch}", project.id),
+                            kind: "branch".into(),
+                            name: project.name.clone(),
+                            kept: project.id.clone().into(),
+                            other: branch.into(),
+                        })
+                        .collect(),
+                )?,
+                Err(why) => problems.push(format!("{}: {why}", project.name)),
+            }
+        }
+    }
+    let local = app.with(|h| h.with_repos())?;
+    Ok(Synced { updated, problem: problems.into_iter().next(), state: sync.state(&local) })
+}
+
+/// The name of this computer, fit for a branch.
+fn computer() -> String {
+    let name = std::fs::read_to_string("/proc/sys/kernel/hostname").ok().or_else(|| {
+        let out = tierra_cad::spawn::command("hostname").output().ok()?;
+        String::from_utf8(out.stdout).ok()
+    });
+    let plain: String = name
+        .unwrap_or_default()
+        .trim()
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .collect();
+    let plain = plain.trim_matches('-');
+    if plain.is_empty() { "this-computer".into() } else { plain.to_ascii_lowercase() }
+}
+
+#[tauri::command(async)]
+fn sync_configure(sync: State<Syncing>, enabled: bool, repository: String) -> Reply<()> {
+    sync.0.lock().unwrap_or_else(|e| e.into_inner()).configure(enabled, &repository)
+}
+
+#[tauri::command(async)]
+fn sync_dismiss(sync: State<Syncing>, key: String) -> Reply<()> {
+    sync.0.lock().unwrap_or_else(|e| e.into_inner()).dismiss(&key)
+}
+
+#[tauri::command(async)]
+fn sync_forget(sync: State<Syncing>, key: String) -> Reply<()> {
+    sync.0.lock().unwrap_or_else(|e| e.into_inner()).forget(&key)
+}
+
+#[tauri::command(async)]
+fn sync_clone(app: State<App>, key: String, name: String) -> Reply<String> {
+    app.with(|h| h.clone_shared(&key, &name))
+}
+
+#[tauri::command(async)]
+fn sync_create_repository() -> Reply<String> {
+    tierra_cad::github::settings_repo(&tierra_cad::github::program())
+}
+
+#[tauri::command(async)]
+fn sync_visibility(repository: String) -> Option<String> {
+    tierra_cad::github::visibility(&tierra_cad::github::program(), &repository)
+}
+
 #[tauri::command(async)]
 fn issues_board(issues: State<Mutex<Issues>>, fetch: bool) -> Reply<Board> {
     issues.lock().unwrap_or_else(|e| e.into_inner()).board(fetch)
@@ -373,7 +501,9 @@ fn printer_camera(address: String) -> Reply<Option<String>> {
 fn main() {
     let preferences = Settings::find().expect("Tierra needs a home folder");
     let home = Home::find().expect("Tierra needs a home folder").sharing(preferences.folder().into());
+    let sync = Syncing(Mutex::new(Sync::at(preferences.folder().into())));
     tauri::Builder::default()
+        .manage(sync)
         .manage(App(Mutex::new(home)))
         .manage(Mutex::new(preferences))
         .manage(Updates::find())
@@ -425,6 +555,15 @@ fn main() {
             materials,
             settings,
             set_setting,
+            set_local_setting,
+            sync_state,
+            sync_now,
+            sync_configure,
+            sync_dismiss,
+            sync_forget,
+            sync_clone,
+            sync_create_repository,
+            sync_visibility,
             spools,
             save_spool,
             remove_spool,

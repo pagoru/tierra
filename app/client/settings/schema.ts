@@ -6,6 +6,7 @@ export const pages = [
   { id: "printer", label: "Printer" },
   { id: "issues", label: "Issues" },
   { id: "update", label: "Updates" },
+  { id: "sync", label: "Sync" },
 ] as const;
 
 type Base = { label: string; description: string };

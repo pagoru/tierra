@@ -52,3 +52,7 @@
 .sample span:first-child { flex: 1; }
 .settings h3 { margin: 18px 0 8px; color: var(--dim); font-size: 13px; }
 .settings .page section > .group + .group { margin-top: 16px; }
+.settings .row { display: flex; flex: none; align-items: center; gap: 8px; }
+.settings .option.wide > .row { flex: 1; }
+.settings .option .row button:not(.switch), .settings .option > button:not(.switch) { border: 1px solid var(--border); white-space: nowrap; }
+.settings .page > section > p { margin: 8px 2px; }

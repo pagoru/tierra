@@ -20,5 +20,6 @@ pub mod slicer;
 pub mod solid;
 pub mod spawn;
 pub mod steps;
+pub mod sync;
 pub mod update;
 pub mod value;
