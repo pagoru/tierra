@@ -1,19 +1,19 @@
 ---
-id: "0032"
+id: "0033"
 type: feature
-status: open
-priority: p2
+status: done
+priority: p3
 area: cad
-summary: Revolve regions and faces about an axis
+summary: Sweep and Loft
 assignee: ""
-resolution: ""
+resolution: PR #40
 created: 2026-12-29
 ---
 
 ## Description
 
-TODO tool from Onshape's feature tool bar, for the Design tab: Revolve.
-Behavior is described in `docs/onshape/features-create.md` on `master`.
+TODO tool from Onshape's feature tool bar, for the Design tab: Sweep, Loft.
+Behavior is described in `docs/onshape/features-sweep-loft.md` on `master`.
 
 ## Steps to reproduce
 
@@ -35,7 +35,8 @@ Not built, or only a simpler version on a part.
 
 ## Acceptance criteria
 
-- [ ] Revolve, with tests.
+- [ ] Sweep, with tests.
+- [ ] Loft, with tests.
 - [ ] Docs updated.
 
 ## Notes

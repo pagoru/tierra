@@ -34,10 +34,10 @@ Next id: 0057
 | 0028 | feature | done | p1 | cad | tools on design |
 | 0029 | feature | done | p2 | cad | bifurcations of work |
 | 0030 | feature | done | p1 | cad | better cameras + orbital controls + faces |
-| 0031 | feature | open | p2 | cad | Extrude: up to, symmetric, second end, draft, thin, surface |
-| 0032 | feature | open | p2 | cad | Revolve regions and faces about an axis |
-| 0033 | feature | open | p3 | cad | Sweep and Loft |
-| 0034 | feature | open | p3 | cad | Thicken, Enclose and Rib |
+| 0031 | feature | done | p2 | cad | Extrude: up to, symmetric, second end, draft, thin, surface |
+| 0032 | feature | done | p2 | cad | Revolve regions and faces about an axis |
+| 0033 | feature | done | p3 | cad | Sweep and Loft |
+| 0034 | feature | done | p3 | cad | Thicken, Enclose and Rib |
 | 0035 | feature | done | p1 | cad | Fillet, Chamfer and Face blend on picked edges and faces |
 | 0036 | feature | done | p2 | cad | Shell picked faces, and Draft |
 | 0037 | feature | done | p2 | cad | Hole and External thread |

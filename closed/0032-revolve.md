@@ -1,19 +1,19 @@
 ---
-id: "0034"
+id: "0032"
 type: feature
-status: open
-priority: p3
+status: done
+priority: p2
 area: cad
-summary: Thicken, Enclose and Rib
+summary: Revolve regions and faces about an axis
 assignee: ""
-resolution: ""
+resolution: PR #40
 created: 2026-12-29
 ---
 
 ## Description
 
-TODO tool from Onshape's feature tool bar, for the Design tab: Thicken, Enclose, Rib.
-Behavior is described in `docs/onshape/features-sweep-loft.md` on `master`.
+TODO tool from Onshape's feature tool bar, for the Design tab: Revolve.
+Behavior is described in `docs/onshape/features-create.md` on `master`.
 
 ## Steps to reproduce
 
@@ -35,9 +35,7 @@ Not built, or only a simpler version on a part.
 
 ## Acceptance criteria
 
-- [ ] Thicken, with tests.
-- [ ] Enclose, with tests.
-- [ ] Rib, with tests.
+- [ ] Revolve, with tests.
 - [ ] Docs updated.
 
 ## Notes

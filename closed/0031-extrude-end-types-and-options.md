@@ -1,12 +1,12 @@
 ---
 id: "0031"
 type: feature
-status: open
+status: done
 priority: p2
 area: cad
 summary: Extrude: up to, symmetric, second end, draft, thin, surface
 assignee: ""
-resolution: ""
+resolution: PR #40
 created: 2026-12-29
 ---
 

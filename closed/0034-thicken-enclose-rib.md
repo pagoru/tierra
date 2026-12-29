@@ -1,18 +1,18 @@
 ---
-id: "0033"
+id: "0034"
 type: feature
-status: open
+status: done
 priority: p3
 area: cad
-summary: Sweep and Loft
+summary: Thicken, Enclose and Rib
 assignee: ""
-resolution: ""
+resolution: PR #40
 created: 2026-12-29
 ---
 
 ## Description
 
-TODO tool from Onshape's feature tool bar, for the Design tab: Sweep, Loft.
+TODO tool from Onshape's feature tool bar, for the Design tab: Thicken, Enclose, Rib.
 Behavior is described in `docs/onshape/features-sweep-loft.md` on `master`.
 
 ## Steps to reproduce
@@ -35,8 +35,9 @@ Not built, or only a simpler version on a part.
 
 ## Acceptance criteria
 
-- [ ] Sweep, with tests.
-- [ ] Loft, with tests.
+- [ ] Thicken, with tests.
+- [ ] Enclose, with tests.
+- [ ] Rib, with tests.
 - [ ] Docs updated.
 
 ## Notes
