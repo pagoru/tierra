@@ -72,5 +72,5 @@ Next id: 0071
 | 0066 | feature | done | p1 | app | when clicking outside a dialog |
 | 0067 | feature | done | p1 | app | show settings as other options |
 | 0068 | bug | done | p2 | cad | red not visible when transforming moving |
-| 0069 | feature | open | p2 | cad | selectors improvements and other options |
+| 0069 | feature | done | p2 | cad | selectors improvements and other options |
 | 0070 | bug | open | p1 | cad | sketching windo |
