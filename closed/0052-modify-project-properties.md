@@ -1,12 +1,12 @@
 ---
 id: "0052"
 type: feature
-status: open
+status: done
 priority: p2
 area: app
 summary: modify project properties
 assignee: ""
-resolution: ""
+resolution: "PR #32"
 created: 2026-12-29
 ---
 
@@ -35,8 +35,8 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Works as described, with tests.
-- [ ] Docs updated.
+- [x] Works as described, with tests.
+- [x] Docs updated.
 
 ## Notes
 

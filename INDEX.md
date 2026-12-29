@@ -52,9 +52,9 @@ Next id: 0055
 | 0046 | bug | done | p2 | cad | intersections between lines on an sketch |
 | 0047 | feature | done | p2 | app | Refresh issues, show the last fetch and set auto fetch |
 | 0048 | feature | done | p2 | cad | contextual menu |
-| 0049 | feature | open | p2 | app | creating a new project |
+| 0049 | feature | done | p2 | app | creating a new project |
 | 0050 | feature | open | p2 | app | A way to control the printer from the start |
 | 0051 | bug | done | p2 | app | incorrect radius on preview card of project |
-| 0052 | feature | open | p2 | app | modify project properties |
+| 0052 | feature | done | p2 | app | modify project properties |
 | 0053 | bug | done | p2 | app | crash on closing app |
 | 0054 | feature | open | p2 | app | materials |
