@@ -7,6 +7,7 @@
 - **Focus:** a deep CAD side from the start, with many parts and materials.
 - **Printer:** MINI+ with Klipper, through Moonraker ([printer.md](../printer.md)). Was stock firmware and PrusaLink until 2026-12-29.
 
+- **Slicing:** libslic3r built into Tierra, which makes Tierra AGPL-3.0 (2026-12-29, [slicing.md](../slicing.md)).
 - **First version** (asked for on 2026-12-28): app and geometry as below.
 
 | Topic | Built with | Why |
@@ -20,7 +21,6 @@
 
 | Topic | Proposal | Why |
 | --- | --- | --- |
-| Slicing | PrusaSlicer, run as a separate program | Proven Mini profiles |
 | Printing | Moonraker over the local network | Klipper's API: status, control, files |
 
 See [moonraker.md](../moonraker.md) for what is built.
