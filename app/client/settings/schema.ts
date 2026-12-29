@@ -3,6 +3,7 @@ export const pages = [
   { id: "appearance", label: "Appearance" },
   { id: "units", label: "Units" },
   { id: "parts", label: "Parts" },
+  { id: "issues", label: "Issues" },
   { id: "update", label: "Updates" },
 ] as const;
 
@@ -46,6 +47,10 @@ export const settings = {
     description: "Precision of the numbers shown. Larger units get more places.",
   },
   "parts.material": { type: "material", label: "Material of new parts", default: "PLA", description: "Each part can still be changed." },
+  "issues.autoFetch": {
+    type: "choice", label: "Auto fetch", default: "5", options: { off: "Off", "1": "Every minute", "5": "Every 5 minutes", "15": "Every 15 minutes", "30": "Every 30 minutes" },
+    description: "Gets new issues while the Issues panel is open. Off: only the refresh button does.",
+  },
   "update.auto": {
     type: "boolean", label: "Update automatically", default: true,
     description: "When Tierra opens, it gets a newer version in the background. You restart when you like.",
@@ -57,7 +62,7 @@ export const settings = {
 } satisfies Record<string, Definition>;
 
 export type Key = keyof typeof settings;
-export type Values = { "appearance.theme": string; "appearance.cornerRadius": number; "appearance.glow": boolean; "units.length": string; "units.angle": string; "units.circles": string; "units.mass": string; "units.temperature": string; "units.decimals": string; "parts.material": string; "update.auto": boolean; "update.channel": string };
+export type Values = { "appearance.theme": string; "appearance.cornerRadius": number; "appearance.glow": boolean; "units.length": string; "units.angle": string; "units.circles": string; "units.mass": string; "units.temperature": string; "units.decimals": string; "parts.material": string; "issues.autoFetch": string; "update.auto": boolean; "update.channel": string };
 
 export const keys = Object.keys(settings) as Key[];
 export const definition = (key: Key): Definition => settings[key];

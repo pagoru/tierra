@@ -91,7 +91,9 @@ fn waits_until_the_repository_is_there() {
     let root = empty("waits");
     let remote = remote(&root);
     let issues = Issues::at(root.join("data"), remote.to_string_lossy().into());
-    issues.board(true).unwrap();
+    assert_eq!(issues.board(false).unwrap().fetched, None);
+    let fetched = issues.board(true).unwrap().fetched;
+    assert!(fetched.is_some());
     let away = root.join("away.git");
     fs::rename(&remote, &away).unwrap();
 
@@ -99,6 +101,8 @@ fn waits_until_the_repository_is_there() {
     assert_eq!(filed.id, None);
     let board = issues.board(true).unwrap();
     assert!(board.offline.is_some());
+    // The time stays that of the last fetch that worked.
+    assert_eq!(board.fetched, fetched);
     assert_eq!((board.waiting.len(), board.issues.len()), (1, 1));
 
     fs::rename(&away, &remote).unwrap();
