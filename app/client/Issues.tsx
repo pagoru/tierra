@@ -58,7 +58,7 @@ const SPOTS = "button, label, input, select, textarea, a, li, p, h1, h2, h3, can
 
 /** What a spot of the app is called in an issue. */
 function placeOf(el: Element) {
-  const zones = [[".titlebar", "Header"], [".steps", "History bar"], [".menu", "Menu"], [".dialog", "Dialog"], [".issues", "Issues panel"], [".view", "3D view"], [".side.right", "Right panel"], [".side", "Left panel"]];
+  const zones = [[".titlebar", "Header"], [".steps", "History bar"], [".menu", "Menu"], [".dialog", "Dialog"], [".settings-backdrop", "Settings"], [".search-backdrop", "Search"], [".issues", "Issues panel"], [".view", "3D view"], [".side.right", "Right panel"], [".side", "Left panel"]];
   const zone = zones.find(([css]) => el.closest(css))?.[1] ?? "Window";
   const field = el.matches("input, select, textarea") ? el.closest("label")?.firstChild?.textContent || el.getAttribute("placeholder") : "";
   const inside = el.matches(".card, .side") ? el.querySelector("h1, h2, h3, .heading, strong")?.textContent : el.textContent;
