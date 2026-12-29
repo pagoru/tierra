@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0064
+Next id: 0065
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -67,3 +67,4 @@ Next id: 0064
 | 0061 | feature | done | p2 | cad | moving groups and parts |
 | 0062 | feature | done | p2 | app | full-width 3D view with glass panels |
 | 0063 | bug | open | p1 | app | the header glows |
+| 0064 | bug | open | p1 | cad | the inferior menu on the 3d view has text problems readability |
