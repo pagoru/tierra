@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0021
+Next id: 0022
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -24,3 +24,4 @@ Next id: 0021
 | 0018 | bug | open | p0 | app | point at it doesnt work on issues |
 | 0019 | feature | open | p1 | cad | Sketches |
 | 0020 | feature | open | p2 | app | images on issues |
+| 0021 | feature | open | p1 | cad | setting to define the system |
