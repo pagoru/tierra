@@ -375,6 +375,8 @@ try {
   await click(".item button", "Spacer 2");
   await field("X", "1/2");
   await until("half an inch in mm", () => project().parts.some((p) => p.at[0] === "12.7"));
+  // The file is written before the window hears of it, and a change sent in between would be from an older one.
+  await until("the window to catch up", () => js("return document.querySelector('.titlebar .location').innerText.includes(arguments[0])", git("rev-parse", "--short=7", "HEAD")));
   await field("X", "20 mm");
   await until("a typed unit", () => project().parts.some((p) => p.at[0] === "20"));
   console.log("ok: lengths are typed in the chosen unit and saved in mm");
