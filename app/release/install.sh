@@ -14,7 +14,23 @@ put() {
   chmod "$3" "$2.new"
   mv "$2.new" "$2"
 }
-put Tierra.AppImage "$share/Tierra.AppImage" 755
+# Unpacked rather than mounted: a mounted AppImage goes away as the window closes, while WebKit's
+# processes still run from it, and the desktop then says that Tierra crashed.
+# Each install has its own folder. The one before stays, for a window that is still open.
+new="app.$(date +%s).$$"
+rm -rf "$share/unpack"
+mkdir "$share/unpack"
+package=$PWD
+chmod 755 Tierra.AppImage
+(cd "$share/unpack" && "$package/Tierra.AppImage" --appimage-extract >/dev/null)
+mv "$share/unpack/squashfs-root" "$share/$new"
+rmdir "$share/unpack"
+before=$(readlink "$share/current" || true)
+ln -sfn "$new" "$share/current"
+for old in "$share"/app.*; do
+  case "${old##*/}" in "$new" | "$before") ;; *) rm -rf "$old" ;; esac
+done
+rm -f "$share/Tierra.AppImage"
 put tierra "$bin/tierra" 755
 put tierra.png "$share/tierra.png" 644
 put repository "$share/repository" 644
