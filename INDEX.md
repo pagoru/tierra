@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0022
+Next id: 0023
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -25,3 +25,4 @@ Next id: 0022
 | 0019 | feature | done | p1 | cad | Sketches |
 | 0020 | feature | done | p2 | app | images on issues |
 | 0021 | feature | done | p1 | cad | setting to define the system |
+| 0022 | feature | open | p2 | cad | select polygon to extrude |
