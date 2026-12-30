@@ -12,6 +12,13 @@ export type Bands = {
 /** The height of the bar at the bottom. */
 const BAR = 56;
 
+/** The blur at `y` of a view `height` high, for what lies over the view and is not drawn by it. */
+export function softness({ head, size, blur }: Bands, y: number, height: number) {
+  const reach = Math.max(1, size * height);
+  const near = (v: number) => Math.min(1, Math.max(0, v));
+  return blur * Math.max(1 - near((y - head) / reach), near((y - (height - BAR - reach)) / reach));
+}
+
 /**
  * Tilt-shift, drawn by the view itself. A CSS `backdrop-filter` in WebKitGTK also picks up what
  * lies over it, which gave the text of the header a halo.

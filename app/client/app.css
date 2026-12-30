@@ -227,6 +227,10 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .sizes path { fill: var(--text); }
 .sizes rect { fill: var(--island); stroke: var(--edge); }
 .sizes text { fill: var(--text); font-size: 12px; text-anchor: middle; }
+/* The tilt-shift on the sizes: the sharp ones fade out toward the edges as soft ones fade in. */
+.sizes.soft { display: none; }
+.view3d[data-tilt] .sizes { -webkit-mask-image: linear-gradient(#0000 var(--head, 0px), #000 calc(var(--head, 0px) + var(--reach)), #000 calc(100% - 56px - var(--reach)), #0000 calc(100% - 56px)); mask-image: linear-gradient(#0000 var(--head, 0px), #000 calc(var(--head, 0px) + var(--reach)), #000 calc(100% - 56px - var(--reach)), #0000 calc(100% - 56px)); }
+.view3d[data-tilt] .sizes.soft { display: block; filter: blur(var(--soft)); -webkit-mask-image: linear-gradient(#000 var(--head, 0px), #0000 calc(var(--head, 0px) + var(--reach)), #0000 calc(100% - 56px - var(--reach)), #000 calc(100% - 56px)); mask-image: linear-gradient(#000 var(--head, 0px), #0000 calc(var(--head, 0px) + var(--reach)), #0000 calc(100% - 56px - var(--reach)), #000 calc(100% - 56px)); }
 .viewbar .check-mark { width: 12px; color: var(--accent); }
 .viewbar kbd { color: var(--dim); font: 11px monospace; }
 .view { container-type: inline-size; }

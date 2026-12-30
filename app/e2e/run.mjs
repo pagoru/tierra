@@ -217,6 +217,7 @@ try {
   await field("Name", "Z carriage");
   await text("Rename Part 1 to Z carriage");
   await shot("design");
+  same(await js("return getComputedStyle(document.querySelector('.view .sizes.soft')).filter"), "blur(4px)", "the tilt-shift is on the dimensions too");
   // A round face picked in the view: the inside of a hole, which Delete face can close.
   await click('[aria-label="Design tools"] [aria-label="More Move face tools"]');
   await click(".toolbar .menu button", "Delete face");

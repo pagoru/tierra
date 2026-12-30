@@ -48,9 +48,12 @@ export function Dimensions({ viewport, shown, sketches }: { viewport: Viewport; 
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => viewport.drawn(redraw), [viewport]);
   const marks = useMemo(() => marksOf(u, shown, sketches), [u.unit, u.circle("2").label, u.show("1.2345"), shown, sketches]);
+  const drawn = marks.map((mark, i) => <g key={i}>{drawing(viewport, mark)}</g>);
+  // The view's tilt-shift does not reach what lies over it: a soft copy shows where the view is soft.
   return (
-    <svg className="sizes" aria-label="Dimensions on the model">
-      {marks.map((mark, i) => <g key={i}>{drawing(viewport, mark)}</g>)}
-    </svg>
+    <>
+      <svg className="sizes" aria-label="Dimensions on the model">{drawn}</svg>
+      <svg className="sizes soft" aria-hidden="true">{drawn}</svg>
+    </>
   );
 }

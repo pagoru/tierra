@@ -48,6 +48,7 @@ export function Overlay({ viewport, part, sizes }: { viewport: Viewport | undefi
       for (const el of anchors.current?.querySelectorAll<HTMLElement>("[data-at]") ?? []) {
         const at = viewport.project(JSON.parse(el.dataset.at!) as Point);
         el.style.display = at ? "" : "none";
+        if (at) el.style.filter = viewport.softness(at[1]) > 0.05 ? `blur(${viewport.softness(at[1])}px)` : "";
         if (at) el.style.transform = `translate(-50%, -50%) translate(${at[0]}px, ${at[1]}px)`;
       }
     };
