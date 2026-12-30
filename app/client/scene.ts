@@ -6,7 +6,7 @@ import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { Document, FaceRef, Mesh, Plane, Point, View, Motion } from "./api";
 import { setting } from "./settings/store";
 import { Camera, facing, prefs, VIEWS, type Side, type Style } from "./view/camera";
-import { Tilt, type Bands } from "./view/tilt";
+import { softness, Tilt, type Bands } from "./view/tilt";
 import { Cube } from "./view/cube";
 
 /** What is under the pointer. */
@@ -444,6 +444,11 @@ export class Viewport {
   soften(bands: Bands | undefined) {
     this.bands = bands;
     this.draw();
+  }
+
+  /** How soft the view is at `y`, in pixels of the view. */
+  softness(y: number) {
+    return this.bands ? softness(this.bands, y, this.box.clientHeight) : 0;
   }
 
   /** Calls `f` each time the view is drawn, until the returned function is called. */

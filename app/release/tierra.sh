@@ -47,10 +47,7 @@ build() {
   if ! command -v npm >/dev/null 2>&1 && [ -s "$HOME/.nvm/nvm.sh" ]; then
     . "$HOME/.nvm/nvm.sh"
   fi
-  for tool in git npm cargo; do
-    command -v "$tool" >/dev/null 2>&1 ||
-      { echo "Building Tierra here needs git, Node and Rust, and $tool is missing. See docs/development.md."; return 1; }
-  done
+  command -v git >/dev/null 2>&1 || { echo "Building Tierra here needs git. Install it first."; return 1; }
   source="$state/source"
   log="$state/build.log"
   echo "Building $1 here. The log is $log"
@@ -60,6 +57,8 @@ build() {
     cd "$source"
     repo_git fetch -q origin "$1"
     git checkout -qf --detach "$1"
+    # Older commits have no such script.
+    [ ! -f app/release/deps.sh ] || . app/release/deps.sh
     npm ci
     GITHUB_REPOSITORY="$repo" sh app/release/package.sh local "$1" "$new/$package"
   ) >"$log" 2>&1; then

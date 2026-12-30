@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Motion } from "./api";
 import { Overlay } from "./Overlay";
 import { useSettings } from "./settings/store";
@@ -112,7 +112,7 @@ export function View3D({ shown, onPick, hint, motion, sketches, dimensioned, pic
     return () => view.current?.stop();
   }, [motion, shown]);
   return (
-    <div className="view view3d card" ref={root}>
+    <div className="view view3d card" ref={root} data-tilt={tilt || undefined} style={{ "--reach": `${size * 100}%`, "--soft": `${blur}px` } as CSSProperties}>
       <div className="canvas" ref={box} />
       {dimensioned && prefs.dimensions && view.current && <Dimensions viewport={view.current} shown={shown} sketches={dimensioned} />}
       <Overlay viewport={view.current} part={shown.find((s) => s.on)?.view.id ?? null} sizes={!dimensioned || prefs.dimensions} />
