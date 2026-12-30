@@ -227,7 +227,7 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .sizes path { fill: var(--text); }
 .sizes rect { fill: var(--island); stroke: var(--edge); }
 .sizes text { fill: var(--text); font-size: 12px; text-anchor: middle; }
-.viewbar .check-mark { width: 12px; color: var(--accent); }
+.viewbar svg { flex: none; }
 .viewbar kbd { color: var(--dim); font: 11px monospace; }
 .view { container-type: inline-size; }
 @container (max-width: 640px) { .viewbar .dropdown > button span, .viewbar .toggle span { display: none; } }
@@ -387,7 +387,7 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 }
 /* A blur of its own would keep the menus of the tool bar from blurring what is under them. */
 .app:has(.view3d) .toolbar { border-color: transparent; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
-.app:has(.view3d) .toolbar::before, .app:has(.view3d) .viewbar::before, .toolbar .menu {
+.app:has(.view3d) .toolbar::before, .app:has(.view3d) .viewbar::before, .toolbar .menu, .app:has(.view3d) .viewbar .menu {
   border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
   background: color-mix(in srgb, var(--island) var(--panel, 62%), transparent);
   -webkit-backdrop-filter: blur(var(--panel-blur, 18px));

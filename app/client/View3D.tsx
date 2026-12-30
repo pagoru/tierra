@@ -122,6 +122,7 @@ export function View3D({ shown, onPick, hint, motion, sketches, dimensioned, pic
       {view.current && over?.(view.current)}
       {tip && <div className="tip" style={{ left: tip.at[0] + 14, top: tip.at[1] + 16 }}>{tip.text}</div>}
       <ViewBar
+        viewport={view.current}
         onSide={(side) => view.current?.look(side)}
         onChange={(changed) => (changed === "style" ? view.current?.restyle() : changed === "orbit" ? view.current?.straighten() : view.current?.refresh())}
         onFit={() => view.current?.fit()}
