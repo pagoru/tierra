@@ -22,4 +22,4 @@ Designed by humans, developed by agents. Start with [docs/README.md](docs/README
 
 ## License
 
-[AGPL-3.0](LICENSE).
+[AGPL-3.0](LICENSE) for the app, [CC BY-SA 4.0](docs/LICENSE) for the docs and the logo. What you make with Tierra is yours, paid work included.

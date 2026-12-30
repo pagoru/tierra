@@ -4,7 +4,7 @@ Decided 2026-12-29: Tierra slices itself, with **libslic3r**, the core of [Prusa
 
 ## License
 
-libslic3r is AGPL-3.0, so Tierra is AGPL-3.0 too ([LICENSE](../LICENSE)). Whoever gets the app, or uses it over a network, must be able to get all of its source.
+libslic3r is AGPL-3.0, so Tierra is AGPL-3.0 too ([LICENSE](../LICENSE)). Whoever gets the app, or uses it over a network, must be able to get all of its source. The docs and the logo are [CC BY-SA 4.0](LICENSE).
 
 ## Why libslic3r
 
