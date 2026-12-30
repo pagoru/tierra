@@ -1,6 +1,6 @@
 # Index
 
-Next id: 0072
+Next id: 0073
 
 | Id | Type | Status | Priority | Area | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -75,3 +75,4 @@ Next id: 0072
 | 0069 | feature | done | p2 | cad | selectors improvements and other options |
 | 0070 | bug | done | p1 | cad | sketching windo |
 | 0071 | bug | open | p2 | app | tilt shift error |
+| 0072 | feature | in-progress | p2 | app | Icons on the view bar choices, and glass menus |
