@@ -41,8 +41,9 @@ tip() {
 
 # Builds the commit "$1" in a clone of its own and installs it. No checkout of yours is touched.
 build() {
-  # The applications menu starts this with a short PATH.
-  PATH="$PATH:$HOME/.cargo/bin:$HOME/.local/bin:$HOME/.volta/bin"
+  # The applications menu starts this with a short PATH. rustup's cargo goes first: a distribution's own is
+  # often too old, and it ignores rust-toolchain.toml.
+  PATH="$HOME/.cargo/bin:$PATH:$HOME/.local/bin:$HOME/.volta/bin"
   if ! command -v npm >/dev/null 2>&1 && [ -s "$HOME/.nvm/nvm.sh" ]; then
     . "$HOME/.nvm/nvm.sh"
   fi
