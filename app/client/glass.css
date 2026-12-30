@@ -1,0 +1,13 @@
+/* One glass for everything that floats (docs/view.md). Imported last, so that it holds over each part's own look. */
+.app :is(.menu, .dialog, .settings, .search, .toast, .peek .pop, .issues, .welcome .card, .printerpage .card) {
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--island) var(--panel, 62%), transparent);
+  -webkit-backdrop-filter: blur(var(--panel-blur, 18px));
+  backdrop-filter: blur(var(--panel-blur, 18px));
+  color: var(--text);
+}
+.app .welcome .card.project.away { border-style: dashed; border-color: var(--border); }
+.app .welcome .card.project:hover:enabled { border-color: var(--accent); }
+.app :is(.shade, .settings-backdrop:not(.aside)) { background: #0005; }
+.app .search-backdrop { background: #0003; }
+.app :is(.settings .group, .peek .stage) { background: color-mix(in srgb, var(--island) 55%, transparent); }

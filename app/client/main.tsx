@@ -11,6 +11,7 @@ import "./settings/settings.css";
 import "./search.css";
 import "./issues.css";
 import "./printer/printer.css";
+import "./glass.css";
 
 watchRoundedWindow();
 document.documentElement.classList.toggle("mac", MAC);

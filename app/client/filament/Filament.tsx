@@ -2,6 +2,7 @@
 import { useState, type PointerEvent } from "react";
 import { api, type Spool } from "../api";
 import { askYes } from "../ContextMenu";
+import { icons } from "../icons";
 import { picture } from "./spool3d";
 import { left, LOW, percent, PLASTICS, size, SIZES, TARES, used } from "./spools";
 import { useSpools } from "./store";
@@ -40,7 +41,7 @@ export function Filament({ onClose }: { onClose: () => void }) {
                 <button aria-pressed={view === "cards"} onClick={() => setView("cards")}>Cards</button>
               </span>
               <button className="primary" onClick={() => setEditing(NEW)}>Add spool</button>
-              <button onClick={onClose}>Close</button>
+              <button title="Close" aria-label="Close filament" onClick={onClose}>{icons.close}</button>
             </div>
             {!spools.length && <p className="dim">No spools yet. Add the ones you have.</p>}
             {view === "shelf" ? (
