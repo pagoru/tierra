@@ -3,6 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+. app/release/deps.sh
 npm ci
 new=$(mktemp -d)
 trap 'rm -rf "$new"' EXIT

@@ -8,6 +8,9 @@ profile=$1
 version=$2
 out=$3
 
+# A build on someone's computer gets what it lacks.
+[ -n "${CI:-}" ] || . app/release/deps.sh
+
 config='{}'
 case "$version" in v*) config="{ \"version\": \"${version#v}\" }" ;; esac
 if [ "$(uname -s)" = Darwin ]; then
