@@ -60,6 +60,7 @@ else
   cp "app/target/$profile/bundle/appimage"/*.AppImage "$package/Tierra.AppImage"
 fi
 cp app/release/install.sh "$package/"
+cp LICENSE "$package/"
 cp app/release/tierra.sh "$package/tierra"
 cp assets/logo/png/tierra-256.png "$package/tierra.png"
 echo "$version" >"$package/version"
