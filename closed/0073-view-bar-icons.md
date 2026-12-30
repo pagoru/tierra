@@ -1,12 +1,12 @@
 ---
 id: "0073"
 type: feature
-status: in-progress
+status: done
 priority: p2
 area: app
 summary: Icons on the view bar choices, and glass menus
 assignee: "claude"
-resolution: ""
+resolution: "PR #68"
 created: 2026-12-30
 ---
 
@@ -32,8 +32,8 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] Works as described.
-- [ ] Docs updated.
+- [x] Works as described.
+- [x] Docs updated.
 
 ## Notes
 

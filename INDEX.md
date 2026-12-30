@@ -76,4 +76,4 @@ Next id: 0074
 | 0070 | bug | done | p1 | cad | sketching windo |
 | 0071 | bug | open | p2 | app | tilt shift error |
 | 0072 | bug | done | p2 | app | tilt shift does not blur the dimensions |
-| 0073 | feature | in-progress | p2 | app | Icons on the view bar choices, and glass menus |
+| 0073 | feature | done | p2 | app | Icons on the view bar choices, and glass menus |
