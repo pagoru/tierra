@@ -700,7 +700,7 @@ try {
   await shot("spool-shelf");
   await click(".filament button", "Cards");
   await shot("spool-cards");
-  await click(".filament button", "Close");
+  await click(".filament [aria-label='Close filament']");
   await click("[role=tab]", "Print");
   await click(".use button.primary", "Mark as printed");
   await text("taken from Orange");

@@ -41,7 +41,10 @@ button[aria-pressed="true"] { background: var(--selection); border-color: var(--
 button.primary { justify-content: center; padding: 6px 14px; background: var(--button); color: #fff; }
 button.primary:hover:enabled { background: #318c54; }
 button.danger { margin-top: 12px; color: var(--bad); }
-:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* A row's own border shows it, so that there is no ring inside a ring. */
+.item > button:focus-visible { outline: none; }
+.item:has(> button:focus-visible) { border-color: var(--accent); }
 
 input, select {
   height: 28px;
@@ -184,6 +187,8 @@ html.mac .titlebar { padding-left: 76px; }
 /* Side panels */
 .side { display: flex; flex: none; flex-direction: column; gap: 6px; width: 250px; padding: 12px; overflow: auto; }
 .side.right { width: 290px; }
+.side > :is(button.danger, button:not([class])) { justify-content: center; border-color: var(--edge); }
+.side.right .row > button:not([class]) { border-color: var(--edge); }
 .side > * { flex: none; }
 .item { display: flex; align-items: center; border: 1px solid transparent; border-radius: var(--radius); }
 .item.on { border-color: var(--accent); background: var(--selection); }
@@ -193,6 +198,8 @@ html.mac .titlebar { padding-left: 76px; }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
 .field > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .field input:not([type="color"]), .field select { width: 116px; }
+.side:not(.right) .field input:not([type="color"]) { width: 96px; }
+.side .field input[type="number"] { flex: none; width: 72px; }
 .field.wide { flex-direction: column; align-items: stretch; gap: 2px; }
 .field.wide input { width: 100%; }
 .input { position: relative; flex: none; }
@@ -249,10 +256,15 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .welcome { display: flex; flex: 1; flex-direction: column; gap: 6px; overflow: auto; }
 .new { display: flex; flex-direction: column; gap: 8px; width: 420px; padding: 16px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px; }
-.project { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border-radius: calc(var(--radius) + min(var(--radius), 8px)); background: var(--island); }
+.project { flex-direction: column; align-items: stretch; gap: 8px; padding: 14px; border-radius: calc(var(--radius) + min(var(--radius), 8px)); background: var(--island); }
 .project:hover:enabled { border-color: var(--accent); background: var(--raised); }
-.preview { display: flex; align-items: center; justify-content: center; aspect-ratio: 1.6; margin-bottom: 4px; overflow: hidden; border-radius: var(--radius); background: var(--view); }
+.preview { display: flex; align-items: center; justify-content: center; aspect-ratio: 1.6; margin: -6px -6px 6px; overflow: hidden; border-radius: var(--radius); background: var(--view); }
 .preview img { width: 100%; }
+/* The repo goes under the name, and the branch and date to the bottom of the card. */
+.project > .row:has(> .badge) { flex-wrap: wrap; }
+.project .row > .grow.cut { flex-basis: calc(100% - 28px); }
+.project > .row:last-child { margin-top: auto; padding-top: 4px; }
+.project.away > button { align-self: flex-start; margin-top: 4px; padding: 4px 12px; border-color: var(--edge); }
 
 /* Version tree */
 .tree { display: flex; flex: none; flex-direction: column; gap: 6px; width: 320px; min-height: 0; padding: 10px; }
@@ -278,7 +290,7 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .acts .new-there { color: var(--shape); }
 .strip .forks { gap: 2px; padding: 0 4px; background: var(--pressed); font-size: 11px; }
 
-.toast { position: fixed; bottom: 20px; left: 50%; z-index: 20; display: flex; align-items: center; gap: 12px; max-width: 70vw; padding: 8px 12px; border-radius: var(--radius); background: var(--toast); color: #fff; transform: translateX(-50%); box-shadow: 0 8px 24px #0008; }
+.toast { position: fixed; bottom: 20px; right: 0; left: 0; z-index: 20; display: flex; align-items: center; gap: 12px; width: fit-content; max-width: 70vw; margin-inline: auto; padding: 8px 12px; border-radius: var(--radius); background: var(--toast); color: #fff; box-shadow: 0 8px 24px #0008; }
 
 .menu.context { position: fixed; z-index: 15; min-width: 220px; max-height: calc(100vh - 16px); }
 .menu.context button { gap: 24px; }
@@ -329,7 +341,7 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .project-form p { margin: 0; }
 .project-form .warn { color: var(--cutout); }
 .chip { min-width: 0; padding: 0 5px; border: 1px solid var(--edge); border-radius: 5px; color: var(--dim); font-size: 11px; }
-.project .row .chip.cut { max-width: 60%; }
+.project .row .chip.cut { max-width: 100%; }
 .slot { display: flex; flex-direction: column; gap: 3px; padding: 4px; border: 1px dashed var(--border); border-radius: var(--radius); }
 .slot.on { border: 1px solid var(--accent); }
 .slot > .name, .slot > .name[aria-pressed="true"] { border: 0; background: none; color: var(--dim); }
@@ -340,7 +352,7 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 .picks.on { border-color: var(--link); }
 .points { display: flex; flex-direction: column; gap: 4px; }
 .points textarea { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: inherit; font: inherit; resize: vertical; }
-.elsewhere { margin: 10px 4px 0; font-size: 13px; }
+.elsewhere { margin: 14px 2px 4px; font-size: 13px; }
 .project.away { display: flex; border: 1px dashed var(--border); }
 .picks input, .picks .found { width: 100%; }
 .picks .item + input { margin-top: 4px; }
@@ -390,19 +402,19 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
   box-shadow: 0 10px 30px #0003;
 }
 /* A blur of its own would keep the menus of the tool bar from blurring what is under them. */
-.app:has(.view3d) .toolbar { border-color: transparent; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
-.app:has(.view3d) .toolbar::before, .app:has(.view3d) .viewbar::before, .toolbar .menu, .app:has(.view3d) .viewbar .menu {
+.app:has(.view3d) :is(.steps, .toolbar) { border-color: transparent; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.app:has(.view3d) .steps::before, .app:has(.view3d) .toolbar::before, .app:has(.view3d) .viewbar::before, .toolbar .menu, .app:has(.view3d) .viewbar .menu {
   border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
   background: color-mix(in srgb, var(--island) var(--panel, 62%), transparent);
   -webkit-backdrop-filter: blur(var(--panel-blur, 18px));
   backdrop-filter: blur(var(--panel-blur, 18px));
 }
-.app:has(.view3d) .toolbar::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; }
+.app:has(.view3d) :is(.steps, .toolbar)::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; }
 /* The bar at the bottom of the view is glass too, on a layer of its own so that its menus stay as they are. */
 .app:has(.view3d) .over.viewbar { z-index: 2; border-color: transparent; background: transparent; }
 .app:has(.view3d) .viewbar::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; }
 /* The bars under the header keep their shadow inside the gap, off the panels around them. */
-.app:has(.view3d) .steps, .app:has(.view3d) .toolbar::before { box-shadow: 0 1px 4px #0004; }
+.app:has(.view3d) :is(.steps, .toolbar)::before { box-shadow: 0 1px 4px #0004; }
 .app:has(.view3d) .scripting { background: color-mix(in srgb, var(--island) 85%, transparent); }
 .app:has(.view3d) .side { align-self: flex-start; max-height: 100%; }
 .app:has(.view3d) .side:empty { display: none; }
