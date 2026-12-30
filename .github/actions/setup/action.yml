@@ -24,12 +24,10 @@ runs:
       run: |
         brew install --quiet opencascade
         echo "OCCT_ROOT=$(brew --prefix opencascade)" >>"$GITHUB_ENV"
-    # The runner already has a stable Rust. Installing a newer one takes longer.
+    # The version and components in rust-toolchain.toml.
     - name: Rust
       shell: bash
-      run: |
-        rustup default stable
-        rustup component add clippy rustfmt
+      run: rustup toolchain install
     # Falls back to an older cache when Cargo.lock changes, so only what changed is built again.
     - uses: Swatinem/rust-cache@v2
       with:

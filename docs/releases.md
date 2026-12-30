@@ -43,7 +43,7 @@ Projects are in `~/Tierra`, and no install or update touches them. To uninstall,
 
 ## Build the last commit here
 
-It needs what [development](development.md) needs: Node, Rust and the system libraries. The source is cloned into `~/.cache/tierra/source`, so no checkout of yours is touched, and the log is `~/.cache/tierra/build.log`. Automatic updates never build: they keep to GitHub's builds. Commits that only change docs do not count.
+It needs what [development](development.md) needs: Node, rustup and the system libraries. The source is cloned into `~/.cache/tierra/source`, so no checkout of yours is touched, and the log is `~/.cache/tierra/build.log`. Automatic updates never build: they keep to GitHub's builds. Commits that only change docs do not count.
 
 ## CI
 

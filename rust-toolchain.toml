@@ -1,0 +1,5 @@
+# The Rust that CI and every build use: rustup gets it by itself. Raise it when a crate needs a newer one.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

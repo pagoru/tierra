@@ -1,6 +1,6 @@
 # Development
 
-Needs Node 22, a current stable Rust, git, a C++17 compiler, and WebKitGTK 4.1 and OpenCascade 7.6 or newer with their headers (the core is tested with 7.6.3, 7.9.3 and 8.0.2).
+Needs Node 22, Rust from [rustup](https://rustup.rs) (it gets the version in `rust-toolchain.toml`), git, a C++17 compiler, and WebKitGTK 4.1 and OpenCascade 7.6 or newer with their headers (the core is tested with 7.6.3, 7.9.3 and 8.0.2).
 
 | System | Command |
 | --- | --- |
