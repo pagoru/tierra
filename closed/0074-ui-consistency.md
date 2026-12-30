@@ -1,12 +1,12 @@
 ---
 id: "0074"
 type: bug
-status: in-progress
+status: done
 priority: p1
 area: app
 summary: Menus, dialogs and cards do not follow the glass style
 assignee: "claude"
-resolution: ""
+resolution: "PR #70"
 created: 2026-12-30
 ---
 
@@ -34,9 +34,9 @@ Opaque surfaces, cramped cards, popups centered on half a pixel.
 
 ## Acceptance criteria
 
-- [ ] Floating surfaces are glass, as in the approved mock.
-- [ ] Popup text is sharp.
-- [ ] Docs updated.
+- [x] Floating surfaces are glass, as in the approved mock.
+- [x] Popup text is sharp.
+- [x] Docs updated.
 
 ## Notes
 
