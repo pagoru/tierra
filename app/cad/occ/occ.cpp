@@ -125,8 +125,11 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <algorithm>
 #include <cmath>
+#include <csetjmp>
+#include <csignal>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -144,7 +147,52 @@ struct Mesh {
   std::vector<double> edges;
 };
 
+/* OpenCascade can also crash on a shape, not only throw. Inside guard() that comes back here as an error;
+   what the call had allocated is lost. Threads that OpenCascade starts itself are not covered. */
+thread_local sigjmp_buf *landing = nullptr;
+constexpr int CRASHES[] = {SIGSEGV, SIGBUS, SIGFPE};
+struct sigaction before[std::size(CRASHES)];
+
+void crashed(int signal, siginfo_t *info, void *context) {
+  if (landing) siglongjmp(*landing, 1);
+  // Not ours: left to whoever was there before.
+  for (size_t i = 0; i < std::size(CRASHES); i++) {
+    if (CRASHES[i] != signal) continue;
+    const struct sigaction &old = before[i];
+    if (old.sa_flags & SA_SIGINFO) old.sa_sigaction(signal, info, context);
+    else if (old.sa_handler == SIG_DFL) sigaction(signal, &old, nullptr); // Happens again on return.
+    else if (old.sa_handler != SIG_IGN) old.sa_handler(signal);
+  }
+}
+
+void catch_crashes() {
+  static std::once_flag once;
+  std::call_once(once, [] {
+    for (size_t i = 0; i < std::size(CRASHES); i++) {
+      struct sigaction ours = {};
+      ours.sa_sigaction = crashed;
+      // Its own stack, where the thread has one, so that running out of stack is caught too.
+      ours.sa_flags = SA_SIGINFO | SA_ONSTACK;
+      sigemptyset(&ours.sa_mask);
+      sigaction(CRASHES[i], &ours, &before[i]);
+    }
+  });
+}
+
+struct Landing {
+  sigjmp_buf *outer = landing;
+  ~Landing() { landing = outer; }
+};
+
 template <class T> T guard(T failed, const std::function<T()> &run) {
+  catch_crashes();
+  const Landing restored;
+  sigjmp_buf here;
+  if (sigsetjmp(here, 1)) {
+    last_error = "OpenCascade crashed on this shape";
+    return failed;
+  }
+  landing = &here;
   try {
     last_error.clear();
     return run();
@@ -329,6 +377,23 @@ TopoDS_Shape solid_of(const TopoDS_Shape &s) {
 extern "C" {
 const char *tc_error() { return last_error.c_str(); }
 void tc_free(TopoDS_Shape *s) { delete s; }
+
+/** Uses up the stack. */
+static int sink(int depth) {
+  volatile char frame[4096];
+  frame[0] = static_cast<char>(depth);
+  return depth == 0 ? 0 : sink(depth - 1) + frame[0];
+}
+
+/** Crashes on purpose, for the test of guard(): a bad address, or running out of stack. */
+bool tc_crash(bool deep) {
+  return guard<bool>(false, [deep] {
+    if (deep) return sink(1 << 30) > 0;
+    volatile int *nowhere = nullptr;
+    *nowhere = 1;
+    return true;
+  });
+}
 
 TopoDS_Shape *tc_rect(double x, double y, double w, double h, double r, double z, double depth) {
   return guard<TopoDS_Shape *>(nullptr, [&] {
@@ -578,7 +643,7 @@ TopoDS_Shape *tc_drill(const TopoDS_Shape *s, const double *holes, size_t n, dou
     BRepAlgoAPI_Cut op;
     op.SetArguments(part);
     op.SetTools(drills);
-    op.SetRunParallel(Standard_True);
+    // Not in parallel: a crash on another thread could not be caught.
     op.Build();
     if (!op.IsDone()) fail("the cut failed");
     TopTools_IndexedMapOfShape left;

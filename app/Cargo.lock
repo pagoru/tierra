@@ -3745,6 +3745,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tierra-cad",
+ "tokio",
  "webkit2gtk",
 ]
 

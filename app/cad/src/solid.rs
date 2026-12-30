@@ -9,6 +9,7 @@ type Raw = *mut c_void;
 unsafe extern "C" {
     fn tc_error() -> *const c_char;
     fn tc_free(s: Raw);
+    fn tc_crash(deep: bool) -> bool;
     fn tc_rect(x: f64, y: f64, w: f64, h: f64, r: f64, z: f64, depth: f64) -> Raw;
     fn tc_circle(x: f64, y: f64, r: f64, z: f64, depth: f64) -> Raw;
     fn tc_regions(data: *const f64, n: usize, frame: *const f64, z: f64, depth: f64, at: *const f64, picks: usize) -> Raw;
@@ -181,6 +182,12 @@ impl Drop for Solid {
 
 fn why() -> String {
     unsafe { CStr::from_ptr(tc_error()) }.to_string_lossy().into_owned()
+}
+
+/// Crashes inside OpenCascade's guard, for its test.
+#[doc(hidden)]
+pub fn crash(deep: bool) -> Result<(), String> {
+    if unsafe { tc_crash(deep) } { Ok(()) } else { Err(why()) }
 }
 
 fn made(raw: Raw) -> Result<Solid, String> {
