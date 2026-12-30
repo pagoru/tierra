@@ -1,12 +1,12 @@
 ---
 id: "0072"
 type: bug
-status: open
+status: done
 priority: p2
 area: app
 summary: tilt shift does not blur the dimensions
 assignee: ""
-resolution: ""
+resolution: "PR #67"
 created: 2026-12-30
 ---
 
@@ -18,5 +18,5 @@ not everything of the scene blurs with the titl shift, the measures are not blur
 
 ## Acceptance criteria
 
-- [ ] Works as described, with tests.
-- [ ] Docs updated.
+- [x] Works as described, with tests.
+- [x] Docs updated.
