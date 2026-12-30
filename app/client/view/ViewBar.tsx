@@ -1,7 +1,9 @@
 /** The bar under the 3D view: standard views, projection, style, orbit and fit. */
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import type { Viewport } from "../scene";
 import { Dropdown } from "../ui";
 import { prefs, VIEWS, type Side } from "./camera";
+import { ORBIT_ICONS, PROJECTION_ICONS, SIDE_ICONS, STYLE_ICONS, VIEWS_ICON } from "./viewIcons";
 
 const glyph = (d: string) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -9,13 +11,10 @@ const glyph = (d: string) => (
   </svg>
 );
 const ICONS = {
-  views: glyph("M8 2 14 5v6l-6 3-6-3V5zM2 5l6 3 6-3M8 8v6"),
-  projection: glyph("M2 5h12l-2 8H4zM5 2h6"),
-  style: glyph("M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM8 2v12M8 5l4 1M8 9l5 0"),
-  orbit: glyph("M8 3c-4 0-6 2-6 3.5s2 3 6 3 6-1.5 6-3-2-3.500-6-3.500zM9 7.500l-2 2 2 2"),
   dimensions: glyph("M2 4v8M14 4v8M2 8h12M4.5 5.5 2 8l2.5 2.5M11.5 5.5 14 8l-2.5 2.5"),
   fit: glyph("M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4M6 6h4v4H6z"),
 };
+const CHOICE_ICONS: Record<keyof typeof CHOICES, Record<string, ReactNode>> = { projection: PROJECTION_ICONS, style: STYLE_ICONS, orbit: ORBIT_ICONS };
 
 const CHOICES = {
   projection: { title: "Projection", options: [["orthographic", "Orthographic"], ["perspective", "Perspective"]] },
@@ -25,19 +24,27 @@ const CHOICES = {
 
 const name = (side: string) => side[0].toUpperCase() + side.slice(1);
 
-type Props = { onSide: (side: Side) => void; onChange: (changed: keyof typeof CHOICES) => void; onFit: () => void; /** Set where the model has sizes to show. */ onDimensions?: () => void };
+type Props = { /** The view, once it is there. */ viewport?: Viewport; onSide: (side: Side) => void; onChange: (changed: keyof typeof CHOICES) => void; onFit: () => void; /** Set where the model has sizes to show. */ onDimensions?: () => void };
 
-export function ViewBar({ onSide, onChange, onFit, onDimensions }: Props) {
+export function ViewBar({ viewport, onSide, onChange, onFit, onDimensions }: Props) {
   // The choices live outside React, in `prefs`: this only redraws the bar.
   const [, redraw] = useState(0);
+  // The standard view that is looked at now; none once it is turned by hand.
+  const [side, setSide] = useState<Side>();
+  useEffect(() => {
+    if (!viewport) return;
+    setSide(viewport.side());
+    return viewport.drawn(() => setSide(viewport.side()));
+  }, [viewport]);
   const pill = (icon: ReactNode, text: string) => <>{icon}<span>{text}</span></>;
   return (
     <div className="over viewbar">
-      <Dropdown title="Views" label={pill(ICONS.views, "Views")}>
+      <Dropdown title="Views" label={pill(side ? SIDE_ICONS[side] : VIEWS_ICON, side ? name(side) : "Views")}>
         {(close) =>
-          (Object.keys(VIEWS) as Side[]).map((side, i) => (
-            <button key={side} role="menuitem" onClick={() => (close(), onSide(side))}>
-              <span className="grow">{name(side)}</span>
+          (Object.keys(VIEWS) as Side[]).map((each, i) => (
+            <button key={each} role="menuitemradio" aria-checked={side === each} onClick={() => (close(), onSide(each))}>
+              {SIDE_ICONS[each]}
+              <span className="grow">{name(each)}</span>
               {i < 7 && <kbd>⇧{i + 1}</kbd>}
             </button>
           ))
@@ -46,7 +53,7 @@ export function ViewBar({ onSide, onChange, onFit, onDimensions }: Props) {
       {(Object.keys(CHOICES) as (keyof typeof CHOICES)[]).map((key) => {
         const { title, options } = CHOICES[key];
         return (
-          <Dropdown key={key} title={title} label={pill(ICONS[key], options.find(([value]) => value === prefs[key])![1])}>
+          <Dropdown key={key} title={title} label={pill(CHOICE_ICONS[key][prefs[key]], options.find(([value]) => value === prefs[key])![1])}>
             {(close) =>
               options.map(([value, label]) => (
                 <button
@@ -60,7 +67,7 @@ export function ViewBar({ onSide, onChange, onFit, onDimensions }: Props) {
                     onChange(key);
                   }}
                 >
-                  <span className="check-mark">{prefs[key] === value ? "✓" : ""}</span>
+                  {CHOICE_ICONS[key][value]}
                   {label}
                 </button>
               ))

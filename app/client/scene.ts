@@ -619,6 +619,12 @@ export class Viewport {
     this.camera.go(this.camera.framing(this.parts, facing(new THREE.Vector3(...VIEWS[side]))));
   }
 
+  /** The standard side that the view looks from, or is on its way to, if it is one. */
+  side(): Side | undefined {
+    const { turn } = this.camera.pose;
+    return (Object.keys(VIEWS) as Side[]).find((side) => turn.angleTo(facing(new THREE.Vector3(...VIEWS[side]))) < 0.01);
+  }
+
   /** All of the parts, seen as now. */
   fit() {
     this.camera.go(this.camera.framing(this.parts));
