@@ -276,8 +276,6 @@ fieldset { padding: 8px; border: 1px solid var(--border); border-radius: var(--r
 
 .toast { position: fixed; bottom: 20px; left: 50%; z-index: 20; display: flex; align-items: center; gap: 12px; max-width: 70vw; padding: 8px 12px; border-radius: var(--radius); background: var(--toast); color: #fff; transform: translateX(-50%); box-shadow: 0 8px 24px #0008; }
 
-/* Scripts */
-.titlebar .dropdown:last-of-type .menu { right: 0; left: auto; }
 .menu.context { position: fixed; z-index: 15; min-width: 220px; max-height: calc(100vh - 16px); }
 .menu.context button { gap: 24px; }
 .menu.context .red { color: var(--bad); }
