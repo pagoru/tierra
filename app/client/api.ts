@@ -30,6 +30,13 @@ export type Entity = { id: number; cons?: boolean } & (
 export type ConstraintKind = "horiz" | "vert" | "par" | "perp" | "equal";
 export type Constraint = { t: ConstraintKind; e: number; f?: number };
 export type Dimension = { id: number; t: "len" | "pp" | "dia" | "rad" | "angle"; v: number; e?: number; f?: number; a?: number; b?: number; at: [number, number] };
+/** A reference image on a plane or a face, to draw over. Its file is in the project. */
+export type Picture = {
+  id: string; name: string; file: string; plane: Plane; on?: Frame; reference?: string;
+  /** The middle on the plane and the width, in mm. The height follows the ratio. */
+  x: number; y: number; w: number; ratio: number; angle: number;
+  opacity: number; offset: number; through: boolean; flipX: boolean; flipY: boolean; locked: boolean;
+};
 export type Sketch = { id: string; name: string; plane: Plane; on?: Frame; reference?: string; points: SketchPoint[]; entities: Entity[]; constraints: Constraint[]; dimensions: Dimension[] };
 
 export type Op = "new" | "add" | "remove" | "intersect";
@@ -140,7 +147,7 @@ export type Variables = Record<string, Value>;
 export type Source = { of: string; at?: Point; face?: boolean };
 /** A curve or a surface. */
 export type Body = { id: string; name: string; tool: string; picks: Source[][]; values: Record<string, string> };
-export type Document = { name: string; description: string; materials?: string[]; variables: Variables; parts: Part[]; sketches?: Sketch[]; bodies?: Body[]; references?: Reference[]; composites?: Composite[]; outline?: Node[]; copies?: { id: string; of: string; at: Triple }[] };
+export type Document = { name: string; description: string; materials?: string[]; variables: Variables; parts: Part[]; sketches?: Sketch[]; images?: Picture[]; bodies?: Body[]; references?: Reference[]; composites?: Composite[]; outline?: Node[]; copies?: { id: string; of: string; at: Triple }[] };
 
 export type Face = { first: number; count: number; flat: boolean; normal: Point; offset: number };
 /** `kind`: 0 a straight edge, 1 a circle, 2 another curve. */
@@ -237,6 +244,8 @@ export type Command =
   | { do: "setFeature"; part: string; index: number; feature: Feature }
   | { do: "removeFeature"; part: string; index: number }
   | { do: "make"; feature: Feature; scope: string[]; name: string; material: string; color: string }
+  | { do: "addImage" | "setImage"; image: Picture }
+  | { do: "removeImage"; image: string }
   | { do: "addSketch"; sketch: Sketch }
   | { do: "setSketch"; sketch: Sketch }
   | { do: "removeSketch"; sketch: string }
@@ -286,6 +295,8 @@ export const api = {
   createIssue: (draft: Draft) => invoke<Filed>("issues_create", { draft }),
   updateIssue: (edit: Edit) => invoke<Filed>("issues_update", { edit }),
   environment: () => invoke<string>("issues_environment"),
+  addImage: (id: string, seen: string, image: Picture, data: string) => invoke<Snapshot>("add_image", { id, seen, image, data }),
+  image: (id: string, file: string) => invoke<string>("image", { id, file }),
   clipboardImage: () => invoke<string | null>("clipboard_image"),
   issueImage: (link: string) => invoke<string>("issues_image", { link }),
   scriptMotion: (id: string, file: string) => invoke<Motion>("script_motion", { id, file }),

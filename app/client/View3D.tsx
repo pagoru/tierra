@@ -19,6 +19,7 @@ type Props = {
   hint?: string;
   motion?: Motion;
   sketches?: Lines[];
+  images?: Parameters<Viewport["images"]>[0];
   /** With it, the view has a button for dimensions; these are the sketches whose own are shown. */
   dimensioned?: Drawn[];
   /** Regions, faces and planes to point at. */
@@ -31,7 +32,7 @@ type Props = {
   onMenu?: (hit: Hit | undefined, at: { x: number; y: number }, viewport: Viewport) => void;
 };
 
-export function View3D({ shown, onPick, hint, motion, sketches, dimensioned, picking, over, onMenu, control }: Props) {
+export function View3D({ shown, onPick, hint, motion, sketches, images, dimensioned, picking, over, onMenu, control }: Props) {
   const menu = useRef(onMenu);
   menu.current = onMenu;
   const root = useRef<HTMLDivElement>(null);
@@ -104,6 +105,7 @@ export function View3D({ shown, onPick, hint, motion, sketches, dimensioned, pic
   useEffect(() => view.current?.show(shown), [shown]);
   useEffect(() => view.current?.drawings(sketches ?? []), [sketches, started]);
   useEffect(() => view.current?.picking(picking), [picking, started]);
+  useEffect(() => view.current?.images(images ?? []), [images, started]);
   const planes = !!picking?.planes;
   useEffect(() => view.current?.planes(planes), [planes, started]);
   useEffect(() => {

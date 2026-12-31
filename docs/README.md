@@ -18,6 +18,7 @@ Start here. Every doc lives under `/docs` and is linked from an index.
 | [scripting.md](scripting.md) | The Scripting tab and Brisa's editor files |
 | [view.md](view.md) | The 3D view: turning, views, the view cube |
 | [sketches.md](sketches.md) | Sketch mode and dimensions |
+| [images.md](images.md) | Reference images to draw over |
 | [solids.md](solids.md) | Extrude, revolve, sweep, loft, thicken, enclose, rib |
 | [surfaces.md](surfaces.md) | Curves and surfaces |
 | [fabrication.md](fabrication.md) | Frames and sheet metal |

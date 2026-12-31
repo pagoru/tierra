@@ -54,13 +54,14 @@ const SHAPES: ShapeTool[][] = [
   ["variable", "derived", "composite"],
 ];
 
-type Props = { onShape: (tool: ShapeTool) => void; shape?: ShapeTool; onSketch: () => void; onMake: (kind: Kind) => void; onModify: (tool: Tool) => void; onConstruct: (tool: string) => void; constructing?: string; placing: boolean; making?: Kind; modifying?: Tool };
+type Props = { onImage: () => void; imaging: boolean; onShape: (tool: ShapeTool) => void; shape?: ShapeTool; onSketch: () => void; onMake: (kind: Kind) => void; onModify: (tool: Tool) => void; onConstruct: (tool: string) => void; constructing?: string; placing: boolean; making?: Kind; modifying?: Tool };
 
-export function DesignTools({ onShape, shape, onSketch, onMake, onModify, onConstruct, constructing, placing, making, modifying }: Props) {
+export function DesignTools({ onShape, shape, onImage, imaging, onSketch, onMake, onModify, onConstruct, constructing, placing, making, modifying }: Props) {
   return (
     <div className="toolbar card" role="toolbar" aria-label="Design tools">
       <div className="group"><div>
       <div className="tool"><button title="Sketch (Shift+S)" aria-pressed={placing} onClick={onSketch}>{glyph(SKETCH)} Sketch</button></div>
+      <div className="tool"><button title="Reference image" aria-pressed={imaging} onClick={onImage}>{glyph("M2 3h12v10H2zM2 11l3.5-3.5 3 3 2-2L14 12M10.5 6h.01")} Image</button></div>
       {MAKE.map(([kind, icon]) => {
         const key = kind === "extrude" ? " (Shift+E)" : kind === "revolve" ? " (Shift+W)" : "";
         return <div className="tool" key={kind}><button title={KINDS[kind] + key} aria-label={KINDS[kind]} aria-pressed={making === kind} onClick={() => onMake(kind)}>{glyph(icon)}</button></div>;

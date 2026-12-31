@@ -834,6 +834,31 @@ try {
   await shot("fabrication");
   console.log("ok: sheet metal and a frame");
 
+  // A reference image from the clipboard, laid on a plane and scaled to a known size.
+  if (await js("return !!document.querySelector('.issues')")) await click('button[aria-label="Close issues"]');
+  await until("the window to catch up", () => js("return document.querySelector('.titlebar .location').innerText.includes(arguments[0])", git("rev-parse", "--short=7", "HEAD")));
+  const reference = join(issues, "reference.png");
+  writeFileSync(reference, Buffer.from(await on("GET", "/screenshot"), "base64"));
+  execFileSync("xclip", ["-selection", "clipboard", "-t", "image/png", "-i", reference], { stdio: "ignore" });
+  await js("document.activeElement?.blur()");
+  await on("POST", "/actions", { actions: [{ type: "key", id: "keys", actions: [{ type: "keyDown", value: "\uE009" }, { type: "keyDown", value: "v" }, { type: "keyUp", value: "v" }, { type: "keyUp", value: "\uE009" }] }] });
+  await click(".side.right button", "Front plane");
+  await until("the image is saved", () => project().images?.length);
+  same(git("ls-files", "images"), project().images[0].file, "a pasted image is committed with the project");
+  await find(".side .item", "Pasted image");
+  await until("its handles", () => js("return !!document.querySelector('.picture-handles polygon') && document.querySelector('.side .thumb')?.naturalWidth > 0"));
+  await pause(600);
+  await shot("reference-image");
+  await click(".side.right button", "Calibrate size");
+  await pause(600);
+  const [cx, cy] = await js("const b = document.querySelector('.picture-handles polygon').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map(Math.round)");
+  await drag([cx - 100, cy], [cx - 100, cy]);
+  await drag([cx + 100, cy], [cx + 100, cy]);
+  await type(await find(".side.right input[aria-label='Real distance']"), "50");
+  await click(".side.right button.primary", "Scale");
+  await until("the image is scaled", () => project().images[0].w !== 100);
+  console.log("ok: an image is calibrated");
+
   // Settings > Sync, with a folder in place of the repository.
   // Typed keys lose their capitals here, so the path has none.
   const shared = `/tmp/tierra-e2e-shared-${process.pid}.git`;

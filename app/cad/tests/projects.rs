@@ -422,3 +422,30 @@ fn other_files_of_a_repo_stay_and_a_taken_repo_is_refused() {
     assert_eq!(std::fs::read_to_string(dir.join(&id).join(".gitignore")).unwrap(), "*.tmp\n/exports/\n");
     assert_eq!(git(&bare, &["ls-tree", "--name-only", "main"]), ".gitignore\nREADME.md\ntierra.json");
 }
+
+#[test]
+fn a_reference_image_is_kept_with_the_project() {
+    let Place(home, dir) = &place("image");
+    let id = home.create("Bracket", "").unwrap();
+    let a = home.open(&id).unwrap();
+    let image: tierra_cad::picture::Picture = serde_json::from_value(json!({ "name": "Drawing", "plane": "front",
+        "x": 0, "y": 0, "w": 100, "ratio": 1.5, "angle": 0, "opacity": 60, "offset": 0 }))
+    .unwrap();
+    assert!(home.add_image(&id, &a.position.hash, image.clone(), "data:text/html;base64,aGk=").is_err());
+    let b = home.add_image(&id, &a.position.hash, image, "data:image/png;base64,aGk=").unwrap();
+    let kept = b.document.images[0].clone();
+    assert_eq!((kept.id.as_str(), b.document.format), ("i1", 11));
+    assert_eq!(home.image(&id, &kept.file).unwrap(), "data:image/png;base64,aGk=");
+    assert!(home.image(&id, "images/../tierra.json").is_err());
+    let tracked = std::process::Command::new("git").args(["ls-files", "images"]).current_dir(dir.join(&id)).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&tracked.stdout).trim(), kept.file);
+    // A change keeps its file, and rollback takes the change back.
+    let mut wider = kept.clone();
+    (wider.w, wider.file) = (80.0, "images/other.png".into());
+    let c = run(home, &b, Command::SetImage { image: wider }).unwrap();
+    assert_eq!((c.document.images[0].w, &c.document.images[0].file), (80.0, &kept.file));
+    let d = run(home, &c, Command::RemoveImage { image: "i1".into() }).unwrap();
+    assert!(d.document.images.is_empty());
+    let e = back(home, &d, Design).unwrap();
+    assert_eq!(e.document.images[0].w, 80.0);
+}

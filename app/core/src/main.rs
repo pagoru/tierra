@@ -12,6 +12,7 @@ use tierra_cad::filament::Spool;
 use tierra_cad::github::Account;
 use tierra_cad::issues::{Board, Draft, Edit, Filed, Issues};
 use tierra_cad::model::{Document, Feature, MATERIALS, View};
+use tierra_cad::picture::Picture;
 use tierra_cad::printer::{Control, Printer, Status, Toolpath};
 use tierra_cad::project::{Card, Details, Format, Happening, Home, Place, Preview, Scripted, Snapshot};
 use tierra_cad::repo::Tag;
@@ -89,6 +90,16 @@ fn open(app: State<App>, sync: State<Syncing>, id: String) -> Reply<Snapshot> {
 #[tauri::command(async)]
 fn run(app: State<App>, id: String, seen: String, command: Command) -> Reply<Snapshot> {
     app.with(|h| h.run(&id, &seen, command))
+}
+
+#[tauri::command(async)]
+fn add_image(app: State<App>, id: String, seen: String, image: Picture, data: String) -> Reply<Snapshot> {
+    app.with(|h| h.add_image(&id, &seen, image, &data))
+}
+
+#[tauri::command(async)]
+fn image(app: State<App>, id: String, file: String) -> Reply<String> {
+    app.with(|h| h.image(&id, &file))
 }
 
 #[tauri::command(async)]
@@ -565,6 +576,8 @@ fn main() {
             open,
             run,
             try_out,
+            add_image,
+            image,
             without,
             derived,
             sources,

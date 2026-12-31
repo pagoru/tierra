@@ -1,7 +1,7 @@
 /** Parts, their features, and everything that can be changed about them. */
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Act } from "./App";
-import { api, type Body, type Command, type Document, type Edges, type Extrude as Shaped, type FaceRef, type Feature, type Node, type Op, type Part, type Preview, type Reference, type Sketch as Drawing, type Snapshot, type Source, type View } from "./api";
+import { api, type Body, type Command, type Document, type Edges, type Extrude as Shaped, type FaceRef, type Feature, type Node, type Op, type Part, type Picture, type Preview, type Reference, type Sketch as Drawing, type Snapshot, type Source, type View } from "./api";
 import { askText, askYes, menuFor, openMenu, type Item } from "./ContextMenu";
 import { PartList } from "./design/PartList";
 import { chosenParts, filed, find, freeId, freeName, movedOut, outlineOf, renamed, unpacked } from "./design/outline";
@@ -27,6 +27,7 @@ import { Browser, Choice, Field, Length } from "./ui";
 import { useUnits, type units } from "./units";
 import type { Side } from "./view/camera";
 import { View3D } from "./View3D";
+import { corners, measured, PictureHandles, PictureList, PicturePanel, read, type Opened } from "./design/References";
 
 const COLORS = ["#e8a21c", "#6fa8d6", "#a5c261", "#b58ac9", "#e5786f", "#c9ccd1"];
 const EDGES: [Edges, string][] = [["vertical", "Vertical"], ["top", "Top"], ["bottom", "Bottom"], ["all", "All"]];
@@ -123,6 +124,7 @@ const lit = (shown: Shown[], ids: string[]) => shown.map((s) => ({ ...s, on: ids
 type Props = {
   open: Snapshot;
   act: Act;
+  addImage: (image: Picture, data: string) => Promise<boolean>;
   goto?: { part: string };
   onSketching: (on: boolean) => void;
   start: Start;
@@ -130,7 +132,7 @@ type Props = {
   onError: (why: string) => void;
 };
 
-export function Design({ open, act, goto, onSketching, start: run, onNote, onError }: Props) {
+export function Design({ open, act, addImage, goto, onSketching, start: run, onNote, onError }: Props) {
   const { document } = open;
   const u = useUnits();
   const [picked, setOne] = useState<string>();
@@ -165,6 +167,83 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   /** The parts from before anything was made from the sketch being drawn. */
   const [original, setOriginal] = useState<[Document, View[]]>();
   const sketches = document.sketches ?? [];
+  const [pictured, setPictured] = useState<string>();
+  /** An image being added: first the file, then the plane. */
+  const [adding, setAdding] = useState<Partial<Opened>>();
+  /** The two points of a calibration. */
+  const [marks, setMarks] = useState<[number, number][]>();
+  /** The picked image as it is being dragged, before that is saved. */
+  const [draft, setDraft] = useState<Picture>();
+  const [unseen, setUnseen] = useState(new Set<string>());
+  const [files, setFiles] = useState<Record<string, string>>({});
+  const pictures = useMemo(() => (document.images ?? []).map((p) => (p.id === draft?.id ? draft : p)), [document.images, draft]);
+  useEffect(() => setDraft(undefined), [document.images]);
+  useEffect(() => {
+    for (const { file } of document.images ?? []) {
+      void api.image(open.id, file).then((url) => setFiles((all) => ({ ...all, [`${open.id}/${file}`]: url })), (e) => onError(String(e)));
+    }
+  }, [open.id, document.images?.map((p) => p.file).join(), onError]);
+  const urlOf = (file: string) => files[`${open.id}/${file}`];
+  const picture = pictures.find((p) => p.id === pictured);
+  const images = useMemo(
+    () => pictures.flatMap((p) => {
+      const url = files[`${open.id}/${p.file}`];
+      return url && !unseen.has(p.id) ? [{ ...p, url, opacity: p.opacity / 100, corners: corners(p, open.parts) }] : [];
+    }),
+    [pictures, files, unseen, open.id, open.parts],
+  );
+  /** Shows a change to the picked image; `save` makes it a change of the project. */
+  const changeImage = (next: Partial<Picture>, save = true) => {
+    if (!picture) return;
+    const image = { ...picture, ...next };
+    setDraft(image);
+    if (save && JSON.stringify(image) !== JSON.stringify(document.images?.find((p) => p.id === image.id))) void act({ do: "setImage", image }).then((done) => done || setDraft(undefined));
+  };
+  const addImageStart = () => (stop(), setPlacing(false), setChosen(undefined), setPicked(undefined), setAdding({}));
+  const openImage = (opened: Promise<Opened>) => void opened.then((found) => (addImageStart(), setAdding(found)), (e) => onError(String(e instanceof Error ? e.message : e)));
+  const lay = async (on: Drawing) => {
+    const { url, name, ratio } = adding as Opened;
+    setAdding(undefined);
+    const before = new Set(document.images?.map((p) => p.id));
+    const image: Picture = { id: "", name, file: "", plane: on.plane, on: on.on, reference: on.reference, x: 0, y: 0, w: 100, ratio, angle: 0, opacity: 60, offset: 0, through: false, flipX: false, flipY: false, locked: false };
+    if (!(await addImage(image, url))) return;
+    // The new one has the next number.
+    setPictured(`i${Math.max(0, ...[...before].map((id) => Number(id.slice(1)))) + 1}`);
+    viewport.current?.normalTo(on.on ? on.on.normal : [...PLANES[on.plane]]);
+  };
+  const sketchOn = (p: Picture) => draw({ ...blank(p.plane), on: p.on, reference: p.reference });
+  const showImage = (id: string, on: boolean) => setUnseen((all) => new Set(on ? [...all].filter((i) => i !== id) : [...all, id]));
+  const removeImage = (id: string) => void act({ do: "removeImage", image: id }).then((done) => done && setPictured(undefined));
+  const imageItems = (p: Picture): Item[] => [
+    { heading: p.name },
+    { label: "Rename…", run: () => void askText("Image name", p.name).then((name) => (name ? act({ do: "setImage", image: { ...p, name } }) : false)) },
+    { label: "Sketch on this plane", run: () => sketchOn(p) },
+    { label: unseen.has(p.id) ? "Show" : "Hide", run: () => showImage(p.id, unseen.has(p.id)) },
+    "-",
+    { label: "Delete", danger: true, run: () => removeImage(p.id) },
+  ];
+  // A picture can be dropped on the window or pasted.
+  useEffect(() => {
+    if (drawing) return;
+    const paste = (e: ClipboardEvent) => {
+      if (!e.clipboardData || (e.target as Element).closest?.("input, textarea, [contenteditable], .issues")) return;
+      const file = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
+      if (file) openImage(read(file));
+      // WebKitGTK shows nothing at all for a picture, so the clipboard is read natively.
+      else if (!e.clipboardData.types.length) void api.clipboardImage().then((url) => url && openImage(measured(url, "Pasted image")), () => {});
+    };
+    const over = (e: DragEvent) => e.dataTransfer?.types.includes("Files") && e.preventDefault();
+    const drop = (e: DragEvent) => {
+      const file = e.dataTransfer?.files[0];
+      if (!file) return;
+      e.preventDefault();
+      openImage(read(file));
+    };
+    window.addEventListener("paste", paste);
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => (window.removeEventListener("paste", paste), window.removeEventListener("dragover", over), window.removeEventListener("drop", drop));
+  });
   const sketch = sketches.find((k) => k.id === chosen);
   /** The 3D view, for the menu items that turn the camera. */
   const viewport = useRef<Viewport>(undefined);
@@ -188,6 +267,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   /** The picked plane or mate connector. */
   const [marked, setMarked] = useState<string>();
   const regions = useMemo(() => visible.flatMap(regionsOf), [visible]);
+  useEffect(() => void ((setup || modify || shape || body || placing || drawing || chosen || picked) && (setPictured(undefined), setMarks(undefined), setAdding(undefined))));
 
   /** A point picked in the view, in the space of its part. */
   const local = (s: Source) => {
@@ -268,7 +348,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
 
   // Another branch or an older change can take away what the sketch belongs to.
   const { hash } = open.position;
-  useEffect(() => (setShapes(undefined), setDrawing(undefined), setPlacing(false), setPicks([]), setSetup(undefined), setModify(undefined), setShape(undefined), setEdges([]), setBody(undefined)), [hash]);
+  useEffect(() => (setShapes(undefined), setDrawing(undefined), setPlacing(false), setPicks([]), setSetup(undefined), setModify(undefined), setShape(undefined), setEdges([]), setBody(undefined), setAdding(undefined), setMarks(undefined), setDraft(undefined)), [hash]);
   const editing = drawing?.id;
   useEffect(() => {
     setOriginal(undefined);
@@ -280,7 +360,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     return () => onSketching(false);
   }, [busy, onSketching]);
 
-  const stop = () => (setSetup(undefined), setModify(undefined), setShape(undefined), setBody(undefined), setPicks([]), setEdges([]));
+  const stop = () => (setPictured(undefined), setAdding(undefined), setMarks(undefined), setSetup(undefined), setModify(undefined), setShape(undefined), setBody(undefined), setPicks([]), setEdges([]));
   const shapeReady = !!shaped && preview?.of === asked && !preview.error;
   const acceptShape = async () => {
     if (!shapeReady || !(await act(wanted!))) return;
@@ -515,6 +595,11 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
     return true;
   };
   const onHit = (hit: Hit | undefined) => {
+    if (adding?.url) {
+      if (hit?.kind === "plane") lay(blank(hit.plane));
+      else if (hit?.kind === "face") lay({ ...blank("top"), on: { part: hit.ref.part, normal: hit.ref.normal, ...faceSpace(hit.ref.normal, hit.ref.offset) } });
+      return;
+    }
     if (placing) {
       if (hit?.kind === "plane") draw(blank(hit.plane));
       else if (hit?.kind === "face") {
@@ -787,7 +872,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
   };
 
   const picking: Picking = {
-    planes: placing || shape?.field === "plane" || shape?.field === "plane2",
+    planes: !!adding?.url || placing || shape?.field === "plane" || shape?.field === "plane2",
     regions: placing || shape
       ? []
       : regions.map((r) => {
@@ -865,7 +950,7 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
 
   return (
     <div className={drawing ? "sketcher drawing" : "sketcher"}>
-      {drawing ? <div className="slot" ref={setToolSlot} /> : <DesignTools onShape={startShape} shape={shape?.tool} onConstruct={construct} constructing={body?.tool} onSketch={startSketch} onMake={startMake} onModify={startModify} placing={placing} making={setup?.kind} modifying={modify?.tool} />}
+      {drawing ? <div className="slot" ref={setToolSlot} /> : <DesignTools onImage={addImageStart} imaging={!!adding || !!picture} onShape={startShape} shape={shape?.tool} onConstruct={construct} constructing={body?.tool} onSketch={startSketch} onMake={startMake} onModify={startModify} placing={placing} making={setup?.kind} modifying={modify?.tool} />}
       {drawing && slots && (
         <Sketcher
           key={drawing.id}
@@ -909,6 +994,11 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
           </div>
         ))}
         {!many && <p className="dim">No sketches yet.</p>}
+        <PictureList pictures={pictures} picked={pictured} unseen={unseen}
+          url={urlOf}
+          menu={imageItems}
+          pick={(id) => (stop(), setPlacing(false), setChosen(undefined), setPicked(undefined), setPictured(id))}
+          show={showImage} />
         {!!document.references?.length && <h2 className="next">Planes</h2>}
         {document.references?.map((r) => (
           <div key={r.id} className={r.id === marked ? "item on" : "item"}>
@@ -979,11 +1069,14 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
         control={viewport}
         shown={around ? around.shown : previewed ?? (shape ? lit(shown, [...shape.parts, ...shape.tools, ...shape.targets]) : shown)}
         sketches={lines}
+        images={images}
         dimensioned={drawing ? undefined : dimensioned}
         onPick={pickPart}
         picking={drawing ? undefined : picking}
         over={
-          drawing
+          picture && !drawing && !unseen.has(picture.id)
+            ? (viewport) => <PictureHandles viewport={viewport} picture={picture} views={open.parts} set={changeImage} marks={marks} onMark={marks ? (m) => setMarks((all) => (all && all.length < 2 ? [...all, m] : [m])) : undefined} />
+            : drawing
             ? () => <div className="board-slot" ref={setBoardSlot} />
             : shape?.tool === "transform" && shape.way === "free" && shape.parts.length
             ? (viewport) => (
@@ -1016,11 +1109,36 @@ export function Design({ open, act, goto, onSketching, start: run, onNote, onErr
               )
             : undefined
         }
-        hint={drawing ? undefined : placing ? "Click a plane or a flat face to draw on." : count || many ? undefined : "Your sketches and parts show up here."}
+        hint={drawing ? undefined : adding?.url ? "Click a plane or a flat face to lay the image on." : placing ? "Click a plane or a flat face to draw on." : count || many ? undefined : "Your sketches and parts show up here."}
       />
       <aside className="side right card">
         {drawing ? (
           <div className="slot" ref={setPanelSlot} />
+        ) : adding ? (
+          <>
+            <h2>Reference image</h2>
+            {adding.url ? (
+              <>
+                <img className="preview" src={adding.url} alt="" />
+                <p className="dim">Pick a plane or a flat face: click it in the view, or pick a plane here.</p>
+                {(["top", "front", "right"] as const).map((p) => <button key={p} onClick={() => lay(blank(p))}>{p[0].toUpperCase() + p.slice(1)} plane</button>)}
+              </>
+            ) : (
+              <>
+                <label className="drop-image">
+                  <b>Choose an image…</b>
+                  <span className="dim">PNG, JPEG, GIF, BMP or SVG. Or drop it on the window, or paste it with Ctrl+V.</span>
+                  <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && openImage(read(e.target.files[0]))} />
+                </label>
+              </>
+            )}
+            <button onClick={() => setAdding(undefined)}>Cancel</button>
+          </>
+        ) : picture ? (
+          <PicturePanel key={picture.id} picture={picture} set={changeImage} marks={marks}
+            calibrate={(on) => (setMarks(on ? [] : undefined), on && viewport.current?.normalTo(picture.on ? picture.on.normal : [...PLANES[picture.plane]]))}
+            onSketch={() => sketchOn(picture)}
+            onRemove={() => removeImage(picture.id)} />
         ) : shape ? (
           <ShapePanel
             shaping={shape}

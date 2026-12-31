@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type Area, type Card, type Command, type Details, type Place, type ScriptAction, type Snapshot } from "./api";
+import { api, type Area, type Card, type Command, type Details, type Picture, type Place, type ScriptAction, type Snapshot } from "./api";
 import { Assembly } from "./Assembly";
 import { askText, askYes, ContextMenu, type Item as MenuItem } from "./ContextMenu";
 import { Design } from "./Design";
@@ -79,6 +79,7 @@ export function App() {
     return next;
   }, []);
   const act: Act = useCallback((command) => step((now) => api.run(now!.id, now!.position.hash, command)), [step]);
+  const addImage = useCallback((image: Picture, data: string) => step((now) => api.addImage(now!.id, now!.position.hash, image, data)), [step]);
   const roll = useCallback((area: Area, to: number) => void step((now) => api.roll(now!.id, now!.position.hash, area, to)), [step]);
 
   const runScript = useCallback(
@@ -353,7 +354,7 @@ export function App() {
                     />
                   ) : (
                     <>
-                      {tab === "Design" && <Design open={open} act={act} goto={goto} onSketching={setSketching} start={start} onNote={setNote} onError={setError} />}
+                      {tab === "Design" && <Design addImage={addImage} open={open} act={act} goto={goto} onSketching={setSketching} start={start} onNote={setNote} onError={setError} />}
                     {tab === "Scripting" && (
                       <Viewing open={open}>
                         <Scripting open={open} onError={setError} onSave={(name, text) => step((now) => api.writeScript(now!.id, now!.position.hash, name, text))} />
