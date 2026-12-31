@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// 9 revolve, sweep, loft, thicken, enclose, rib and the options of an extrude.
 /// 10 moves with the arrows,
 /// 11 reference images.
-pub const FORMAT: u32 = 11;
+pub const FORMAT: u32 = 12;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

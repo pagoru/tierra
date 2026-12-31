@@ -1,6 +1,6 @@
 /** Where curves cross: what Trim cuts to, and the regions that a sketch closes off. */
 import type { Entity } from "../api";
-import { angle, crossing, dist, onSegment, polar, rotated, TAU, turn, type Model, type P } from "./model";
+import { angle, crossing, dist, ellipseSpan, onEllipse, onSegment, polar, rotated, TAU, turn, type Model, type P } from "./model";
 
 /** How close two curves have to come to meet, in mm. */
 const TOUCH = 1e-3;
@@ -17,6 +17,7 @@ export type Curve = {
   closed: boolean;
   line?: [P, P];
   circle?: { c: P; r: number };
+  oval?: { c: P; rx: number; ry: number; rot: number };
 };
 
 const even = (n: number) => Array.from({ length: n + 1 }, (_, i) => i / n);
@@ -27,15 +28,17 @@ const poles = (q: P[], t: number) => {
 };
 
 /** The nearest t, by looking closer and closer around the best sample. */
-function search(at: (t: number) => P, steps: number[], p: P, reach: number) {
+function search(at: (t: number) => P, steps: number[], p: P, reach: number, round = false) {
   const best = steps.reduce((a, t) => (dist(at(t), p) < dist(at(a), p) ? t : a), 0);
-  let lo = Math.max(0, best - 1 / (steps.length - 1)), hi = Math.min(1, best + 1 / (steps.length - 1));
+  const step = 1 / (steps.length - 1);
+  // `round` curves go on past their ends, so the place may be on the other side of the start.
+  let lo = round ? best - step : Math.max(0, best - step), hi = round ? best + step : Math.min(1, best + step);
   for (let n = 0; n < 60; n++) {
     const a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3;
     if (dist(at(a), p) < dist(at(b), p)) hi = b;
     else lo = a;
   }
-  return dist(at(lo), p) <= reach ? lo : undefined;
+  return dist(at(lo), p) <= reach ? (round ? (lo + 1) % 1 : lo) : undefined;
 }
 
 export function curve(model: Model, e: Entity): Curve | undefined {
@@ -68,9 +71,11 @@ export function curve(model: Model, e: Entity): Curve | undefined {
   }
   let at: (t: number) => P, steps: number[];
   if (e.t === "ellipse") {
-    const c = model.at(e.c);
-    at = (t) => rotated([c[0] + e.rx * Math.cos(t * TAU), c[1] + e.ry * Math.sin(t * TAU)], c, e.rot);
-    steps = even(64);
+    const oval = { c: model.at(e.c), rx: e.rx, ry: e.ry, rot: e.rot };
+    const { from, sweep } = ellipseSpan(oval, ...(e.a === undefined ? [] : [model.at(e.a), model.at(e.b!)]));
+    const at = (t: number) => onEllipse(oval, from + sweep * t);
+    const steps = even(64), closed = e.a === undefined;
+    return { e, at, steps, closed, oval, param: (p, reach = TOUCH) => search(at, steps, p, reach, closed) };
   } else if (e.t === "bezier") {
     const q = e.ids.map((i) => model.at(i));
     at = (t) => poles(q, t);
@@ -110,6 +115,15 @@ function circles({ c, r }: { c: P; r: number }, { c: d, r: s }: { c: P; r: numbe
   return [-h, h].map((k): P => [c[0] + u[0] * x - u[1] * k, c[1] + u[1] * x + u[0] * k]);
 }
 
+/** The same for an ellipse: squeezed into a circle of its first radius, and back. */
+function lineEllipse(line: [P, P], { c, rx, ry, rot }: NonNullable<Curve["oval"]>): P[] {
+  const squeeze = (p: P): P => {
+    const q = rotated(p, c, -rot);
+    return [q[0], c[1] + ((q[1] - c[1]) * rx) / ry];
+  };
+  return lineCircle([squeeze(line[0]), squeeze(line[1])], { c, r: rx }).map((p) => rotated([p[0], c[1] + ((p[1] - c[1]) * ry) / rx], c, rot));
+}
+
 /** Crossings of curves with no formula: found between samples, then sharpened by Newton's method. */
 function sampled(f: Curve, g: Curve): P[] {
   const out: P[] = [];
@@ -141,6 +155,8 @@ export function meets(f: Curve, g: Curve): P[] {
     : f.line && g.circle ? lineCircle(f.line, g.circle)
     : g.line && f.circle ? lineCircle(g.line, f.circle)
     : f.circle && g.circle ? circles(f.circle, g.circle)
+    : f.line && g.oval ? lineEllipse(f.line, g.oval)
+    : g.line && f.oval ? lineEllipse(g.line, f.oval)
     : sampled(f, g);
   const ends = [f, g].flatMap((c) => (c.closed ? [] : [c.at(0), c.at(1)]));
   return [...found, ...ends].filter((p) => f.param(p) !== undefined && g.param(p) !== undefined);

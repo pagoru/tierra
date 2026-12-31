@@ -438,13 +438,17 @@ static TopoDS_Edge edge_of(int kind, const double *d, size_t count, double z) {
   }
   if (kind == 2) return BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(at(0), gp::DZ(), gp::DX()), d[2]));
   if (kind == 3) {
-    double major = d[2], minor = d[3], turn = d[4];
+    double major = d[2], minor = d[3], turn = d[4], shift = 0;
     if (minor > major) {
       std::swap(major, minor);
       turn += M_PI / 2;
+      shift = M_PI / 2;
     }
     const gp_Ax2 axis(at(0), gp::DZ(), gp_Dir(std::cos(turn), std::sin(turn), 0));
-    return BRepBuilderAPI_MakeEdge(gp_Elips(axis, major, minor));
+    const gp_Elips ellipse(axis, major, minor);
+    if (count < 7) return BRepBuilderAPI_MakeEdge(ellipse);
+    // An arc of it: the parameters are counted from the longer radius.
+    return BRepBuilderAPI_MakeEdge(ellipse, d[5] - shift, d[6] - shift);
   }
   TColgp_Array1OfPnt poles(1, static_cast<int>(count / 2));
   for (int k = 0; k < poles.Length(); k++) poles.SetValue(k + 1, at(2 * k));
