@@ -4,12 +4,14 @@ use crate::body;
 use crate::command::Command;
 use crate::github::{self, Holds, Remote};
 use crate::model::{Built, Derived, Document, FORMAT, Feature, View, touched};
+use crate::picture::{self, Picture};
 use crate::repo::{FILE, Position, Repo, Tag, Version};
 use crate::script::{self, Call, Event, Menus, Motion, Places, Sources, Views};
 use crate::solid::Solid;
 use crate::steps::{Area, Steps, Trail};
 use crate::sync::{Local, address_of};
 use crate::value::{Variables, eval};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -185,6 +187,7 @@ fn empty() -> Document {
         composites: Vec::new(),
         outline: Vec::new(),
         bodies: Vec::new(),
+        images: Vec::new(),
     }
 }
 
@@ -587,6 +590,52 @@ impl Home {
             save(&dir, &repo, &before, &document, &area.sign(&message))?;
         }
         self.open(id)
+    }
+
+    /// Keeps the file of a reference image in the project and places it, as one change.
+    /// `data` is a `data:image/…;base64,` address.
+    pub fn add_image(&self, id: &str, seen: &str, mut image: Picture, data: &str) -> Result<Snapshot, String> {
+        let dir = self.dir(id)?;
+        let repo = Repo::new(&dir);
+        unchanged(&repo, seen)?;
+        let (ending, bytes) = data
+            .strip_prefix("data:image/")
+            .and_then(|d| d.split_once(";base64,"))
+            .and_then(|(media, text)| Some((picture::KINDS.iter().find(|k| k.1 == media)?.0, text)))
+            .ok_or("this kind of image cannot be used: take a PNG, JPEG, GIF, BMP, WebP or SVG")?;
+        if bytes.len() / 4 * 3 > picture::LARGEST {
+            return Err("the image is larger than 20 MB".into());
+        }
+        let bytes = STANDARD.decode(bytes).map_err(|_| "the image could not be read")?;
+        image.file = picture::file_name(&bytes, ending);
+        let before = read(&dir)?;
+        let mut document = before.clone();
+        let file = image.file.clone();
+        let message = document.run_with(Command::AddImage { image }, &mut self.cache(id).1)?;
+        let folder = dir.join(picture::FOLDER);
+        // Not through a link that someone put there.
+        if folder.is_symlink() || dir.join(&file).is_symlink() {
+            return Err("the images folder of this project is a link".into());
+        }
+        fs::create_dir_all(&folder)
+            .and_then(|()| fs::write(dir.join(&file), bytes))
+            .map_err(|e| format!("the image could not be saved: {e}"))?;
+        save_by(&dir, &before, &document, &repo, |repo| {
+            repo.commit_files(&[FILE, ".gitignore", &file], &Area::Design.sign(&message))
+        })?;
+        self.open(id)
+    }
+
+    /// The file of a reference image, as a `data:` address.
+    pub fn image(&self, id: &str, file: &str) -> Result<String, String> {
+        let dir = self.dir(id)?;
+        let media = picture::kind(file).ok_or("that is not an image of the project")?;
+        let path = dir.join(file);
+        if dir.join(picture::FOLDER).is_symlink() || path.is_symlink() {
+            return Err("the image is a link".into());
+        }
+        let bytes = fs::read(path).map_err(|e| format!("the image could not be read: {e}"))?;
+        Ok(format!("data:image/{media};base64,{}", STANDARD.encode(bytes)))
     }
 
     /// What the project's scripts put in the menus.

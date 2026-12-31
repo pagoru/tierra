@@ -8,6 +8,7 @@ pub mod github;
 pub mod issues;
 pub mod make;
 pub mod model;
+pub mod picture;
 pub mod place;
 pub mod printer;
 pub mod project;

@@ -5,6 +5,7 @@ use crate::make::Until;
 use crate::model::{
     Body as Tooled, Built, Combine, Composite, Copied, Document, FORMAT, Failure, Feature, Node, Op, Part, density, point,
 };
+use crate::picture::Picture;
 use crate::place::{Layout, Move, PlaneRef};
 use crate::reference::{Definition, Reference, follow, used};
 use crate::sketch::Sketch;
@@ -176,6 +177,17 @@ pub enum Command {
     RemoveSketch {
         sketch: String,
     },
+    /// A reference image whose file is in the project already.
+    AddImage {
+        image: Picture,
+    },
+    /// The image with the same id takes its place. Its file stays.
+    SetImage {
+        image: Picture,
+    },
+    RemoveImage {
+        image: String,
+    },
     AddBody {
         body: Body,
     },
@@ -333,6 +345,10 @@ impl Document {
             next.format = next.format.max(9);
         }
         if next.parts.iter().any(|p| p.features.iter().any(Feature::moved_freely)) {
+            next.format = 10;
+        }
+        // Older versions would drop the images on the next save.
+        if !next.images.is_empty() {
             next.format = FORMAT;
         }
         *self = next;
@@ -808,6 +824,29 @@ impl Document {
                 let i = self.sketches.iter().position(|s| s.id == sketch).ok_or("that sketch is no longer in the project")?;
                 format!("Delete {}", self.sketches.remove(i).name)
             }
+            Command::AddImage { mut image } => {
+                image.check()?;
+                let last = self.images.iter().filter_map(|i| i.id.strip_prefix('i')?.parse::<u64>().ok()).max();
+                let n = last.unwrap_or(0) + 1;
+                image.id = format!("i{n}");
+                image.name = named(&image.name).unwrap_or(format!("Image {n}"));
+                let message = format!("Add {}", image.name);
+                self.images.push(image);
+                message
+            }
+            Command::SetImage { mut image } => {
+                let i = self.images.iter().position(|p| p.id == image.id).ok_or("that image is no longer in the project")?;
+                image.file = self.images[i].file.clone();
+                image.check()?;
+                image.name = named(&image.name)?;
+                let message = format!("Change {}", image.name);
+                self.images[i] = image;
+                message
+            }
+            Command::RemoveImage { image } => {
+                let i = self.images.iter().position(|p| p.id == image).ok_or("that image is no longer in the project")?;
+                format!("Delete {}", self.images.remove(i).name)
+            }
             Command::AddBody { mut body } => {
                 let kind = body::label(&body.tool)?;
                 let last = self.bodies.iter().filter_map(|b| b.id.strip_prefix('b')?.parse::<u64>().ok()).max();
@@ -889,6 +928,11 @@ impl Document {
         for sketch in &mut self.sketches {
             if let Some(r) = self.references.iter().find(|r| Some(&r.id) == sketch.reference.as_ref()) {
                 sketch.on = Some(r.frame.clone());
+            }
+        }
+        for image in &mut self.images {
+            if let Some(r) = self.references.iter().find(|r| Some(&r.id) == image.reference.as_ref()) {
+                image.on = Some(r.frame.clone());
             }
         }
         Ok(())

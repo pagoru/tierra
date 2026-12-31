@@ -179,6 +179,8 @@ export class Viewport {
   private marks = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#ffc66d", depthTest: false }));
   private listeners = new Set<() => void>();
   private sketches = new THREE.Group();
+  private pictures = new THREE.Group();
+  private textures = new Map<string, THREE.Texture>();
   private choices = new THREE.Group();
   private fills = new THREE.Group();
   private marked = new THREE.Group();
@@ -214,7 +216,7 @@ export class Viewport {
     this.marks.renderOrder = 1;
     this.marks.frustumCulled = false;
     this.floor = grid;
-    this.scene.add(grid, this.parts, this.marks, this.sketches, this.choices, this.fills, this.marked);
+    this.scene.add(grid, this.parts, this.marks, this.pictures, this.sketches, this.choices, this.fills, this.marked);
     this.resize = new ResizeObserver(() => {
       const { clientWidth: w, clientHeight: h } = box;
       if (!w || !h) return;
@@ -515,6 +517,32 @@ export class Viewport {
     this.draw();
   }
 
+  /** Reference images, each by its four corners from the lower left. */
+  images(list: { url: string; corners: [number, number, number][]; opacity: number; through: boolean; flipX: boolean; flipY: boolean }[]) {
+    dispose(this.pictures);
+    this.pictures.clear();
+    for (const p of list) {
+      let map = this.textures.get(p.url);
+      if (!map) {
+        map = new THREE.TextureLoader().load(p.url, () => this.draw());
+        map.colorSpace = THREE.SRGBColorSpace;
+        this.textures.set(p.url, map);
+      }
+      const geometry = new THREE.BufferGeometry().setFromPoints(p.corners.map((c) => new THREE.Vector3(...c)));
+      const [l, r, b, t] = [p.flipX ? 1 : 0, p.flipX ? 0 : 1, p.flipY ? 1 : 0, p.flipY ? 0 : 1];
+      geometry.setAttribute("uv", new THREE.Float32BufferAttribute([l, b, r, b, r, t, l, t], 2));
+      geometry.setIndex([0, 1, 2, 0, 2, 3]);
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map, transparent: true, opacity: p.opacity, side: THREE.DoubleSide, depthWrite: false, depthTest: !p.through }));
+      mesh.renderOrder = p.through ? 0.5 : 0;
+      this.pictures.add(mesh);
+    }
+    if (!this.framed && !this.shown.length && list.length) {
+      this.framed = true;
+      this.camera.go(this.camera.framing(this.pictures, facing(new THREE.Vector3(...VIEWS.front))), false);
+    }
+    this.draw();
+  }
+
   drawings(sketches: Lines[]) {
     dispose(this.sketches);
     this.sketches.clear();
@@ -616,7 +644,7 @@ export class Viewport {
 
   /** Looks from a standard side, at all of the parts. */
   look(side: Side) {
-    this.camera.go(this.camera.framing(this.parts, facing(new THREE.Vector3(...VIEWS[side]))));
+    this.camera.go(this.camera.framing(this.framable, facing(new THREE.Vector3(...VIEWS[side]))));
   }
 
   /** The standard side that the view looks from, or is on its way to, if it is one. */
@@ -625,9 +653,14 @@ export class Viewport {
     return (Object.keys(VIEWS) as Side[]).find((side) => turn.angleTo(facing(new THREE.Vector3(...VIEWS[side]))) < 0.01);
   }
 
+  /** The parts, or with none yet, the reference images. */
+  private get framable() {
+    return this.parts.children.length || !this.pictures.children.length ? this.parts : this.pictures;
+  }
+
   /** All of the parts, seen as now. */
   fit() {
-    this.camera.go(this.camera.framing(this.parts));
+    this.camera.go(this.camera.framing(this.framable));
   }
 
   close() {
@@ -639,6 +672,8 @@ export class Viewport {
     this.tilt.close();
     dispose(this.parts);
     dispose(this.sketches);
+    dispose(this.pictures);
+    for (const map of this.textures.values()) map.dispose();
     dispose(this.choices);
     dispose(this.fills);
     dispose(this.marked);

@@ -16,8 +16,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// 7 patterns, mirrors, booleans, splits, transforms, copies, planes, mate connectors, derived and composite parts.
 /// 8 frames and sheet metal.
 /// 9 revolve, sweep, loft, thicken, enclose, rib and the options of an extrude.
-/// 10 moves with the arrows.
-pub const FORMAT: u32 = 10;
+/// 10 moves with the arrows,
+/// 11 reference images.
+pub const FORMAT: u32 = 11;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,6 +48,9 @@ pub struct Document {
     /// The parts list: folders, and the order. Parts that it leaves out come last.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outline: Vec<Node>,
+    /// Reference images to draw over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<crate::picture::Picture>,
     /// More of a part in the assembly. They follow the part's shape.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copies: Vec<Copied>,

@@ -35,7 +35,7 @@ impl Frame {
         n
     }
 
-    fn square(&self) -> bool {
+    pub(crate) fn square(&self) -> bool {
         let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         self.origin.iter().all(|v| v.is_finite())
             && (dot(self.x, self.x) - 1.0).abs() < 1e-6
