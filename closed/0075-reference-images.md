@@ -1,12 +1,12 @@
 ---
 id: "0075"
 type: feature
-status: in-progress
+status: done
 priority: p2
 area: cad
 summary: Import reference images to draw sketches and parts over
 assignee: "claude"
-resolution: ""
+resolution: "PR #72"
 created: 2026-12-31
 ---
 
@@ -34,9 +34,9 @@ n/a
 
 ## Acceptance criteria
 
-- [ ] An image can be added, placed, calibrated and traced over.
-- [ ] It is saved and committed with the project.
-- [ ] Docs updated.
+- [x] An image can be added, placed, calibrated and traced over.
+- [x] It is saved and committed with the project.
+- [x] Docs updated.
 
 ## Notes
 

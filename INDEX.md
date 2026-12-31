@@ -78,4 +78,4 @@ Next id: 0076
 | 0072 | bug | done | p2 | app | tilt shift does not blur the dimensions |
 | 0073 | feature | done | p2 | app | Icons on the view bar choices, and glass menus |
 | 0074 | bug | done | p1 | app | Menus, dialogs and cards do not follow the glass style |
-| 0075 | feature | in-progress | p2 | cad | Import reference images to draw sketches and parts over |
+| 0075 | feature | done | p2 | cad | Import reference images to draw sketches and parts over |
