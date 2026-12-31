@@ -87,6 +87,11 @@ pub enum Entity {
         ry: f64,
         /// Radians.
         rot: f64,
+        /// With both, only the part counterclockwise from a to b.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        a: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        b: Option<u32>,
         #[serde(default)]
         cons: bool,
     },
@@ -167,7 +172,8 @@ enum Curve {
     /// Start, a point on the way, end.
     Arc(P, P, P),
     Circle(P, f64),
-    Ellipse(P, f64, f64, f64),
+    /// Center, radii, turn, and for an arc where it starts and ends in its parameter.
+    Ellipse(P, f64, f64, f64, Option<(f64, f64)>),
     Bezier(Vec<P>),
 }
 
@@ -185,8 +191,10 @@ impl Curve {
         match self {
             Self::Line(a, b) => vec![*a, *b],
             Self::Circle(c, r) => each(&|t| [c[0] + r * (t * TAU).cos(), c[1] + r * (t * TAU).sin()]),
-            Self::Ellipse(c, rx, ry, rot) => each(&|t| {
-                let (x, y) = (rx * (t * TAU).cos(), ry * (t * TAU).sin());
+            Self::Ellipse(c, rx, ry, rot, span) => each(&|t| {
+                let (from, to) = span.unwrap_or((0.0, TAU));
+                let at = from + (to - from) * t;
+                let (x, y) = (rx * at.cos(), ry * at.sin());
                 [c[0] + x * rot.cos() - y * rot.sin(), c[1] + x * rot.sin() + y * rot.cos()]
             }),
             Self::Arc(a, m, b) => {
@@ -223,7 +231,11 @@ impl Curve {
             Self::Line(a, b) => (0.0, [*a, *b].concat()),
             Self::Arc(a, m, b) => (1.0, [*a, *m, *b].concat()),
             Self::Circle(c, r) => (2.0, vec![c[0], c[1], *r]),
-            Self::Ellipse(c, rx, ry, rot) => (3.0, vec![c[0], c[1], *rx, *ry, *rot]),
+            Self::Ellipse(c, rx, ry, rot, span) => {
+                let mut n = vec![c[0], c[1], *rx, *ry, *rot];
+                n.extend(span.iter().flat_map(|&(from, to)| [from, to]));
+                (3.0, n)
+            }
             Self::Bezier(p) => (4.0, p.concat()),
         };
         out.extend([kind, numbers.len() as f64]);
@@ -250,7 +262,10 @@ impl Sketch {
                 Entity::Line { a, b, .. } => (vec![*a, *b], vec![]),
                 Entity::Arc { c, a, b, .. } => (vec![*c, *a, *b], vec![]),
                 Entity::Circle { c, r, .. } => (vec![*c], vec![*r]),
-                Entity::Ellipse { c, rx, ry, rot, .. } => (vec![*c], vec![*rx, *ry, rot.abs() + 1.0]),
+                Entity::Ellipse { c, rx, ry, rot, a, b, .. } if a.is_some() == b.is_some() => {
+                    ([Some(*c), *a, *b].into_iter().flatten().collect(), vec![*rx, *ry, rot.abs() + 1.0])
+                }
+                Entity::Ellipse { .. } => return Err(broken()),
                 Entity::Bezier { ids, .. } | Entity::Spline { ids, .. } if (2..=25).contains(&ids.len()) => (ids.clone(), vec![]),
                 Entity::Bezier { .. } | Entity::Spline { .. } => return Err("a curve needs 2 to 25 points".into()),
                 Entity::Point { c, .. } => (vec![*c], vec![]),
@@ -287,7 +302,19 @@ impl Sketch {
                     }
                 }
                 Entity::Circle { c, r, cons: false, .. } => curves.push(Curve::Circle(at(c), *r)),
-                Entity::Ellipse { c, rx, ry, rot, cons: false, .. } => curves.push(Curve::Ellipse(at(c), *rx, *ry, *rot)),
+                Entity::Ellipse { c, rx, ry, rot, a, b, cons: false, .. } => {
+                    let c = at(c);
+                    let angle = |id: &u32| {
+                        let (p, (sin, cos)) = (at(id), rot.sin_cos());
+                        let (x, y) = (p[0] - c[0], p[1] - c[1]);
+                        ((y * cos - x * sin) / ry).atan2((x * cos + y * sin) / rx)
+                    };
+                    let span = a.as_ref().zip(b.as_ref()).filter(|(a, b)| !near(at(a), at(b))).map(|(a, b)| {
+                        let from = angle(a);
+                        (from, from + (angle(b) - from).rem_euclid(TAU))
+                    });
+                    curves.push(Curve::Ellipse(c, *rx, *ry, *rot, span));
+                }
                 Entity::Bezier { ids, cons: false, .. } => curves.push(Curve::Bezier(ids.iter().map(at).collect())),
                 Entity::Spline { ids, cons: false, .. } => {
                     let q: Vec<P> = ids.iter().map(at).collect();

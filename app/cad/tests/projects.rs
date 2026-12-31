@@ -434,7 +434,7 @@ fn a_reference_image_is_kept_with_the_project() {
     assert!(home.add_image(&id, &a.position.hash, image.clone(), "data:text/html;base64,aGk=").is_err());
     let b = home.add_image(&id, &a.position.hash, image, "data:image/png;base64,aGk=").unwrap();
     let kept = b.document.images[0].clone();
-    assert_eq!((kept.id.as_str(), b.document.format), ("i1", 11));
+    assert_eq!((kept.id.as_str(), b.document.format), ("i1", 12));
     assert_eq!(home.image(&id, &kept.file).unwrap(), "data:image/png;base64,aGk=");
     assert!(home.image(&id, "images/../tierra.json").is_err());
     let tracked = std::process::Command::new("git").args(["ls-files", "images"]).current_dir(dir.join(&id)).output().unwrap();

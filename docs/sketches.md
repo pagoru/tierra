@@ -11,7 +11,7 @@ A sketch is a drawing on the Top, Front or Right plane, or on a flat face of a p
 - While sketching there is a sketch tool bar, snap toggles, and boxes on the plane to type exact values. Typed sizes become dimensions. Lengths use Settings > Units.
 - Snapping is on while drawing. While moving, hold Ctrl or turn on "Always snap while moving".
 - Click a vertex to type its place, round or bevel the corner, or delete it.
-- Curves that cross stay whole. **Trim** (M): click a piece, or drag across pieces, to cut up to the nearest crossing; with no crossing the curve goes whole. Ellipses, splines and Bezier curves only go whole.
+- Curves that cross stay whole. **Trim** (M): click a piece, or drag across pieces, to cut up to the nearest crossing; with no crossing the curve goes whole. An ellipse is cut into arcs like a circle. Splines and Bezier curves only go whole.
 - Editing the sketch rebuilds the parts made from it.
 
 ## Extrude

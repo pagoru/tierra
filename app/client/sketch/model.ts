@@ -46,8 +46,23 @@ export function through(a: P, b: P, c: P): { c: P; r: number } | undefined {
 
 const range = (n: number, f: (t: number) => P) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
 export const arcPoints = (c: P, r: number, from: number, sweep: number) => range(64, (t) => polar(c, r, from + sweep * t));
-export const ellipsePoints = (c: P, rx: number, ry: number, rot: number) =>
-  range(64, (t): P => rotated([c[0] + rx * Math.cos(t * TAU), c[1] + ry * Math.sin(t * TAU)], c, rot));
+type Oval = { c: P; rx: number; ry: number; rot: number };
+/** The point of an ellipse at the angle th of its parameter. */
+export const onEllipse = ({ c, rx, ry, rot }: Oval, th: number): P => rotated([c[0] + rx * Math.cos(th), c[1] + ry * Math.sin(th)], c, rot);
+/** And back: the parameter of the place of the ellipse toward p. */
+export const ellipseAngle = ({ c, rx, ry, rot }: Oval, p: P) => {
+  const q = rotated(p, c, -rot);
+  return Math.atan2((q[1] - c[1]) / ry, (q[0] - c[0]) / rx);
+};
+/** Where an elliptical arc starts in its parameter, and how far it goes. Without ends, all the way round. */
+export const ellipseSpan = (oval: Oval, a?: P, b?: P) => {
+  const from = a ? ellipseAngle(oval, a) : 0;
+  return { from, sweep: (b && turn(ellipseAngle(oval, b) - from)) || TAU };
+};
+export const ellipsePoints = (c: P, rx: number, ry: number, rot: number, a?: P, b?: P) => {
+  const oval = { c, rx, ry, rot }, { from, sweep } = ellipseSpan(oval, a, b);
+  return range(64, (t) => onEllipse(oval, from + sweep * t));
+};
 export const bezierPoints = (poles: P[]) =>
   range(48, (t) => {
     let l = poles;
@@ -156,6 +171,7 @@ export class Model {
     const swap = (i: number) => (i === from ? to : i);
     for (const e of this.entities) {
       if (e.t === "line" || e.t === "arc") [e.a, e.b] = [swap(e.a), swap(e.b)];
+      if (e.t === "ellipse" && e.a !== undefined) [e.a, e.b] = [swap(e.a), swap(e.b!)];
       if (e.t === "circle" || e.t === "arc" || e.t === "ellipse" || e.t === "point") e.c = swap(e.c);
       if (e.t === "bezier" || e.t === "spline") e.ids = e.ids.map(swap);
     }
@@ -173,7 +189,7 @@ export class Model {
         const c = this.at(e.c), from = angle(c, this.at(e.a));
         return arcPoints(c, this.radius(e), from, turn(angle(c, this.at(e.b)) - from) || TAU);
       }
-      case "ellipse": return ellipsePoints(this.at(e.c), e.rx, e.ry, e.rot);
+      case "ellipse": return ellipsePoints(this.at(e.c), e.rx, e.ry, e.rot, ...(e.a === undefined ? [] : [this.at(e.a), this.at(e.b!)]));
       case "bezier": return bezierPoints(e.ids.map((i) => this.at(i)));
       case "spline": return splinePoints(e.ids.map((i) => this.at(i)));
       case "point": return [];
@@ -246,12 +262,18 @@ export class Model {
       }
       // Both ends of an arc stay on its circle.
       for (const e of this.entities) if (e.t === "arc") length(e.c, e.b, this.radius(e));
+      // And those of an elliptical arc on its ellipse.
+      for (const e of this.entities) {
+        if (e.t !== "ellipse" || e.a === undefined) continue;
+        const oval = { ...e, c: this.at(e.c) };
+        for (const i of [e.a, e.b!]) move(i, ...onEllipse(oval, ellipseAngle(oval, this.at(i))));
+      }
     }
   }
 }
 
 export const pointsOf = (e: Entity): number[] =>
-  e.t === "line" ? [e.a, e.b] : e.t === "arc" ? [e.c, e.a, e.b] : "ids" in e ? e.ids : [e.c];
+  e.t === "line" ? [e.a, e.b] : e.t === "arc" ? [e.c, e.a, e.b] : e.t === "ellipse" && e.a !== undefined ? [e.c, e.a, e.b!] : "ids" in e ? e.ids : [e.c];
 
 export type V3 = [number, number, number];
 /** Where a sketch lies: u goes along x and v along y. */

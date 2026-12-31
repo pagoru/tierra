@@ -115,7 +115,12 @@ function copy(model: Model, e: Entity, f: (p: P) => P, scale = 1, flip = false) 
     case "line": next = { t: "line", a: point(e.a), b: point(e.b) }; break;
     case "arc": next = { t: "arc", c: point(e.c), a: point(flip ? e.b : e.a), b: point(flip ? e.a : e.b) }; break;
     case "circle": next = { t: "circle", c: point(e.c), r: e.r * scale }; break;
-    case "ellipse": next = { t: "ellipse", c: point(e.c), rx: e.rx * scale, ry: e.ry * scale, rot: direction(e.rot) }; break;
+    case "ellipse": {
+      // Mirrored, an elliptical arc runs the other way, so its ends change places.
+      const ends = e.a === undefined ? {} : { a: point(flip ? e.b! : e.a), b: point(flip ? e.a : e.b!) };
+      next = { t: "ellipse", c: point(e.c), rx: e.rx * scale, ry: e.ry * scale, rot: direction(e.rot), ...ends };
+      break;
+    }
     case "point": next = { t: "point", c: point(e.c) }; break;
     default: next = { t: e.t, ids: e.ids.map(point) };
   }

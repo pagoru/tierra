@@ -253,6 +253,11 @@ fn crossing_curves_split_a_sketch_into_regions() {
     ]);
     let points = [(-10.0, 0.0), (10.0, 0.0), (5.0, 0.0), (-5.0, 0.0), (0.0, 0.0)];
     near(extrude(trimmed, &points, &[]), PI * 12.5);
+    // The same for an ellipse, whose longer radius is the second one: the right half of it.
+    let half = serde_json::json!([
+        { "t": "line", "id": 10, "a": 1, "b": 2 }, { "t": "ellipse", "id": 11, "c": 3, "rx": 10.0, "ry": 13.0, "rot": 0.0, "a": 1, "b": 2 },
+    ]);
+    near(extrude(half, &[(0.0, -13.0), (0.0, 13.0), (0.0, 0.0)], &[[5.0, 0.0]]), PI * 65.0);
     // A loose line from the outline to the hole changes nothing.
     let mut bridged = plate();
     let list = bridged.as_array_mut().unwrap();

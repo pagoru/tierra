@@ -23,7 +23,7 @@ export type Entity = { id: number; cons?: boolean } & (
   | { t: "line"; a: number; b: number }
   | { t: "circle"; c: number; r: number }
   | { t: "arc"; c: number; a: number; b: number }
-  | { t: "ellipse"; c: number; rx: number; ry: number; rot: number }
+  | { t: "ellipse"; c: number; rx: number; ry: number; rot: number; a?: number; b?: number }
   | { t: "bezier" | "spline"; ids: number[] }
   | { t: "point"; c: number }
 );
