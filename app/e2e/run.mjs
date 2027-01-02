@@ -335,6 +335,8 @@ try {
   await click(".item button", "Z carriage");
   await field("Name", "Wide carriage");
   await until("a branch", () => git("branch", "--show-current").startsWith("from-"));
+  // The notice above goes once the window has the branch, and everything under it moves up: wait, or a click misses.
+  await until("no notice", () => js("return !document.querySelector('.notice')"));
   console.log("ok: editing an older change starts a branch");
 
   await click("[role=tab]", "Print");
