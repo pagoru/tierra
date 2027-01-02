@@ -10,7 +10,7 @@ Edits the [scripts](scripts.md) of the project and the tools for all projects.
 
 ## Brisa's editor files
 
-The colors, completion dialog, type cards and parameter hints come from [Brisa](https://github.com/pagoru/brisa) (MIT up to the commit in `brisa.json`, AGPL-3.0 since 2026-12-30), in `app/client/brisa/`. `brisa.json` lists them and the commit they are from.
+The colors, completion dialog, type cards and parameter hints come from [Brisa](https://github.com/verano-studio/brisa) (MIT up to the commit in `brisa.json`, AGPL-3.0 since 2026-12-30), in `app/client/brisa/`. `brisa.json` lists them and the commit they are from.
 
 ```sh
 npm run sync-brisa                # from GitHub
