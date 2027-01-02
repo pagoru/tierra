@@ -48,7 +48,7 @@ if [ "$bundle" = app ]; then
   cp app/release/tierra.sh "$inside/tierra"
   chmod 755 "$inside/tierra"
   echo "$version" >"$inside/version"
-  echo "${GITHUB_REPOSITORY:-verano-studio/tierra}" >"$inside/repository"
+  echo "${GITHUB_REPOSITORY:-pagoru/tierra}" >"$inside/repository"
   # Signed ad hoc. The same as in install.sh: see docs/macos.md.
   codesign --force --sign - -r='designated => identifier "dev.pagoru.tierra"' "$app"
   image=$(mktemp -d)
@@ -64,6 +64,6 @@ cp LICENSE "$package/"
 cp app/release/tierra.sh "$package/tierra"
 cp assets/logo/png/tierra-256.png "$package/tierra.png"
 echo "$version" >"$package/version"
-echo "${GITHUB_REPOSITORY:-verano-studio/tierra}" >"$package/repository"
+echo "${GITHUB_REPOSITORY:-pagoru/tierra}" >"$package/repository"
 tar -czf "$out" -C "$package" .
 echo "Packed $out"

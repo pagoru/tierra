@@ -13,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const BRANCH: &str = "issues";
 const TRACKED: &str = "refs/remotes/origin/issues";
-const REPOSITORY: &str = "verano-studio/tierra";
+const REPOSITORY: &str = "pagoru/tierra";
 /// How often a push is tried again when someone else pushed first.
 const TRIES: usize = 5;
 
