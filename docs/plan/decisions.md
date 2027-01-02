@@ -3,7 +3,7 @@
 ## Decided
 
 - **Name:** Tierra.
-- **Process:** the [agent-git-interface](https://github.com/pagoru/agent-git-interface) pattern.
+- **Process:** the [Hamaca](https://github.com/verano-studio/hamaca) pattern.
 - **Focus:** a deep CAD side from the start, with many parts and materials.
 - **Printer:** MINI+ with Klipper, through Moonraker ([printer.md](../printer.md)). Was stock firmware and PrusaLink until 2026-12-29.
 
